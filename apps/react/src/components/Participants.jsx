@@ -72,7 +72,10 @@ export default function Participants({ runtime, room, onNotice, onOpenCountOnlyS
     ...Object.entries(room.participants).filter(([id]) => !acceptedIds.has(id)).sort(([, a], [, b]) => a.name.localeCompare(b.name, 'ja')).map(([id, person]) => ({ key: `p:${id}`, id, person, driver: room.allocations.car.placements[id]?.driver, assignedDriver: !!room.allocations.car.placements[id]?.driver, detail: applicants.participantMeta(person) })),
   ];
   const checked = row => Object.hasOwn(choices, row.key) ? choices[row.key] : !!row.id;
-  const confirmed = application && room.meta?.participantSelectionConfirmed === true;
+  const hasLegacyConfirmedApplicant = application
+    && room.meta?.participantSelectionConfirmed === undefined
+    && rows.some(row => row.responseKey && row.id);
+  const confirmed = application && (room.meta?.participantSelectionConfirmed === true || hasLegacyConfirmedApplicant);
   const selectionEditing = application ? Boolean(confirmed && editingSelection) : manualSelectionEditing;
   const selectionVisible = application ? (!confirmed || editingSelection) : manualSelectionEditing;
   const hasSelectionChanges = rows.some(row => Object.hasOwn(choices, row.key) && choices[row.key] !== !!row.id);
