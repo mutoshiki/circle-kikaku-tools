@@ -104,6 +104,14 @@ const merged = applyEntityPatchToObject(remote, localPatch);
 assert.equal(merged.participants[aliceId2], undefined, 'Alice remains deleted');
 assert.equal(merged.allocations.car.placements[bobId2].kind, 'waiting', 'concurrent Bob move survives');
 
+const confirmedLocal = structuredClone(base);
+confirmedLocal.meta ||= {};
+confirmedLocal.meta.participantSelectionConfirmed = true;
+const confirmationPatch = buildEntityPatch(base, confirmedLocal);
+assert.equal(confirmationPatch['meta/participantSelectionConfirmed'], true, 'selection confirmation uses a shared metadata path');
+const confirmedRemote = applyEntityPatchToObject(base, confirmationPatch);
+assert.equal(confirmedRemote.meta.participantSelectionConfirmed, true, 'legacy snapshot application preserves the React confirmation marker');
+
 const index = fs.readFileSync(new URL('../index.html', import.meta.url), 'utf8');
 assert.match(index, /entity-state-v5\.js\?v=(?:root-stability-v44|collaborative-sync-foundation-v50|settlement-extra-concurrent-v66|sync-protocol-v68)/);
 assert.doesNotMatch(index, /core\/runtime\.js\?v=multi-user-sync-v40/);

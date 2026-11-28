@@ -224,6 +224,9 @@ function buildEntityPatch(baseRaw = {}, localRaw = {}, { forceCanonical = false 
     ROOM_META_FIELDS.forEach(field => {
         if (!syncValuesEqual(base[field], local[field])) setPatchValue(patch, field, local[field]);
     });
+    if (!syncValuesEqual(base.meta?.participantSelectionConfirmed, local.meta?.participantSelectionConfirmed)) {
+        setPatchValue(patch, 'meta/participantSelectionConfirmed', local.meta?.participantSelectionConfirmed ?? null);
+    }
     diffParticipantMap(patch, base.participants, local.participants);
     diffEntityMap(patch, 'participantTombstones', base.participantTombstones, local.participantTombstones);
     diffAllocation(patch, 'car', base.allocations?.car, local.allocations?.car);

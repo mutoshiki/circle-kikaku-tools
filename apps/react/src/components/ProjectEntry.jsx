@@ -117,12 +117,12 @@ export default function ProjectEntry({ storage = window.localStorage, crypto = w
             {index.status === 'partial' && <InlineNotification kind="warning" title="企画履歴の一部を読み取れません" subtitle="表示されない企画は、共有リンクから直接開いてください。" hideCloseButton />}
             {index.projects.length > 0 && <ContainedList label="最近開いた企画" kind="on-page">{index.projects.map(project => <ContainedListItem key={project.roomId}
               action={<Button kind="ghost" size="sm" aria-label={`${project.name || '企画名未設定'}（${project.roomId}）の別名を編集`} onClick={event => { setAliasError(''); setAliasComposing(false); setAliasEdit({ project, value: project.alias, launcher: event.currentTarget }); }}>別名を編集</Button>}>
-              <a className="project-list-item" href={openProject(project.roomId)} target="_blank" rel="noopener">
+              <a className="project-list-item" href={openProject(project.roomId)} target="_blank" rel="noopener" aria-label={`${project.alias || project.name || '企画名未設定'}を別タブで開く`}>
                 <span className="project-list-item__copy"><strong>{project.alias || project.name || '企画名未設定'}</strong>
                   {project.alias && <small>企画名 {project.name || '未設定'}</small>}
                   {project.eventDate && <small>実施日 {project.eventDate}</small>}
                   <small>企画ID {project.roomId}</small><small>{formatProjectActivity(project)}</small>
-                </span><span className="project-list-item__id">別タブで開く</span>
+                </span><span className="project-list-item__id" aria-hidden="true">↗</span>
               </a>
             </ContainedListItem>)}</ContainedList>}
           </section>}

@@ -121,9 +121,9 @@ export default function RegistrationModal({ runtime, room, launcherButtonRef, on
           onChange={event => { updateField('spreadsheet', setSheet, event.target.value); setDisplayNames({}); }}
           onCompositionStart={() => setComposing(true)} onCompositionEnd={() => setComposing(false)} rows={5} />
         {parsed?.duplicates.length > 0 && <section className="form-stack" aria-label="同じ名前の回答を確認">
-          <p>別人は学年などを付けて区別できる表示名に変更してください。同じ人の重複行は回答表から削除してください。</p>
+          <p>{parsed.duplicates.length}件の重複する氏名があります。別の人は表示名を変更し、同じ人の回答は1行だけ残してください。</p>
           {parsed.duplicates.map(row => <TextInput key={row.rowNumber} id={`registration-display-name-${row.rowNumber}`}
-            labelText={`${row.rowNumber}行目の表示名`} helperText={[row.name, row.studentId && `学籍番号 ${row.studentId}`].filter(Boolean).join(' ／ ')}
+            labelText={`${row.rowNumber}行目の表示名`} helperText={[`${row.rowNumber}行目・${row.name}`, row.studentId && `学籍番号 ${row.studentId}`].filter(Boolean).join(' ／ ')}
             value={displayNames[row.rowNumber] ?? row.name} onChange={event => { setDisplayNames(current => ({ ...current, [row.rowNumber]: event.target.value })); setFieldErrors(current => ({ ...current, spreadsheet: '' })); }}
             onCompositionStart={() => setComposing(true)} onCompositionEnd={() => setComposing(false)} />)}
         </section>}

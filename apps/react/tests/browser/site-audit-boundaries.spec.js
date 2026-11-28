@@ -1,6 +1,18 @@
 import { test, expect } from '@playwright/test';
 import { fixture } from '../reference.mjs';
 
+test('participant name tap stays separate from the right-edge action menu on mobile', async ({ page }) => {
+  await page.addInitScript(room => localStorage.setItem('sanpo-react:v1:AUDIT-ROW-HIT:room', JSON.stringify(room)), fixture);
+  await page.goto('/?room=AUDIT-ROW-HIT&view=participants');
+  const row = page.locator('.participant-row').filter({ hasText: '仮参加者A' }).first();
+  const name = row.locator('.participant-row-title > span').first();
+  const nameBounds = await name.boundingBox();
+  await page.mouse.click(nameBounds.x + 2, nameBounds.y + nameBounds.height / 2);
+  await expect(page.getByRole('menuitem', { name: '編集', exact: true })).toHaveCount(0);
+  await row.getByRole('button', { name: '仮参加者Aの操作' }).click();
+  await expect(page.getByRole('menuitem', { name: '編集', exact: true })).toBeVisible();
+});
+
 test('participant actions reflow and duplicate-name fields remain usable in both themes', async ({ page }) => {
   await page.addInitScript(room => localStorage.setItem('sanpo-react:v1:AUDIT-BOUNDS:room', JSON.stringify(room)), fixture);
   await page.goto('/?room=AUDIT-BOUNDS&view=participants');

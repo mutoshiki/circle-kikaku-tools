@@ -77,6 +77,9 @@ export function createRoomStore({ initial = {}, clientId = 'local', clock = { no
     for (const key of new Set([...Object.keys(baseApplicantIds), ...Object.keys(localApplicantIds)])) {
       if (baseApplicantIds[key] !== localApplicantIds[key]) patch[`meta/applicantParticipantIds/${key}`] = localApplicantIds[key] ?? null;
     }
+    if (base.meta?.participantSelectionConfirmed !== local.meta?.participantSelectionConfirmed) {
+      patch['meta/participantSelectionConfirmed'] = local.meta?.participantSelectionConfirmed ?? null;
+    }
     if (!domain.sync.patchHasDomainChanges(patch)) return null;
     // A draft owns only changed paths. Keep unrelated remote fields and merge
     // expense rows by stable ID, using the same legacy three-way merge.
@@ -214,6 +217,10 @@ export function createRoomStore({ initial = {}, clientId = 'local', clock = { no
         }
       }
       for (const allocation of Object.values(room.allocations)) domain.canonical.ensureAllParticipantsPlaced(allocation, room.participants);
+      if (domain.applicants.validApplicationSync(application)) {
+        room.meta ||= {};
+        room.meta.participantSelectionConfirmed = true;
+      }
     },
     syncApplicantDetails(room) {
       const application = room.meta?.applicationSync;

@@ -14,12 +14,33 @@ test('a populated manual roster can register another participant', async ({ page
 });
 
 test('confirmed roster hides unselected applicants until selection is reopened', async ({ page }) => {
-  await page.addInitScript(room => localStorage.setItem('sanpo-react:v1:AUDIT-ROSTER:room', JSON.stringify(room)), fixture);
+  const confirmedRoom = structuredClone(fixture);
+  confirmedRoom.meta.participantSelectionConfirmed = true;
+  await page.addInitScript(room => localStorage.setItem('sanpo-react:v1:AUDIT-ROSTER:room', JSON.stringify(room)), confirmedRoom);
   await page.goto('/?room=AUDIT-ROSTER&view=participants');
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   await expect(page.getByText('仮参加者G', { exact: true })).toHaveCount(0);
   await page.getByRole('button', { name: '参加者を選び直す', exact: true }).click();
   await expect(page.getByText('仮参加者G', { exact: true })).toBeVisible();
+});
+
+test('an unchanged applicant selection can be explicitly confirmed and persists after reload', async ({ page }) => {
+  const room = structuredClone(fixture);
+  room.meta.participantSelectionConfirmed = false;
+  await page.addInitScript(initial => {
+    const key = 'sanpo-react:v1:AUDIT-CONFIRM:room';
+    if (!localStorage.getItem(key)) localStorage.setItem(key, JSON.stringify(initial));
+  }, room);
+  await page.goto('/?room=AUDIT-CONFIRM&view=participants');
+  await expect(page.getByText('仮参加者G', { exact: true })).toBeVisible();
+  await page.getByRole('button', { name: '参加者を確定', exact: true }).click();
+  await expect(page.getByText('確定済み', { exact: true })).toBeVisible();
+  await expect.poll(() => page.evaluate(() => JSON.parse(localStorage.getItem('sanpo-react:v1:AUDIT-CONFIRM:room')).meta.participantSelectionConfirmed)).toBe(true);
+  await page.reload();
+  await expect(page.getByText('確定済み', { exact: true })).toBeVisible();
+  await expect(page.getByText('仮参加者G', { exact: true })).toHaveCount(0);
+  const stored = await page.evaluate(() => JSON.parse(localStorage.getItem('sanpo-react:v1:AUDIT-CONFIRM:room')));
+  expect(stored.meta.participantSelectionConfirmed).toBe(true);
 });
 
 test('vehicle payout records persist through reload independently of collection', async ({ page }) => {
@@ -61,5 +82,5 @@ test('project aliases distinguish identical names and remain local after reload'
   await dialog.getByRole('button', { name: '保存', exact: true }).click();
   await page.reload();
   await expect(page.getByRole('link', { name: /11月の企画/ })).toHaveCount(1);
-  await expect(page.getByRole('link', { name: /同名企画.*AUDIT-TWO/ })).toHaveCount(1);
+  await expect(page.getByRole('link', { name: '同名企画を別タブで開く', exact: true })).toHaveAttribute('href', /room=AUDIT-TWO/);
 });

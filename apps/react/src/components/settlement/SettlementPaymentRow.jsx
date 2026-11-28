@@ -29,8 +29,8 @@ function PaymentRowToggle(props) {
     </div>}
     {row.expenseMessage && <p id={row.expenseStatusId} className="settlement-car-expense-status" role="status">{row.expenseMessage}</p>}
     <div className="settlement-car-payment-status">
-      <Checkbox id={`settlement-payout-${row.rowId}`} labelText={`${row.carLabel}への支払いを記録`} checked={row.paid} onChange={(_, { checked }) => row.onPaidChange(checked)} />
-      <span role="status">{row.paid ? '支払済み' : '未払い'}</span>
+      {(!row.showUnentered || row.paid) && <Checkbox id={`settlement-payout-${row.rowId}`} labelText={row.showUnentered ? `${row.carLabel}の支払い記録を取り消す` : `${row.carLabel}への支払いを記録`} checked={row.paid} onChange={(_, { checked }) => row.onPaidChange(checked)} />}
+      <span role="status">{row.paid ? (row.showUnentered ? '支払済み（費用未入力）' : '支払済み') : (row.showUnentered ? '費用を入力してください' : '未払い')}</span>
     </div>
     {(!row.hasSavedCarExpenses || row.driverMenu) && <div className="settlement-car-actions">
       {row.driverMenu}
