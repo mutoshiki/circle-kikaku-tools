@@ -76,7 +76,8 @@ export default function Participants({ runtime, room, onNotice, onOpenCountOnlyS
   const selectionEditing = application ? Boolean(confirmed && editingSelection) : manualSelectionEditing;
   const selectionVisible = application ? (!confirmed || editingSelection) : manualSelectionEditing;
   const hasSelectionChanges = rows.some(row => Object.hasOwn(choices, row.key) && choices[row.key] !== !!row.id);
-  const visible = rows.filter(row => row.person.name.includes(search.trim())
+  const rosterRows = confirmed && !editingSelection ? rows.filter(row => row.id) : rows;
+  const visible = rosterRows.filter(row => row.person.name.includes(search.trim())
     && (filter.grade === 'all' || String(row.person.grade) === filter.grade)
     && (filter.driver === 'all' || !!row.driver === (filter.driver === 'driver'))
     && (!selectionVisible || filter.selected === 'all' || checked(row) === (filter.selected === 'selected')));
@@ -88,7 +89,7 @@ export default function Participants({ runtime, room, onNotice, onOpenCountOnlyS
     ...(filter.driver !== 'all' ? [`${hasApplicantRows ? '車出し' : '運転手'}: ${filter.driver === 'driver' ? (hasApplicantRows ? 'あり' : '運転手') : (hasApplicantRows ? 'なし' : '運転手以外')}`] : []),
   ];
   const announceConditions = activeFilters.length ? activeFilters.join('、') : 'すべての参加者';
-  resultSnapshot.current = { conditions: announceConditions, visibleCount: visible.length, total: rows.length };
+  resultSnapshot.current = { conditions: announceConditions, visibleCount: visible.length, total: rosterRows.length };
   useEffect(() => {
     if (!resultRevision || composingSearch) return undefined;
     const timer = window.setTimeout(() => {
@@ -180,8 +181,18 @@ export default function Participants({ runtime, room, onNotice, onOpenCountOnlyS
   return <section className="participants-page" aria-label="参加者">
     {initialEmpty ? <InitialEmptyState headingId="participants-initial-heading" title="参加者が登録されていません" description={formToolEnabled ? '応募フォームを作成するか、参加者を手動で追加できます。' : '名前を登録すると、車割・班割・精算に使えます。'} primaryAction={formToolEnabled ? { label: '応募フォームを作成', onClick: onOpenApplicationForm } : { label: '参加者を追加', buttonRef: participantStartRef, onClick: event => openRegistration(event.currentTarget) }} alternateAction={formToolEnabled ? { label: '参加者を手動で追加', buttonRef: participantStartRef, onClick: event => openRegistration(event.currentTarget) } : { label: '人数だけで精算', onClick: onOpenCountOnlySettlement }} tertiaryAction={formToolEnabled ? { label: '人数だけで精算', onClick: onOpenCountOnlySettlement } : undefined} roomStatus={roomStatus} />
       : noResponses ? <InitialEmptyState headingId="participants-initial-heading" title={Number(application.responseCount || 0) > 0 ? '応募者を読み込んでいます' : '応募フォームへの回答はまだありません'} description={Number(application.responseCount || 0) > 0 ? 'フォームの回答を参加者タブに反映しています。' : publicFormUrl ? '応募リンクを共有すると、届いた回答をここで確認できます。' : '応募フォームは連携済みですが、応募リンクを確認できません。'} primaryAction={publicFormUrl ? { label: '応募リンクをコピー', onClick: onCopyApplicationLink } : { label: '参加者を追加', buttonRef: participantStartRef, onClick: event => openRegistration(event.currentTarget) }} alternateAction={publicFormUrl ? { label: '参加者を追加', buttonRef: participantStartRef, onClick: event => openRegistration(event.currentTarget) } : undefined} roomStatus={roomStatus} /> : <>
-    <SectionHeading className="section-heading" id="participants-heading" ref={participantsHeadingRef} titleTabIndex={-1} title={application ? <>応募者 {entries.length}人　参加者 <span>{participantCount}人</span></> : <>参加者 {participantCount}人</>} actions={<div className="inline-actions">{confirmed ? <><Tag type="green" size="sm">{editingSelection ? '選び直し中' : '確定済み'}</Tag><Button kind="ghost" size="sm" onClick={() => { setChoices({}); setEditingSelection(value => !value); }}>{editingSelection ? '選び直しを閉じる' : '参加者を選び直す'}</Button></> : !application && (participantCount > 0 ? <Button kind="ghost" size="sm" onClick={() => { setChoices({}); setManualSelectionEditing(value => !value); }}>{manualSelectionEditing ? '選び直しを閉じる' : '参加者を選び直す'}</Button> : <Button kind="ghost" renderIcon={Add} onClick={event => openRegistration(event.currentTarget)}>参加者を追加</Button>)}</div>} />
-    {selectionVisible && (application ? <p className="section-description">企画に参加する人にチェックを入れてください。変更後に「{editingSelection ? '参加者を更新' : '参加者を確定'}」を押します。</p> : participantCount === 0 ? <p className="section-description">参加者はまだ登録されていません。「参加者を追加」から名前を登録できます。</p> : manualSelectionEditing && <p className="section-description">企画に参加する人にチェックを入れてください。</p>)}
+    <SectionHeading className="section-heading" id="participants-heading" ref={participantsHeadingRef} titleTabIndex={-1}
+      title={application ? <>応募者 {entries.length}人　参加者 <span>{participantCount}人</span></> : <>参加者 {participantCount}人</>}
+      actions={<div className="inline-actions participant-heading-actions">
+        {confirmed && <Tag type="green" size="sm">{editingSelection ? '選び直し中' : '確定済み'}</Tag>}
+        {(confirmed || (!application && participantCount > 0)) && <Button kind="ghost" size="sm" onClick={() => {
+          setChoices({});
+          if (application) setEditingSelection(value => !value);
+          else setManualSelectionEditing(value => !value);
+        }}>{selectionEditing ? '選び直しを閉じる' : '参加者を選び直す'}</Button>}
+        {!selectionEditing && (participantCount > 0 || !application) && <Button kind="tertiary" size="sm" onClick={event => openRegistration(event.currentTarget)}>参加者を追加</Button>}
+      </div>} />
+    {selectionVisible && (application ? <p className="section-description">企画に参加する人にチェックを入れてください。変更後に「{editingSelection ? '参加者を更新' : '参加者を確定'}」を押します。</p> : participantCount === 0 ? <p className="section-description">参加者はまだ登録されていません。「参加者を追加」から名前を登録できます。</p> : manualSelectionEditing && <p className="section-description">企画に参加する人にチェックを入れてください。変更後に「参加者を更新」を押します。</p>)}
       <div className="participant-toolbar"><Search ref={searchRef} id="participant-search" labelText="名前を検索" placeholder="名前を検索" value={search} onCompositionStart={() => setComposingSearch(true)} onCompositionEnd={() => setComposingSearch(false)} onChange={event => { setSearch(event.target.value); setResultRevision(value => value + 1); }} closeButtonLabelText="検索語を消去" />
         <IconButton ref={filterTriggerRef} kind="ghost" label="絞り込み" aria-expanded={filtersOpen} aria-controls="participant-filter-panel" onClick={() => setFiltersOpen(value => !value)}><SettingsAdjust /></IconButton>
       </div>

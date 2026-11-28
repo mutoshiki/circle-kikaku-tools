@@ -2,11 +2,11 @@ import { useMemo, useState } from 'react';
 import {
   Button, Checkbox, Column, ContainedList, ContainedListItem, Grid, Header,
   HeaderName, InlineNotification, RadioButton, RadioButtonGroup, SkipToContent,
-  TextInput, Theme,
+  TextInput, Theme, Modal,
 } from '@carbon/react';
 import { createTemplateWorkspace, resolveInitialTool, TEMPLATE_REGISTRY, TOOL_REGISTRY } from '../services/project-workspace.js';
 import { creationIntentKey, resolveEntryScreen } from '../services/project-entry.js';
-import { readPortalProjects } from '../services/portal-history.js';
+import { readPortalProjects, updatePortalProjectAlias } from '../services/portal-history.js';
 import SectionHeading from './ui/SectionHeading.jsx';
 import useSystemTheme from '../hooks/useSystemTheme.js';
 
@@ -42,7 +42,25 @@ export default function ProjectEntry({ storage = window.localStorage, crypto = w
   const [roomName, setRoomName] = useState('');
   const [customTools, setCustomTools] = useState([]);
   const [error, setError] = useState('');
-  const index = useMemo(() => readPortalProjects(storage), [storage]);
+  const [aliasEdit, setAliasEdit] = useState(null);
+  const [aliasError, setAliasError] = useState('');
+  const [aliasComposing, setAliasComposing] = useState(false);
+  const [aliasRevision, setAliasRevision] = useState(0);
+  const index = useMemo(() => readPortalProjects(storage), [storage, aliasRevision]);
+
+  function closeAlias() {
+    const launcher = aliasEdit.launcher;
+    setAliasEdit(null);
+    window.requestAnimationFrame(() => launcher?.isConnected && launcher.focus());
+  }
+
+  function saveAlias() {
+    if (aliasComposing) return;
+    const result = updatePortalProjectAlias(storage, aliasEdit.project.roomId, aliasEdit.value);
+    if (!result.ok) { setAliasError('別名を保存できませんでした。ブラウザーの保存設定を確認してください。'); return; }
+    setAliasRevision(value => value + 1);
+    closeAlias();
+  }
 
   function openProject(roomId) {
     return projectUrl(roomId).href;
@@ -97,10 +115,31 @@ export default function ProjectEntry({ storage = window.localStorage, crypto = w
             {index.status === 'empty' && <div className="project-list-empty"><h2>最近開いた企画はありません</h2><p>共有リンクから企画を開くと、ここに追加されます。</p></div>}
             {index.status === 'unavailable' && <InlineNotification kind="error" title="企画履歴を読み取れません" subtitle="共有リンクから企画を開いてください。" hideCloseButton />}
             {index.status === 'partial' && <InlineNotification kind="warning" title="企画履歴の一部を読み取れません" subtitle="表示されない企画は、共有リンクから直接開いてください。" hideCloseButton />}
-            {index.projects.length > 0 && <ContainedList label="最近開いた企画" kind="on-page">{index.projects.map(project => <ContainedListItem key={project.roomId}><a className="project-list-item" href={openProject(project.roomId)} target="_blank" rel="noopener"><span className="project-list-item__copy"><strong>{project.name || '企画名未設定'}</strong><small>{formatProjectActivity(project)}</small></span><span className="project-list-item__id">別タブで開く</span></a></ContainedListItem>)}</ContainedList>}
+            {index.projects.length > 0 && <ContainedList label="最近開いた企画" kind="on-page">{index.projects.map(project => <ContainedListItem key={project.roomId}
+              action={<Button kind="ghost" size="sm" aria-label={`${project.name || '企画名未設定'}（${project.roomId}）の別名を編集`} onClick={event => { setAliasError(''); setAliasComposing(false); setAliasEdit({ project, value: project.alias, launcher: event.currentTarget }); }}>別名を編集</Button>}>
+              <a className="project-list-item" href={openProject(project.roomId)} target="_blank" rel="noopener">
+                <span className="project-list-item__copy"><strong>{project.alias || project.name || '企画名未設定'}</strong>
+                  {project.alias && <small>企画名 {project.name || '未設定'}</small>}
+                  {project.eventDate && <small>実施日 {project.eventDate}</small>}
+                  <small>企画ID {project.roomId}</small><small>{formatProjectActivity(project)}</small>
+                </span><span className="project-list-item__id">別タブで開く</span>
+              </a>
+            </ContainedListItem>)}</ContainedList>}
           </section>}
         </Column>
       </Grid>
     </main>
+    {aliasEdit && <Modal className="app-modal" open size="xs" modalHeading="この端末での別名" closeButtonLabel="閉じる"
+      primaryButtonText="保存" secondaryButtonText="キャンセル" onRequestSubmit={saveAlias} onRequestClose={closeAlias}
+      launcherButtonRef={{ current: aliasEdit.launcher }} selectorPrimaryFocus="#project-local-alias" preventCloseOnClickOutside
+      onKeyDownCapture={event => {
+        if ((event.key === 'Enter' || event.key === 'Escape') && (event.isComposing || aliasComposing)) { event.preventDefault(); event.stopPropagation(); }
+      }}>
+      <div className="form-stack"><TextInput id="project-local-alias" labelText="別名" helperText="このブラウザーの企画一覧に表示します。空欄で保存すると企画名を表示します。"
+        value={aliasEdit.value} onChange={event => { setAliasEdit(current => ({ ...current, value: event.target.value })); setAliasError(''); }}
+        onCompositionStart={() => setAliasComposing(true)} onCompositionEnd={() => setAliasComposing(false)} />
+        {aliasError && <InlineNotification kind="error" title={aliasError} hideCloseButton lowContrast />}
+      </div>
+    </Modal>}
   </Theme>;
 }

@@ -40,18 +40,25 @@ test('registration methods are explicit and manual attributes stay with their na
   expect(Object.values(people).find(person => person.name === '属性ありの人').name).toBe('属性ありの人');
 });
 
-test('spreadsheet registration shows deduplicated results and parser warnings before saving', async ({ page }) => {
+test('spreadsheet registration resolves duplicate names before saving separate people', async ({ page }) => {
   await page.goto('/?room=REGISTRATION-SPREADSHEET&view=participants');
   await page.getByRole('button', { name: '参加者を追加', exact: true }).click();
   const dialog = page.getByRole('dialog', { name: '参加者を登録', exact: true });
   await dialog.getByRole('radio', { name: '回答表を貼り付け', exact: true }).check({ force: true });
   await dialog.getByRole('textbox', { name: '回答表', exact: true }).fill('氏名\t学年\t車出し\n回答者A\t3\t可\n回答者A\t2\tいいえ');
-  await expect(dialog.locator('.registration-modal__summary')).toContainText('読み取り結果 1人');
-  await expect(dialog.getByText(/学年は3年と2年で一致しません/)).toBeVisible();
+  await dialog.getByRole('button', { name: '参加者を登録', exact: true }).click();
+  await expect(dialog).toBeVisible();
+  await expect(dialog.locator('.registration-modal__summary')).toHaveCount(0);
+  await dialog.getByLabel('2行目の表示名', { exact: true }).fill('回答者A（3年）');
+  await dialog.getByLabel('3行目の表示名', { exact: true }).fill('回答者A（2年）');
+  await expect(dialog.locator('.registration-modal__summary')).toContainText('読み取り結果 2人');
   await dialog.getByRole('button', { name: '読み取り結果を確認', exact: true }).click();
-  await expect(dialog.getByText('回答者A', { exact: true })).toBeVisible();
+  await expect(dialog.getByText('回答者A（3年）', { exact: true })).toBeVisible();
+  await expect(dialog.getByText('回答者A（2年）', { exact: true })).toBeVisible();
   await dialog.getByRole('button', { name: '参加者を登録', exact: true }).click();
   await expect(dialog).toHaveCount(0);
+  const people = await page.evaluate(() => Object.values(JSON.parse(localStorage.getItem('sanpo-react:v1:REGISTRATION-SPREADSHEET:room')).participants));
+  expect(people.map(person => person.name)).toEqual(['回答者A（3年）', '回答者A（2年）']);
 });
 
 test('empty manual registration points to the name field and cancel leaves the room unchanged', async ({ page }) => {

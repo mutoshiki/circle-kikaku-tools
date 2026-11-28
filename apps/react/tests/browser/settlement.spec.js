@@ -1167,7 +1167,8 @@ test('vehicle settlement presents expense and breakdown with an accessible Carbo
   await expect(settings).toHaveClass(/cds--btn--ghost/);
   await expect(car.locator('.settlement-car-total')).toBeVisible();
   await expect(car.locator('.settlement-car-menu')).toHaveCount(0);
-  await expect(car.getByText('未払い', { exact: true })).toHaveCount(0);
+  await expect(car.getByText('未払い', { exact: true })).toBeVisible();
+  await expect(car.getByRole('checkbox', { name: '仮参加者D車（レンタカー）への支払いを記録', exact: true })).not.toBeChecked();
   await expect(car.getByRole('button', { name: '支払い済みにする', exact: true })).toHaveCount(0);
   const amounts = car.locator('.settlement-car-amounts');
   await expect(amounts.locator('.settlement-car-amount-label')).toHaveText(['集金から', '部費から']);
@@ -1663,10 +1664,10 @@ test('vehicle rows separate expense editing, full-width amounts and a labeled di
   expect(pageErrors.get(page)).toEqual([]);
 });
 
-test('vehicle rows omit driver payment recording and keep expense editing inside the disclosure', async ({ page }) => {
+test('vehicle rows record payments while keeping expense editing inside the disclosure', async ({ page }) => {
   const car = page.locator('.settlement-car').first();
-  await expect(car.getByText('支払い済み', { exact: true })).toHaveCount(0);
-  await expect(car.getByText('未払い', { exact: true })).toHaveCount(0);
+  await expect(car.getByText('支払済み', { exact: true })).toBeVisible();
+  await expect(car.getByRole('checkbox', { name: /への支払いを記録$/ })).toBeChecked();
   await expect(car.getByRole('button', { name: '支払い済みにする', exact: true })).toHaveCount(0);
   await expect(car.getByRole('button', { name: /その他の操作/ })).toHaveCount(0);
   const toggle = car.locator('.settlement-car-toggle');
@@ -1675,7 +1676,7 @@ test('vehicle rows omit driver payment recording and keep expense editing inside
   await expect(expense).toHaveCount(0);
   await toggle.focus();
   await page.keyboard.press('Tab');
-  await expect(page.locator(':focus')).not.toHaveClass(/settlement-car-edit-action/);
+  await expect(car.getByRole('checkbox', { name: /への支払いを記録$/ })).toBeFocused();
   await toggle.press('Enter');
   await expect(toggle).toHaveAttribute('aria-expanded', 'true');
   await expect(expense).toBeVisible();

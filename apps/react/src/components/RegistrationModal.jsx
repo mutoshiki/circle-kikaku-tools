@@ -1,10 +1,9 @@
 import { useMemo, useRef, useState } from 'react';
 import {
   Accordion, AccordionItem, Checkbox, InlineNotification, Modal,
-  RadioButton, RadioButtonGroup, Select, SelectItem, TextArea,
+  RadioButton, RadioButtonGroup, Select, SelectItem, TextArea, TextInput,
 } from '@carbon/react';
-import { formParser } from '../domain/index.js';
-import { buildManualPeople, parseManualNames } from './registration-input.js';
+import { buildManualPeople, parseManualNames, parseRegistrationSheet } from './registration-input.js';
 import RegistrationPeoplePreview from './RegistrationPeoplePreview.jsx';
 
 function isHttpUrl(value) {
@@ -16,6 +15,7 @@ export default function RegistrationModal({ runtime, room, launcherButtonRef, on
   const [method, setMethod] = useState('manual');
   const [namesText, setNamesText] = useState('');
   const [sheet, setSheet] = useState('');
+  const [displayNames, setDisplayNames] = useState({});
   const [attributes, setAttributes] = useState({});
   const [fieldErrors, setFieldErrors] = useState({ manual: '', spreadsheet: '' });
   const [submitError, setSubmitError] = useState('');
@@ -27,7 +27,7 @@ export default function RegistrationModal({ runtime, room, launcherButtonRef, on
   const manualNames = useMemo(() => parseManualNames(namesText), [namesText]);
   const manualPeople = useMemo(() => buildManualPeople(manualNames, attributes), [manualNames, attributes]);
   const isSpreadsheet = method === 'spreadsheet';
-  const parsed = sheet.trim() ? formParser.parseSpreadsheetImport(sheet) : null;
+  const parsed = useMemo(() => sheet.trim() ? parseRegistrationSheet(sheet, displayNames) : null, [sheet, displayNames]);
   const urlError = isHttpUrl(sheet) ? 'URLからは読み込めません。スプレッドシート内の表をコピーして貼り付けてください。' : '';
   const spreadsheetError = urlError || (parsed && !parsed.ok ? parsed.errors.join(' ') : '');
   const people = method === 'manual' ? manualPeople : (parsed?.ok ? parsed.people : []);
@@ -118,8 +118,15 @@ export default function RegistrationModal({ runtime, room, launcherButtonRef, on
         <TextArea ref={sheetRef} id="registration-sheet" labelText="回答表"
           helperText="スプレッドシートの見出し行と回答を、一緒にコピーして貼り付けてください。名前の列は必須です。学年・学籍番号・車出しは、列があれば読み取ります。"
           invalid={!!currentError} invalidText={currentError} value={sheet}
-          onChange={event => updateField('spreadsheet', setSheet, event.target.value)}
+          onChange={event => { updateField('spreadsheet', setSheet, event.target.value); setDisplayNames({}); }}
           onCompositionStart={() => setComposing(true)} onCompositionEnd={() => setComposing(false)} rows={5} />
+        {parsed?.duplicates.length > 0 && <section className="form-stack" aria-label="同じ名前の回答を確認">
+          <p>別人は学年などを付けて区別できる表示名に変更してください。同じ人の重複行は回答表から削除してください。</p>
+          {parsed.duplicates.map(row => <TextInput key={row.rowNumber} id={`registration-display-name-${row.rowNumber}`}
+            labelText={`${row.rowNumber}行目の表示名`} helperText={[row.name, row.studentId && `学籍番号 ${row.studentId}`].filter(Boolean).join(' ／ ')}
+            value={displayNames[row.rowNumber] ?? row.name} onChange={event => { setDisplayNames(current => ({ ...current, [row.rowNumber]: event.target.value })); setFieldErrors(current => ({ ...current, spreadsheet: '' })); }}
+            onCompositionStart={() => setComposing(true)} onCompositionEnd={() => setComposing(false)} />)}
+        </section>}
         {parsed?.ok && <RegistrationPeoplePreview people={parsed.people} participants={room.participants}
           canonical={runtime.store.domain.canonical} warnings={parsed.warnings || []} spreadsheet
           expanded={showSpreadsheetDetails} onToggleDetails={() => setShowSpreadsheetDetails(value => !value)} />}

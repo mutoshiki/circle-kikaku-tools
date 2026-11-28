@@ -1,5 +1,5 @@
 import { createContext, useContext, useRef, useState } from 'react';
-import { AccordionItem, Button } from '@carbon/react';
+import { AccordionItem, Button, Checkbox } from '@carbon/react';
 import { getPaymentSourcePresentation } from './presentation.js';
 
 const money = value => {
@@ -28,6 +28,10 @@ function PaymentRowToggle(props) {
       {row.sourceRows.map(({ id, label, value }) => <span id={id === 'club' ? row.clubId : row.splitId} className="settlement-car-amount-category" key={id}><span className="settlement-car-amount-label">{label}</span>{value && <span className="settlement-car-amount-value">{value}</span>}</span>)}
     </div>}
     {row.expenseMessage && <p id={row.expenseStatusId} className="settlement-car-expense-status" role="status">{row.expenseMessage}</p>}
+    <div className="settlement-car-payment-status">
+      <Checkbox id={`settlement-payout-${row.rowId}`} labelText={`${row.carLabel}への支払いを記録`} checked={row.paid} onChange={(_, { checked }) => row.onPaidChange(checked)} />
+      <span role="status">{row.paid ? '支払済み' : '未払い'}</span>
+    </div>
     {(!row.hasSavedCarExpenses || row.driverMenu) && <div className="settlement-car-actions">
       {row.driverMenu}
       {!row.hasSavedCarExpenses && <Button className="settlement-car-edit-action" kind="ghost" size="sm" aria-label={`${row.carLabel}の費用を入力`} onClick={event => row.onEdit(event, row.toggleRef)}>費用を入力</Button>}
@@ -35,7 +39,7 @@ function PaymentRowToggle(props) {
   </div>;
 }
 
-export default function SettlementPaymentRow({ rowId, carLabel, carName, rentalLabel = '', driverNames = [], adjustedTotalPay, adjustedSplitPay, adjustedClubPay, showUnentered = false, expenseMessage = '', hasSavedCarExpenses, details, driverMenu = null, onEdit }) {
+export default function SettlementPaymentRow({ rowId, carLabel, carName, rentalLabel = '', driverNames = [], adjustedTotalPay, adjustedSplitPay, adjustedClubPay, showUnentered = false, expenseMessage = '', hasSavedCarExpenses, details, driverMenu = null, onEdit, paid = false, onPaidChange }) {
   const [open, setOpen] = useState(false);
   const toggleRef = useRef(null);
   const totalId = `settlement-car-${rowId}-total`;
@@ -51,7 +55,7 @@ export default function SettlementPaymentRow({ rowId, carLabel, carName, rentalL
       {driverNames.length > 1 && <span className="settlement-car-driver-names">運転手：{driverNames.join('、')}（車単位で一括支払い）</span>}
     </span>;
   const expenseStatusId = `settlement-car-${rowId}-expense-status`;
-  const rowContext = { toggleRef, totalId, describedBy: [...sourceRows.map(({ id }) => id === 'club' ? clubId : splitId), ...(expenseMessage ? [expenseStatusId] : [])].join(' '), carLabel, clubId, splitId, driverMenu, hasSavedCarExpenses, showUnentered, expenseMessage, expenseStatusId, onEdit, name, sourceRows, compactAmount, hasWideAmount, totalAmount };
+  const rowContext = { rowId, paid, onPaidChange, toggleRef, totalId, describedBy: [...sourceRows.map(({ id }) => id === 'club' ? clubId : splitId), ...(expenseMessage ? [expenseStatusId] : [])].join(' '), carLabel, clubId, splitId, driverMenu, hasSavedCarExpenses, showUnentered, expenseMessage, expenseStatusId, onEdit, name, sourceRows, compactAmount, hasWideAmount, totalAmount };
 
   return <PaymentRowContext.Provider value={rowContext}>
     <AccordionItem className="settlement-car" title={`${carLabel} ${showUnentered ? '費用未入力' : money(totalAmount)}`} aria-label={`「${carLabel}」支払い内訳`} renderToggle={PaymentRowToggle} open={open} onHeadingClick={({ isOpen }) => setOpen(isOpen)}>

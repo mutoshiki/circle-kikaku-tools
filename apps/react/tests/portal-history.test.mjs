@@ -3,6 +3,26 @@ import assert from 'node:assert/strict';
 import { webcrypto } from 'node:crypto';
 import { recordPortalVisit, updatePortalProject, readPortalProjects, PORTAL_HISTORY_KEY } from '../src/services/portal-history.js';
 import { createLocalRuntime } from '../src/runtime.js';
+import * as portal from '../src/services/portal-history.js';
+
+test('local project aliases survive visits and metadata updates and can be cleared', () => {
+  const storage = memoryStorage();
+  recordPortalVisit(storage, { roomId: 'A', name: '同名企画' }, 123);
+  assert.equal(typeof portal.updatePortalProjectAlias, 'function');
+  assert.equal(portal.updatePortalProjectAlias(storage, 'A', '  11月の企画  ').ok, true);
+  recordPortalVisit(storage, { roomId: 'A', name: '更新された企画名' }, 234);
+  assert.equal(readPortalProjects(storage).projects[0].alias, '11月の企画');
+  assert.equal(readPortalProjects(storage).projects[0].name, '更新された企画名');
+  assert.equal(portal.updatePortalProjectAlias(storage, 'A', '').ok, true);
+  assert.equal(readPortalProjects(storage).projects[0].alias, '');
+  assert.equal(portal.updatePortalProjectAlias({ setItem() { throw new Error('denied'); } }, 'A', 'x').ok, false);
+});
+
+test('project list recovers the event date from cached form metadata', () => {
+  const storage = memoryStorage();
+  storage.setItem('sanpo-react:v1:A:room', JSON.stringify({ roomName: '企画', meta: { applicationSync: { eventDate: '2026-12-01' } } }));
+  assert.equal(readPortalProjects(storage).projects[0].eventDate, '2026-12-01');
+});
 
 function memoryStorage() {
   const data = new Map();

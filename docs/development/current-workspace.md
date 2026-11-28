@@ -1,5 +1,18 @@
 # 作業元・プレビュー対応表
 
+## 2026-11-28 site audit fixes
+
+- Branch `codex/site-audit-fixes`, worktree `C:\Users\toshi\.codex\worktrees\site-audit-fixes\circle-kikaku-tools`.
+- Public manifest refreshed on 2026-11-28. Source `9936ca75f275d3f114f13215356826eb3453e9a1`, asset digest `e5ff271fe11107877490e2764ddc2e7da34c0343457462e0aad0ab7fa5247578`.
+- Local preview `http://127.0.0.1:4298/` is built from this worktree with `build:preview` and checked with `check:preview` against that public baseline. Its sync mode is local.
+- Changed flows include adding people to a populated roster, resolving duplicate spreadsheet names before registration, showing confirmed participants in the normal roster, recording vehicle payments through the existing settlement command, and browser-local project aliases with project IDs and available event dates.
+- Duplicate spreadsheet rows require distinct display names. Their original grades and driving answers remain attached to their rows. Repeated rows for one person can be removed from the pasted table.
+- Unit/service verification passed 232/232. Final focused browser verification passed 48/48, payment-disclosure regression passed 4/4, payment keyboard regression passed 4/4, and light/dark modal boundary verification passed 8/8 across Chromium/WebKit desktop/mobile.
+- The earlier 264-case matrix, built before the final responsive fix, passed 259 cases. Four failures used the old assertion that no unpaid state was visible; one exercised the older participant action layout. Final focused runs cover the corrected expectations and layout. The first focused run also exposed missing alias-dialog focus restoration, which was fixed. One WebKit preview-disclosure assertion failed once in the initial run and passed in the complete final focused run.
+- The corrected disclosure expectation and participant layout were then rebuilt with the standard offline browser runner and passed 8/8 across the four projects.
+- In-app browser review used synthetic local data at 390×844 and 1280×900. Mobile/desktop computed participant heading style was 14px/20px, and mobile duplicate-name inputs were 16px/24px. Viewport and emulated color preference were restored after review.
+- Physical devices, assistive-technology reading, manual zoom, production synchronization, and real form creation were not exercised in this change.
+
 この文書は、このworktreeの基準を記録したものです。作業開始ごとに、公開manifestを取り直して更新してください。ポート番号や画面の見た目だけでソースの一致を判断しません。
 
 ## 公開基準
