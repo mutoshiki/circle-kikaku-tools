@@ -678,6 +678,7 @@ export default function Settlement({ runtime, room, onNotice, onOpenParticipantR
               </div>;
         return <SettlementPaymentRow key={Number.isInteger(car.standaloneIndex) ? `standalone-${car.standaloneIndex}` : car.name}
           rowId={String(carId)} carLabel={carLabel} carName={`${car.name}車`} rentalLabel={calc.usesTimesRental ? '（レンタカー）' : ''} driverNames={calc.driverNames}
+          paid={Boolean(state.driverPaid[car.name])} onPaidChange={checked => collectionChange(runtime.store, { name: car.name, checked, payment: true })}
           adjustedTotalPay={calc.adjustedTotalPay} adjustedSplitPay={calc.adjustedSplitPay} adjustedClubPay={calc.adjustedClubPay} showUnentered={showUnentered} expenseMessage={expenseMessage} hasSavedCarExpenses={hasSavedCarExpenses} details={details} driverMenu={driverMenu}
           onEdit={(event, fallbackRef) => openCar(car, event, fallbackRef)} />;
       })}</Accordion></>}

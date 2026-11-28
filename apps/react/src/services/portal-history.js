@@ -6,6 +6,14 @@ const LEGACY_STORE_PREFIX = 'sampokai_v10_split_';
 const LEGACY_OUTBOX_PREFIX = `${LEGACY_STORE_PREFIX}sync_outbox_`;
 const LEGACY_SYNC_BASE_PREFIX = `${LEGACY_STORE_PREFIX}sync_base_`;
 const LEGACY_HISTORY_PREFIX = 'syawari_history_';
+const PROJECT_ALIAS_PREFIX = 'sanpo-react:project-alias:v1:';
+
+export function updatePortalProjectAlias(storage, roomId, alias) {
+  try {
+    storage.setItem(`${PROJECT_ALIAS_PREFIX}${encodeURIComponent(roomId)}`, String(alias || '').trim());
+    return { ok: true };
+  } catch (error) { return { ok: false, error }; }
+}
 
 function readProjects(storage) {
   try {
@@ -92,6 +100,7 @@ export function readPortalProjects(storage) {
       updatedAt: normalizeDate(data.lastUpdatedAt ?? data.updatedAt ?? data.meta?.updatedAt),
       lastOpenedAt: normalizeDate(openedAt ?? data.lastOpenedAt ?? data.lastOpened),
       source,
+      eventDate: String(data.eventDate || data.meta?.eventDate || data.meta?.applicationSync?.eventDate || ''),
       order: order++,
     });
     records.set(id, rows);
@@ -155,7 +164,11 @@ export function readPortalProjects(storage) {
       const values = rows.map(row => row[key]).filter(Number.isFinite);
       return values.length ? Math.max(...values) : null;
     };
-    return { roomId, name: named?.name || '', updatedAt: max('updatedAt'), lastOpenedAt: max('lastOpenedAt') };
+    let alias = '';
+    try { alias = String(storage.getItem(`${PROJECT_ALIAS_PREFIX}${encodeURIComponent(roomId)}`) || ''); }
+    catch { errors.push('企画の別名を読み取れません'); }
+    const dated = rows.filter(row => /^\d{4}-\d{2}-\d{2}$/.test(row.eventDate)).sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0) || sourcePriority[b.source] - sourcePriority[a.source])[0];
+    return { roomId, name: named?.name || '', alias, eventDate: dated?.eventDate || '', updatedAt: max('updatedAt'), lastOpenedAt: max('lastOpenedAt') };
   }).sort((a, b) => (b.lastOpenedAt ?? b.updatedAt ?? 0) - (a.lastOpenedAt ?? a.updatedAt ?? 0) || a.roomId.localeCompare(b.roomId));
   return { status: errors.length ? (projects.length ? 'partial' : 'unavailable') : found ? 'ready' : 'empty', projects, errors };
 }

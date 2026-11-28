@@ -49,7 +49,8 @@ test('real SDK + Auth/RTDB Emulator: current Rules accept React schema6 writes a
   const roomId = 'RCEMULATOR01';
   const reference = createReference();
   const initial = reference.migrateAppData(fixture);
-  initial.meta.applicantParticipantIds = { 'fixture-response-a': Object.keys(initial.participants)[0] };
+  const mappedApplicantId = Object.entries(initial.participants).find(([, participant]) => participant.name === '仮参加者A')?.[0];
+  initial.meta.applicantParticipantIds = { 'fixture-response-a': mappedApplicantId };
   await seed(roomId, initial);
   const clients = [];
   try {
@@ -62,6 +63,16 @@ test('real SDK + Auth/RTDB Emulator: current Rules accept React schema6 writes a
     clients[0].store.command('randomize', { type: 'car' });
     clients[1].store.command('randomize', { type: 'car' });
     await Promise.all(clients.map(c => c.sync.flush()));
+    const selectedRoom = clients[0].store.getSnapshot();
+    const acceptedKeys = Object.entries(selectedRoom.meta.applicationSync.applicants)
+      .filter(([, applicant]) => applicant.name === '仮参加者A')
+      .map(([key]) => key);
+    const acceptedId = clients[0].store.domain.canonical.findParticipantIdByName(selectedRoom.participants, '仮参加者A');
+    const selectedManual = Object.keys(selectedRoom.participants).filter(id => id !== acceptedId);
+    clients[0].store.command('applySelection', { selectedApplicants: acceptedKeys, selectedManual });
+    assert.equal(clients[0].store.getSnapshot().meta.participantSelectionConfirmed, true);
+    await clients[0].sync.flush();
+    await observe(clients[1].sync, status => clients[1].store.getSnapshot().meta.participantSelectionConfirmed === true);
     for (const c of clients) assert.equal(c.sync.getSnapshot().kind, 'connected', c.sync.getSnapshot().error);
     const saved = await read(roomId);
     assert.equal(saved.schemaVersion, 6);
@@ -69,6 +80,7 @@ test('real SDK + Auth/RTDB Emulator: current Rules accept React schema6 writes a
     assert.equal(saved.participants[ids[1]].memo, 'Emulator端末B');
     assert.deepEqual(saved.meta.applicationSync, fixture.meta.applicationSync);
     assert.deepEqual(saved.meta.applicantParticipantIds, initial.meta.applicantParticipantIds);
+    assert.equal(saved.meta.participantSelectionConfirmed, true, 'an unchanged roster confirmation reaches RTDB and the second React client');
     assert.equal(Object.keys(saved.allocations.car.randomization.runs).length, 2, 'two authenticated RTDB clients preserve both concurrent randomization runs');
     const oldRoom = reference.migrateAppData(saved);
     const newRoom = clients[0].store.domain.migrate(saved);

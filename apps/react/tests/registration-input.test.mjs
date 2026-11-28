@@ -1,6 +1,23 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { parseManualNames, buildManualPeople, summarizePeople } from '../src/components/registration-input.js';
+import * as input from '../src/components/registration-input.js';
+const { parseManualNames, buildManualPeople, summarizePeople } = input;
+
+test('duplicate spreadsheet names require distinct display names before registration', () => {
+  const sheet = '名前\t学籍番号\t学年\t車出し\n山田 太郎\t25A1001\t2\tなし\n山田 太郎\t24A1002\t3\tあり';
+  assert.equal(typeof input.parseRegistrationSheet, 'function');
+  const pending = input.parseRegistrationSheet(sheet);
+  assert.equal(pending.ok, false);
+  assert.equal(pending.duplicates.length, 2);
+  assert.deepEqual(pending.duplicates.map(row => row.studentId), ['25A1001', '24A1002']);
+  const result = input.parseRegistrationSheet(sheet, { 2: '山田 太郎（2年）', 3: '山田 太郎（3年）' });
+  assert.equal(result.ok, true);
+  assert.deepEqual(result.people.map(({ name, grade, driver }) => ({ name, grade, driver })), [
+    { name: '山田 太郎（2年）', grade: 2, driver: false },
+    { name: '山田 太郎（3年）', grade: 3, driver: true },
+  ]);
+  assert.equal(input.parseRegistrationSheet(sheet, { 2: '同じ名前', 3: '同じ名前' }).ok, false);
+});
 
 test('manual names are trimmed, blank lines removed and normalized duplicates kept once in first-seen order', () => {
   assert.deepEqual(parseManualNames(' 参加者A \r\n\r\n参加者B\n参 加者B '), [

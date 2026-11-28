@@ -6,11 +6,18 @@ import { fixture, createReference, plain } from './reference.mjs';
 const clock = { now: () => 2000, isServerAligned: () => true };
 test('applicant selection creates only accepted participants and preserves manual choices and both allocations', () => {
   const store = createRoomStore({ initial: fixture, clock });
+  const intents = [];
+  store.subscribeIntents(intent => intents.push(intent));
   const application = store.getSnapshot().meta.applicationSync;
   const entries = store.domain.applicants.applicantEntries(application);
   const accepted = new Set(entries.map(([, applicant]) => store.domain.applicants.participantIdForApplicant(store.getSnapshot(), applicant)));
   const manual = Object.keys(store.getSnapshot().participants).filter(id => !accepted.has(id));
   store.command('applySelection', { selectedApplicants: entries.map(([key]) => key), selectedManual: manual });
+  assert.equal(store.getSnapshot().meta.participantSelectionConfirmed, true);
+  assert.equal(intents.at(-1).patch['meta/participantSelectionConfirmed'], true, 'unchanged confirmation must be part of the shared patch');
+  const remote = createRoomStore({ initial: fixture, clock });
+  remote.receiveRemote({ ...remote.getSnapshot(), meta: { ...remote.getSnapshot().meta, participantSelectionConfirmed: true } });
+  assert.equal(remote.getSnapshot().meta.participantSelectionConfirmed, true, 'remote room snapshots retain the confirmation marker');
   const room = store.getSnapshot();
   assert.equal(Object.keys(room.participants).length, 7);
   for (const id of Object.keys(room.participants)) for (const type of ['car', 'team']) assert.ok(room.allocations[type].placements[id]);

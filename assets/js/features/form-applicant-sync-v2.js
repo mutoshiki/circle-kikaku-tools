@@ -538,6 +538,8 @@
 
       window.SanpoCanonicalState.ensureAllParticipantsPlaced(room.allocations?.car, room.participants);
       window.SanpoCanonicalState.ensureAllParticipantsPlaced(room.allocations?.team, room.participants);
+      room.meta = room.meta || {};
+      room.meta.participantSelectionConfirmed = true;
       clearSelectionDraft();
       persist(room);
       window.AppUI?.showStatus?.('参加者を更新しました。', { tone: 'success' });

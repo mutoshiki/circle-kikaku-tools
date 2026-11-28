@@ -1,5 +1,12 @@
 # React UI typography and spacing contract
 
+### 2026-11-28 changed modal review
+
+| Modal / state | Width × height / theme | Keyboard and failure behavior | Evidence / limits |
+|---|---|---|---|
+| Participant registration, manual entry and duplicate spreadsheet names | Automated Chromium/WebKit at 390×844 and 1280×900; light/dark duplicate-name boundary; in-app 390×844 dark | Escape returns to the add-participant launcher; unresolved duplicate names block registration; distinct display names retain row attributes; footer stays inside viewport | `registration.spec.js`, `site-audit-boundaries.spec.js`; 16px/24px mobile display-name inputs observed; physical IME, assistive technology, and zoom untested |
+| Project alias, empty/populated, save/cancel, storage error | Automated Chromium/WebKit at 390×844 and 1280×900; light saved-alias and dark error/cancel cases; in-app 390×844 light | Initial input focus; Escape/cancel restores launcher focus; successful save survives reload; storage error keeps entered text | `site-audit-fixes.spec.js`, `site-audit-boundaries.spec.js`; Carbon field typography ≥14px and no page overflow; screen reader, physical device, manual zoom, and physical IME untested |
+
 This contract records the shared visual roles for the React app and the review steps that prevent typography and spacing regressions. It is based on the Carbon productive type scale, with role assignments chosen for this app's participant, allocation, and settlement workflows.
 
 ## Typography roles

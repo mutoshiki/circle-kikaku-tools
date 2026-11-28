@@ -1,6 +1,15 @@
 # Integrated project screen and state matrix
 
-Updated: 2026-11-19. “Automated” refers to repository tests. It does not claim manual, screen-reader, or production verification.
+### 2026-11-28 roster, registration, payments, and project aliases
+
+| Screen / workflow | Owner and content | Verified boundaries | Remaining limits |
+|---|---|---|---|
+| Populated participant roster | `Participants.jsx`; add another person, show confirmed participants, reopen all applicants for selection | `site-audit-fixes.spec.js`, `site-audit-boundaries.spec.js`; populated manual and form-linked rooms, mobile/desktop, light/dark reflow, registration cancel focus | Physical-device and screen-reader behavior untested |
+| Spreadsheet registration | `RegistrationModal.jsx`, `registration-input.js`; row-specific display names for duplicate names, original grades/driving answers retained | `registration.spec.js`, `registration-input.test.mjs`; unresolved, resolved, invalid, separate saved participants, modal scroll/footer, cancel, Chromium/WebKit mobile/desktop | Repeated rows for one person require removal from the pasted table |
+| Vehicle payment tracking | `Settlement.jsx`, `SettlementPaymentRow.jsx`; existing payment state shown and toggled outside the expense disclosure | `site-audit-fixes.spec.js`, `settlement.spec.js`; existing paid state, record/unrecord/reload, independent collection state, keyboard access, collapsed/expanded costs | Live multi-client Firebase synchronization untested in this change |
+| Project alias dialog | `ProjectEntry.jsx`, `portal-history.js`; browser-local alias, original name, project ID, available event date | `site-audit-fixes.spec.js`, `site-audit-boundaries.spec.js`, `portal-history.test.mjs`; empty/populated alias, cancel/focus return, saved alias/reload, storage failure/input retained, light/dark mobile/desktop | Manual zoom, screen reader, and physical devices untested |
+
+Updated: 2026-11-28. “Automated” refers to repository tests. It does not claim manual, screen-reader, or production verification.
 
 ## 2026-11-20 header menu and system theme
 

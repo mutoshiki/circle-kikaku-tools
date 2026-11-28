@@ -44,6 +44,7 @@ assert.match(feature, /requestAnimationFrame\(syncParticipantNavigationState\)/)
 assert.match(feature, /cds-checkbox-changed/);
 assert.match(feature, /event\.detail\?\.checked/);
 assert.match(feature, /applicantSelectionDraft/);
+assert.match(feature, /participantSelectionConfirmed\s*=\s*true/);
 assert.match(feature, /manualSelectionDraft/);
 assert.doesNotMatch(feature, /__carbonPrimaryNavigationObserver\?\.disconnect/);
 assert.doesNotMatch(feature, /participantAwarePrimaryNavigationSync/);
