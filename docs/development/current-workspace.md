@@ -1,5 +1,13 @@
 # 作業元・プレビュー対応表
 
+## 2026-12-09 project list open action
+
+- Branch `codex/project-list-open-only`, existing site-audit-fixes worktree.
+- Refreshed public manifest: source `0a7e4b5adee6d873106e006140753ab70cba85bd`, asset digest `b71aeffd99c58fa8203a68d2758a9b3ffe8992906acb628136a30f3d641ef057`.
+- List uses original project names, list-only duplicate suffixes ordered by room ID, and one Carbon open action. Local aliases are no longer shown or editable.
+- Preview and tests use synthetic local data only.
+
+
 ## 2026-11-28 site audit fixes
 
 - Branch `codex/site-audit-fixes`, worktree `C:\Users\toshi\.codex\worktrees\site-audit-fixes\circle-kikaku-tools`.

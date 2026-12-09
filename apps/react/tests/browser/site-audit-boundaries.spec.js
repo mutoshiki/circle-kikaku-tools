@@ -39,31 +39,32 @@ test('participant actions reflow and duplicate-name fields remain usable in both
   }
 });
 
-test('alias cancel restores focus and a failed save keeps the entered alias', async ({ page }) => {
-  await page.emulateMedia({ colorScheme: 'dark' });
-  await page.addInitScript(() => localStorage.setItem('sanpokai_portal_project_history_v1', JSON.stringify({ version: 1, projects: [{ roomId: 'ALIAS-ERROR', name: '確認企画' }] })));
+test('project list keeps long names and its only row action readable in both themes', async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem('sanpokai_portal_project_history_v1', JSON.stringify({ version: 1, projects: [
+    { roomId: 'LONG', name: '長い企画名の表示と開くボタンが重ならないことを確認する山歩き合宿企画' },
+    { roomId: 'SHORT', name: '山歩き合宿（下見）' },
+  ] })));
   await page.goto('/');
-  const launcher = page.getByRole('button', { name: '確認企画（ALIAS-ERROR）の別名を編集', exact: true });
-  await launcher.click();
-  const dialog = page.getByRole('dialog', { name: 'この端末での別名', exact: true });
-  const input = dialog.getByLabel('別名', { exact: true });
-  expect(await input.evaluate(element => parseFloat(getComputedStyle(element).fontSize))).toBeGreaterThanOrEqual(14);
-  await input.fill('保存前の別名');
-  await input.press('Escape');
-  await expect(dialog).toHaveCount(0);
-  await expect(launcher).toBeFocused();
-  await launcher.click();
-  await expect(input).toHaveValue('');
-  await input.fill('保存したい別名');
-  await page.evaluate(() => {
-    const original = Storage.prototype.setItem;
-    Storage.prototype.setItem = function (key, value) {
-      if (key.startsWith('sanpo-react:project-alias:v1:')) throw new DOMException('full', 'QuotaExceededError');
-      return original.call(this, key, value);
-    };
-  });
-  await dialog.getByRole('button', { name: '保存', exact: true }).click();
-  await expect(dialog.getByText(/別名を保存できませんでした/)).toBeVisible();
-  await expect(input).toHaveValue('保存したい別名');
-  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  for (const colorScheme of ['light', 'dark']) {
+    await page.emulateMedia({ colorScheme });
+    const geometry = await page.locator('.project-list-item').evaluateAll(rows => rows.map(row => {
+      const title = row.querySelector('strong');
+      const action = row.querySelector('a');
+      const text = title.getBoundingClientRect();
+      const button = action.getBoundingClientRect();
+      const style = getComputedStyle(title);
+      return { separated: text.right <= button.left, buttonWidth: button.width, buttonHeight: button.height, fontSize: style.fontSize, lineHeight: style.lineHeight, weight: style.fontWeight, spacing: style.letterSpacing };
+    }));
+    for (const row of geometry) {
+      expect(row.separated).toBe(true);
+      expect(row.buttonWidth).toBeGreaterThanOrEqual(44);
+      expect(row.buttonHeight).toBeGreaterThanOrEqual(40);
+      expect(row.fontSize).toBe('14px');
+      expect(parseFloat(row.lineHeight)).toBeCloseTo(18, 2);
+      expect(row.weight).toBe('400');
+      expect(row.spacing).not.toBe('');
+    }
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+    await expect(page.getByRole('link', { name: /を開く（別タブ）/ })).toHaveCount(2);
+  }
 });

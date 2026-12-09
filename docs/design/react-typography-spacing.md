@@ -1,5 +1,10 @@
 # React UI typography and spacing contract
 
+### 2026-12-09 project list open action
+
+Carbon MCP verified ContainedList and Button usage. Original titles use body-compact-01; metadata uses label-01. The row has one tertiary open link and no alias modal. Local-only identity-checked preview at `http://127.0.0.1:4299/` was reviewed at 390×900 and 1280×900, light/dark, against published baseline `0a7e4b5adee6d873106e006140753ab70cba85bd`. Screenshots saved outside the repository as `project-list-{width}-{theme}.png`. Browser plugin was not available; repository Playwright was used. Rendered title 14px/400/~18px, nonempty letter spacing, wrapped long names and separated actions are checked by `site-audit-boundaries.spec.js`; no application console errors in the four preview states. Adjacent creation/theme/navigation behavior is covered by `project-workspace.spec.js`. Physical devices, manual zoom and screen reader output were not tested. Historical alias-modal evidence below refers to the removed UI.
+
+
 ### 2026-11-28 changed modal review
 
 | Modal / state | Width × height / theme | Keyboard and failure behavior | Evidence / limits |
