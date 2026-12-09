@@ -67,20 +67,34 @@ test('vehicle payout records persist through reload independently of collection'
   await expect(checkbox).not.toBeChecked();
 });
 
-test('project aliases distinguish identical names and remain local after reload', async ({ page }) => {
-  await page.addInitScript(() => {
+test('duplicate project names are numbered only in the list and open the matching project', async ({ page, context }) => {
+  const projects = [
+    { roomId: 'AUDIT-TWO', name: '同名企画', lastOpenedAt: 2000 },
+    { roomId: 'AUDIT-ONE', name: '同名企画', lastOpenedAt: 1000 },
+    { roomId: 'UNIQUE', name: '山歩き合宿（下見）' },
+  ];
+  await page.addInitScript(projects => {
     const key = 'sanpokai_portal_project_history_v1';
-    if (!localStorage.getItem(key)) localStorage.setItem(key, JSON.stringify({ version: 1, projects: [
-      { roomId: 'AUDIT-ONE', name: '同名企画' }, { roomId: 'AUDIT-TWO', name: '同名企画' },
-    ] }));
-  });
+    if (!localStorage.getItem(key)) localStorage.setItem(key, JSON.stringify({ version: 1, projects }));
+    localStorage.setItem('sanpo-react:project-alias:v1:AUDIT-ONE', '古い別名');
+  }, projects);
   await page.goto('/');
-  await page.getByRole('button', { name: '同名企画（AUDIT-ONE）の別名を編集', exact: true }).click();
-  const dialog = page.getByRole('dialog', { name: 'この端末での別名', exact: true });
-  await expect(dialog.getByLabel('別名', { exact: true })).toBeFocused();
-  await dialog.getByLabel('別名', { exact: true }).fill('11月の企画');
-  await dialog.getByRole('button', { name: '保存', exact: true }).click();
+  await expect(page.getByText('別名を編集', { exact: true })).toHaveCount(0);
+  await expect(page.getByText('古い別名', { exact: true })).toHaveCount(0);
+  await expect(page.getByText('山歩き合宿（下見）', { exact: true })).toBeVisible();
+  const open = page.getByRole('link', { name: '同名企画（1）を開く（別タブ）', exact: true });
+  await expect(open).toHaveText('開く');
+  await expect(open).toHaveAttribute('href', /room=AUDIT-ONE/);
+  await expect(page.getByRole('link', { name: '同名企画（2）を開く（別タブ）', exact: true })).toHaveAttribute('href', /room=AUDIT-TWO/);
+  const popupPromise = context.waitForEvent('page');
+  await open.focus();
+  await page.keyboard.press('Enter');
+  const popup = await popupPromise;
+  await popup.waitForURL(/room=AUDIT-ONE/);
+  await popup.close();
+  await page.evaluate(projects => localStorage.setItem('sanpokai_portal_project_history_v1', JSON.stringify({ version: 1, projects: projects.map(p => ({ ...p, lastOpenedAt: p.roomId === 'AUDIT-ONE' ? 3000 : p.lastOpenedAt })) })), projects);
   await page.reload();
-  await expect(page.getByRole('link', { name: /11月の企画/ })).toHaveCount(1);
-  await expect(page.getByRole('link', { name: '同名企画を別タブで開く', exact: true })).toHaveAttribute('href', /room=AUDIT-TWO/);
+  await expect(open).toHaveAttribute('href', /room=AUDIT-ONE/);
+  const stored = await page.evaluate(() => JSON.parse(localStorage.getItem('sanpokai_portal_project_history_v1')));
+  expect(stored.projects.filter(p => p.roomId.startsWith('AUDIT')).map(p => p.name)).toEqual(['同名企画', '同名企画']);
 });

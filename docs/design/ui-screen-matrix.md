@@ -1,5 +1,10 @@
 # Integrated project screen and state matrix
 
+### 2026-12-09 project list
+
+`ProjectEntry.jsx` replaces the alias dialog and clickable title with one Carbon tertiary `開く` link button. Original names with duplicates receive list-only `（1）` / `（2）` suffixes ordered by room ID. `site-audit-fixes.spec.js` covers correct new-tab destination, old alias exclusion, unmodified stored names, reload, and order changes; `site-audit-boundaries.spec.js` covers long names and computed Carbon text styles in light/dark at mobile/desktop widths. Historical alias-modal entries below describe the removed UI.
+
+
 ### 2026-11-28 roster, registration, payments, and project aliases
 
 | Screen / workflow | Owner and content | Verified boundaries | Remaining limits |

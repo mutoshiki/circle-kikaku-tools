@@ -24,13 +24,10 @@ body { margin: 0; font-family: 'IBM Plex Sans JP', 'IBM Plex Sans', sans-serif; 
 .project-list-empty { display: grid; justify-items: start; gap: layout.$spacing-03; padding-block: layout.$spacing-06; }
 .project-list-empty h2 { @include carbon-type.type-style('heading-compact-02'); margin: 0; }
 .project-list-empty p { @include carbon-type.type-style('body-compact-01'); margin: 0; color: var(--cds-text-secondary); }
-.project-list-item { display: flex; inline-size: 100%; min-block-size: 4.5rem; align-items: center; justify-content: space-between; gap: layout.$spacing-04; padding: layout.$spacing-04; border: 0; color: inherit; background: transparent; text-align: start; text-decoration: none; cursor: pointer; }
-.project-list-item:hover { background: var(--cds-layer-hover-01); }
-.project-list-item:focus-visible { outline: 2px solid var(--cds-focus); outline-offset: -2px; }
+.project-list-item { display: grid; grid-template-columns: minmax(0, 1fr) auto; inline-size: 100%; align-items: center; gap: layout.$spacing-04; padding-block: layout.$spacing-04; }
 .project-list-item__copy { display: grid; gap: layout.$spacing-02; min-inline-size: 0; }
 .project-list-item__copy strong { @include carbon-type.type-style('body-compact-01'); overflow-wrap: anywhere; }
 .project-list-item__copy small { @include carbon-type.type-style('label-01'); color: var(--cds-text-secondary); overflow-wrap: anywhere; }
-.project-list-item__id { @include carbon-type.type-style('label-01'); flex: 0 0 auto; color: var(--cds-text-secondary); }
 .project-create-form { display: grid; gap: layout.$spacing-06; max-inline-size: 42rem; }
 .project-template-notes { display: grid; gap: layout.$spacing-03; margin-block-start: calc(layout.$spacing-05 * -1); }
 .project-template-notes p { @include carbon-type.type-style('body-compact-01'); margin: 0; color: var(--cds-text-secondary); }
