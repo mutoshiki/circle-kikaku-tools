@@ -120,6 +120,7 @@
   }
 
   function applicantDraftChecked(room, responseKey, applicant) {
+    if (applicant?.isOrganizer === true) return true;
     return applicantSelectionDraft.has(responseKey)
       ? applicantSelectionDraft.get(responseKey)
       : Boolean(participantIdForApplicant(room, applicant, responseKey));
@@ -355,8 +356,9 @@
       const row = document.createElement('div');
       row.className = 'form-applicant-sync__row';
       row.innerHTML = `
-        <cds-checkbox data-form-applicant-key="${escapeHtml(responseKey)}" label-text="${escapeHtml(applicant.name)}" ${checked ? 'checked' : ''}></cds-checkbox>
+        <cds-checkbox data-form-applicant-key="${escapeHtml(responseKey)}" label-text="${escapeHtml(applicant.name)}" ${checked ? 'checked' : ''} ${applicant.isOrganizer === true ? 'disabled' : ''}></cds-checkbox>
         <div class="form-applicant-sync__person">
+          ${applicant.isOrganizer === true ? '<cds-tag type="gray" size="sm">企画者</cds-tag>' : ''}
           <div class="form-applicant-sync__meta">${escapeHtml(applicantMeta(applicant))}</div>
         </div>`;
       list.appendChild(row);

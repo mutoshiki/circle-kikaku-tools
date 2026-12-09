@@ -10,6 +10,25 @@ function setup() {
  raw.meta={applicationSync:{kind:'formApplicationSync',version:2,applicants:{a:{name:'運転手A',canDrive:true,capacity:2},b:{name:'運転手B',canDrive:true,capacity:1},c:{name:'応募者C'},d:{name:'応募者D'}}}};
  return createRoomStore({initial:raw});
 }
+
+test('organizer is mandatory without a car and cannot be omitted from a crafted confirmation', () => {
+ const raw=structuredClone(setup().getSnapshot());raw.meta.applicationSync.applicants.c.isOrganizer=true;
+ const store=createRoomStore({initial:raw});const candidates=lotteryCandidates(store.getSnapshot(),store.domain.applicants);
+ const validation=validateLottery(candidates,{vehicles:{},fixed:[],count:1});
+ assert.deepEqual(validation.required,['a:c']);
+ assert.throws(()=>store.command('confirmLottery',{conditionsKey:lotteryConditionsKey(store.getSnapshot()),selectedKeys:['a:d'],vehicles:{}}),/運転手|企画者/);
+ store.command('confirmLottery',{conditionsKey:lotteryConditionsKey(store.getSnapshot()),selectedKeys:['a:c'],vehicles:{}});
+ const reloaded=createRoomStore({initial:structuredClone(store.getSnapshot())});
+ assert.equal(lotteryCandidates(reloaded.getSnapshot(),reloaded.domain.applicants).find(c=>c.responseKey==='c').organizer,true);
+});
+
+test('organizer stays mandatory when their car is unused, and a same-named different response is not an organizer',()=>{
+ const raw=structuredClone(setup().getSnapshot());raw.meta.applicationSync.applicants.a.isOrganizer=true;
+ raw.meta.applicationSync.applicants.b.name=raw.meta.applicationSync.applicants.a.name;
+ const store=createRoomStore({initial:raw});const candidates=lotteryCandidates(store.getSnapshot(),store.domain.applicants);
+ assert.equal(candidates.find(c=>c.responseKey==='b').organizer,false);
+ assert.ok(validateLottery(candidates,{vehicles:{'a:a':{enabled:false,capacity:2}},fixed:[],count:1}).required.includes('a:a'));
+});
 test('draw fixes drivers, samples without replacement, and validates count boundaries',()=>{
  assert.deepEqual(drawParticipants({keys:['a','b','c','d'],fixed:['a'],count:3},()=>0),['a','c','d']);
  for(const count of [-1,0,1.5,5]) assert.throws(()=>drawParticipants({keys:['a','b','c','d'],fixed:['a'],count},()=>0));

@@ -49,6 +49,18 @@ function handoffJob(slotId = '02', tokenHash = 'c'.repeat(64)) {
   };
 }
 
+test('organizer input accepts bounded ordinary answers and rejects malformed or forged extra fields', async () => {
+  const organizer = {name:'山本 直人',studentId:'TEST-0001',grade:'3年',department:'架空学部',lineName:'やまもと',canDrive:true,carModel:'テスト車',capacity:0,carNotes:'',notes:''};
+  const variations = [[organizer,true], [{...organizer,canDrive:false,capacity:'',carModel:''},true], [{...organizer,name:''},false], [{...organizer,studentId:'x'.repeat(81)},false], [{...organizer,grade:'5年'},false], [{...organizer,capacity:-1},false], [{...organizer,capacity:1.5},false], [{...organizer,capacity:21},false], [{...organizer,capacity:''},false], [{...organizer,canDrive:'true'},false], [{...organizer,isOrganizer:true},false]];
+  for (const [answer,allowed] of variations) {
+    await seed();
+    const db=env.authenticatedContext('registered-uid').database();
+    await assertSucceeds(set(ref(db,'formMakerV1/admission/slots/01'), reservation('registered-uid')));
+    const job=creationJob();job.input.organizer=answer;
+    await (allowed ? assertSucceeds : assertFails)(set(ref(db,'formMakerV1/users/registered-uid/jobs/request-000000000001'),job));
+  }
+});
+
 test('only a registered test UID may reserve and submit create or handoff jobs', async () => {
   await seed();
   const registered = env.authenticatedContext('registered-uid').database();

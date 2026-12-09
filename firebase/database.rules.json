@@ -223,6 +223,42 @@
                 "targetRoomCapabilityHash": {
                   ".validate": "newData.isString() && newData.val().matches(/^[a-f0-9]{64}$/)"
                 },
+                "organizer": {
+                  ".validate": "newData.hasChildren([\"name\", \"studentId\", \"grade\", \"department\", \"lineName\", \"canDrive\", \"carModel\", \"capacity\", \"carNotes\", \"notes\"])",
+                  "name": {
+                    ".validate": "newData.isString() && newData.val().length <= 120 && newData.val().length > 0"
+                  },
+                  "studentId": {
+                    ".validate": "newData.isString() && newData.val().length <= 80 && newData.val().length > 0"
+                  },
+                  "grade": {
+                    ".validate": "newData.isString() && newData.val().length <= 10 && newData.val().length > 0 && (newData.val() == '1年' || newData.val() == '2年' || newData.val() == '3年' || newData.val() == '4年' || newData.val() == '大学院' || newData.val() == 'その他')"
+                  },
+                  "department": {
+                    ".validate": "newData.isString() && newData.val().length <= 120 && newData.val().length > 0"
+                  },
+                  "lineName": {
+                    ".validate": "newData.isString() && newData.val().length <= 120 && newData.val().length > 0"
+                  },
+                  "carModel": {
+                    ".validate": "newData.isString() && newData.val().length <= 120 && (newData.parent().child('canDrive').val() == false || newData.val().length > 0)"
+                  },
+                  "carNotes": {
+                    ".validate": "newData.isString() && newData.val().length <= 1500"
+                  },
+                  "notes": {
+                    ".validate": "newData.isString() && newData.val().length <= 1500"
+                  },
+                  "canDrive": {
+                    ".validate": "newData.isBoolean()"
+                  },
+                  "capacity": {
+                    ".validate": "(newData.parent().child('canDrive').val() == false && newData.isString() && newData.val() == '') || (newData.parent().child('canDrive').val() == true && newData.isNumber() && newData.val() >= 0 && newData.val() <= 20 && newData.val() % 1 == 0)"
+                  },
+                  "$other": {
+                    ".validate": false
+                  }
+                },
                 "$other": {
                   ".validate": false
                 }

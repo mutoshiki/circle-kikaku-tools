@@ -23,7 +23,7 @@ export function lotteryCandidates(room, applicants) {
   return candidates.map(item => {
     const group = Object.values(room.allocations?.car?.groups || {}).find(g => g.ownerId === item.id);
     const policy = room.meta?.participantVehicleSelection?.[item.id];
-    return { ...item, ambiguous: item.ambiguous || (!item.id && counts.get(item.person.name.replace(/\s+/g, ' ').trim().toLowerCase()) > 1),
+    return { ...item, organizer: item.person.isOrganizer === true, ambiguous: item.ambiguous || (!item.id && counts.get(item.person.name.replace(/\s+/g, ' ').trim().toLowerCase()) > 1),
       vehicle: Boolean(group || item.person.canDrive || policy),
       enabled: policy?.enabled ?? true,
       capacity: group?.capacity ?? policy?.capacity ?? (Number.isInteger(Number(item.person.capacity)) && Number(item.person.capacity) > 0 && item.person.capacity !== '' && item.person.capacity != null ? Number(item.person.capacity) : '') };
@@ -49,7 +49,7 @@ export function drawParticipants({ keys, fixed, count }, randomIndex = secureRan
 }
 export function validateLottery(candidates, { vehicles = {}, fixed = [], count }) {
   const drivers = candidates.filter(c => c.vehicle && vehicles[c.key]?.enabled);
-  const required = [...new Set([...fixed, ...drivers.map(c => c.key)])];
+  const required = [...new Set([...fixed, ...candidates.filter(c => c.organizer).map(c => c.key), ...drivers.map(c => c.key)])];
   let error = '';
   if (candidates.some(c => c.ambiguous)) error = '同名の回答と参加者の対応を確認してください。フォームの表示名を区別してからやり直してください。';
   for (const driver of drivers) {

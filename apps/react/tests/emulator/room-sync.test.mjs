@@ -1,4 +1,4 @@
-import { createNormalLotteryRoom } from '../helpers/normal-lottery-room.mjs';
+import { createNormalLotteryRoom, normalHostName } from '../helpers/normal-lottery-room.mjs';
 import { drawParticipants, validateLottery } from '../../src/services/participant-lottery.js';
 import { lotteryConditionsKey, lotteryCandidates } from '../../src/services/participant-lottery.js';
 import test from 'node:test';
@@ -238,7 +238,10 @@ test('lottery confirmation shares vehicle policy with another device and legacy 
 
 for (const cars of [4, 5]) test(`ordinary ${cars}-car room shares and fills its full ${cars*5}-person roster`, { timeout: 30000 }, async () => {
  const roomId = `RCNORMAL${cars}CAR`;
- await seed(roomId, createNormalLotteryRoom({cars}));
+ const initial=createNormalLotteryRoom({cars});
+ if(cars===4) initial.meta.applicationSync.applicants.organizer={name:normalHostName,grade:3,canDrive:false,capacity:0,isOrganizer:true};
+ else initial.meta.applicationSync.applicants['driver-1'].isOrganizer=true;
+ await seed(roomId, initial);
  const clients = [await client(roomId, `normal-${cars}-a`), await client(roomId, `normal-${cars}-b`)];
  try {
   const store=clients[0].store; const room=store.getSnapshot();const candidates=lotteryCandidates(room,store.domain.applicants);
@@ -253,6 +256,11 @@ for (const cars of [4, 5]) test(`ordinary ${cars}-car room shares and fills its 
   assert.equal(Object.keys(saved.participants).length,cars*5);assert.equal(groups.length,cars);
   for(const group of groups) assert.equal(Object.values(saved.allocations.car.placements).filter(p=>p.kind==='member'&&p.groupId===group.id).length,5);
   const legacy=createReference().migrateAppData(saved);assert.equal(Object.keys(legacy.participants).length,cars*5);
+  for(const snapshot of [legacy,clients[1].store.getSnapshot(),createRoomStore({initial:saved}).getSnapshot()]) {
+   const candidate=lotteryCandidates(snapshot,store.domain.applicants).find(c=>c.organizer);
+   assert.ok(candidate);assert.ok(snapshot.participants[candidate.id]);
+   assert.ok(validateLottery(lotteryCandidates(snapshot,store.domain.applicants),{vehicles:{},fixed:[],count:1}).required.includes(candidate.key));
+  }
   assert.equal(clients[0].sync.getSnapshot().kind,'connected',clients[0].sync.getSnapshot().error);
  } finally { await Promise.all(clients.map(c=>c.dispose())); }
 });
