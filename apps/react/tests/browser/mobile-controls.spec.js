@@ -65,8 +65,7 @@ test('mobile controls keep readable type and touch targets across integrated too
   const formNameBox = await formName.boundingBox();
   expect(formNameBox.width).toBeGreaterThanOrEqual(320);
 
-  await page.getByRole('button', { name: 'その他の操作' }).click();
-  await page.getByRole('menuitem', { name: 'タブを編集', exact: true }).click();
+  await page.getByRole('tab', { name: 'タブを編集', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'タブを編集', exact: true })).toBeVisible();
   const reorder = page.getByRole('button', { name: '応募フォームを上へ', exact: true });
   expect(await height(reorder)).toBeGreaterThanOrEqual(44);

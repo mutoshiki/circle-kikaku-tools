@@ -1,5 +1,10 @@
 # Integrated project screen and state matrix
 
+### 2026-12-09 participant lottery and permanent tab editor
+
+Owner: `ParticipantLottery.jsx`, `Participants.jsx`, `App.jsx`, `AppHeader.jsx`. Form-linked rosters use one lottery entry, editable passenger capacities, fixed drivers/people, draw/manual-result adjustment and reviewed confirmation. Manual rosters retain add/edit/delete only. The editor is a permanent final tab, also while editing; header editor action is removed. Existing direct-link, history, hidden-feature and return behavior remains covered in `project-workspace.spec.js`. New `participant-lottery.spec.js` covers seats, missing capacities, cancellation/focus, result invalidation and all-hidden tabs. Historical selection-mode/header-editor entries below describe superseded UI.
+
+
 ### 2026-12-09 project list
 
 `ProjectEntry.jsx` replaces the alias dialog and clickable title with one Carbon tertiary `開く` link button. Original names with duplicates receive list-only `（1）` / `（2）` suffixes ordered by room ID. `site-audit-fixes.spec.js` covers correct new-tab destination, old alias exclusion, unmodified stored names, reload, and order changes; `site-audit-boundaries.spec.js` covers long names and computed Carbon text styles in light/dark at mobile/desktop widths. Historical alias-modal entries below describe the removed UI.

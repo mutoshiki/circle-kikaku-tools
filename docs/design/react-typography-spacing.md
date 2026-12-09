@@ -1,5 +1,17 @@
 # React UI typography and spacing contract
 
+### 2026-12-09 participant lottery and permanent editor tab
+
+Identity-checked preview: baseline `3312015b03c4def3d5ed6c186fb33fd794207af6`, local-only `http://127.0.0.1:4299/`. Synthetic settings, result and confirmation were captured at 390×900/1280×900 in light/dark outside the repository (`lottery-{width}-{theme}-{settings,result,confirm}.png`). Legend typography computed to 14px/600/~18px with 0.16px letter spacing; no page overflow or runtime errors. Carbon MCP verified Tabs/Modal/fields and reviewed the composition. Browser plugin was unavailable; repository Playwright used.
+
+| State | Keyboard / boundaries | Evidence / limits |
+|---|---|---|
+| Lottery settings, invalid/missing capacity and count | Fixed drivers disabled; invalid inputs block drawing; changing conditions clears results | participant-lottery.spec.js, Chromium/WebKit desktop/mobile |
+| Lottery results and confirmation, cancel and save | Cancel returns to confirm launcher; driver selection retained; only explicit confirm saves; zero-person state distinct | participant-lottery.spec.js; saved/reloaded synthetic room; light/dark captures |
+| Named removal / unused car / explicit re-add | Confirmation lists removed people, named groups and affected-member counts, retained vehicle expense records and non-restoration of deleted participant history | Unit/store and source review; large production rosters, physical devices, assistive technology and manual zoom untested |
+| Permanent editor tab and adjacent roster/shell | All-hidden state retains editor; arrows and Enter select project tab; header menu editor removed; noninteractive header tooltip does not intercept tab clicks | participant-lottery.spec.js, project-workspace.spec.js, shell.spec.js, visual-consistency.spec.js |
+
+
 ### 2026-12-09 project list open action
 
 Carbon MCP verified ContainedList and Button usage. Original titles use body-compact-01; metadata uses label-01. The row has one tertiary open link and no alias modal. Local-only identity-checked preview at `http://127.0.0.1:4299/` was reviewed at 390×900 and 1280×900, light/dark, against published baseline `0a7e4b5adee6d873106e006140753ab70cba85bd`. Screenshots saved outside the repository as `project-list-{width}-{theme}.png`. Browser plugin was not available; repository Playwright was used. Rendered title 14px/400/~18px, nonempty letter spacing, wrapped long names and separated actions are checked by `site-audit-boundaries.spec.js`; no application console errors in the four preview states. Adjacent creation/theme/navigation behavior is covered by `project-workspace.spec.js`. Physical devices, manual zoom and screen reader output were not tested. Historical alias-modal evidence below refers to the removed UI.

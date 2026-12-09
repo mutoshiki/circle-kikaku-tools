@@ -1,0 +1,62 @@
+import { applicantIdentity } from './applicant-identity.js';
+
+// Draft identity deliberately excludes clocks/revisions changed by unrelated saves.
+export function lotteryConditionsKey(room) {
+  return JSON.stringify([room.resetGeneration, room.meta?.applicationSync || null, room.participants,
+    room.participantTombstones, room.meta?.applicantParticipantIds || {}, room.meta?.participantVehicleSelection || {}, room.allocations?.car, room.allocations?.team, room.settlement]);
+}
+export function lotteryCandidates(room, applicants) {
+  const entries = applicants.applicantEntries(room.meta?.applicationSync);
+  const accepted = new Set();
+  const candidates = entries.map(([responseKey, person]) => {
+    const identity = applicantIdentity(room, responseKey, person, applicants);
+    const id = identity.id;
+    const ambiguous = Boolean(id && accepted.has(id));
+    if (id) accepted.add(id);
+    return { key: `a:${responseKey}`, responseKey, id, person, restored: identity.deleted, ambiguous };
+  });
+  for (const [id, person] of Object.entries(room.participants || {})) {
+    if (!accepted.has(id)) candidates.push({ key: `p:${id}`, id, person });
+  }
+  const counts = new Map();
+  for (const item of candidates) counts.set(item.person.name.replace(/\s+/g, ' ').trim().toLowerCase(), (counts.get(item.person.name.replace(/\s+/g, ' ').trim().toLowerCase()) || 0) + 1);
+  return candidates.map(item => {
+    const group = Object.values(room.allocations?.car?.groups || {}).find(g => g.ownerId === item.id);
+    const policy = room.meta?.participantVehicleSelection?.[item.id];
+    return { ...item, ambiguous: item.ambiguous || (!item.id && counts.get(item.person.name.replace(/\s+/g, ' ').trim().toLowerCase()) > 1),
+      vehicle: Boolean(group || item.person.canDrive || policy),
+      enabled: policy?.enabled ?? true,
+      capacity: group?.capacity ?? policy?.capacity ?? (Number.isInteger(Number(item.person.capacity)) && Number(item.person.capacity) > 0 && item.person.capacity !== '' && item.person.capacity != null ? Number(item.person.capacity) : '') };
+  });
+}
+export function secureRandomIndex(max) {
+  if (!Number.isInteger(max) || max < 1 || max > 0x100000000) throw new Error('抽選人数が不正です。');
+  const limit = Math.floor(0x100000000 / max) * max;
+  const buffer = new Uint32Array(1);
+  do { globalThis.crypto.getRandomValues(buffer); } while (buffer[0] >= limit);
+  return buffer[0] % max;
+}
+export function drawParticipants({ keys, fixed, count }, randomIndex = secureRandomIndex) {
+  const unique = [...new Set(keys)]; const required = [...new Set(fixed)];
+  if (!Number.isInteger(count) || count < required.length || count > unique.length || required.some(k => !unique.includes(k))) throw new Error('参加人数を確認してください。');
+  const pool = unique.filter(key => !required.includes(key));
+  for (let i = pool.length - 1; i > 0; i--) {
+    const j = randomIndex(i + 1);
+    if (!Number.isInteger(j) || j < 0 || j > i) throw new Error('抽選用乱数が不正です。');
+    [pool[i], pool[j]] = [pool[j], pool[i]];
+  }
+  return [...required, ...pool.slice(0, count - required.length)];
+}
+export function validateLottery(candidates, { vehicles = {}, fixed = [], count }) {
+  const drivers = candidates.filter(c => c.vehicle && vehicles[c.key]?.enabled);
+  const required = [...new Set([...fixed, ...drivers.map(c => c.key)])];
+  let error = '';
+  if (candidates.some(c => c.ambiguous)) error = '同名の回答と参加者の対応を確認してください。フォームの表示名を区別してからやり直してください。';
+  for (const driver of drivers) {
+    const capacity = vehicles[driver.key].capacity;
+    if (capacity === '' || capacity == null || !Number.isInteger(Number(capacity)) || Number(capacity) < 0 || Number(capacity) > (driver.responseKey && !driver.id ? 20 : 99)) error = '使う車の同乗可能人数を有効な範囲の整数で入力してください。';
+  }
+  const seats = drivers.reduce((total, c) => total + 1 + Number(vehicles[c.key].capacity || 0), 0);
+  if (!Number.isInteger(Number(count)) || count === '' || Number(count) < required.length || Number(count) > candidates.length || required.some(k => !candidates.some(c => c.key === k))) error ||= `参加人数は固定した${required.length}人以上、候補の${candidates.length}人以下の整数にしてください。`;
+  return { error, seats, required, drivers, overCapacity: Number(count) > seats };
+}

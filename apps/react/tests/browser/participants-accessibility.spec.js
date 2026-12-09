@@ -10,42 +10,24 @@ async function openParticipants(page) {
   }, { key: storageKey, room: structuredClone(fixture) });
   await page.goto(`/?room=${roomId}`);
   await page.getByRole('tab', { name: '参加者', exact: true }).click();
-  const choose = page.getByRole('button', { name: '参加者を選び直す', exact: true });
-  if (await choose.count()) await choose.click();
+
 }
 
-test('active participant filters remain visible and can be cleared without changing choices', async ({ page }) => {
+test('active participant filters remain visible and clear without changing the saved roster', async ({ page }) => {
   await openParticipants(page);
+  const before = await page.evaluate(key => JSON.parse(localStorage.getItem(key)), storageKey);
   const filterButton = page.getByRole('button', { name: '絞り込み', exact: true });
   await expect(filterButton).toHaveAttribute('aria-controls', 'participant-filter-panel');
   await filterButton.click();
   await page.locator('#participant-filter-grade').selectOption('4');
-  const firstCheckbox = page.getByRole('checkbox', { name: /を参加者に含める/ }).first();
-  await firstCheckbox.focus();
-  await page.keyboard.press('Space');
-  const beforeClear = await page.evaluate(key => JSON.parse(localStorage.getItem(key)), storageKey);
-
   await filterButton.click();
   await expect(page.locator('#participant-filter-panel')).toBeHidden();
   await expect(page.locator('.participant-filter-summary')).toContainText('学年: 4年');
-  await expect(page.getByRole('button', { name: '絞り込みを解除', exact: true })).toBeVisible();
   await expect(page.locator('.participant-results-status')).toContainText(/\d+人中\d+人を表示しています/);
-  const announcedResult = await page.locator('.participant-results-status').textContent();
-  const filteredCheckbox = page.getByRole('checkbox', { name: /を参加者に含める/ }).first();
-  await filteredCheckbox.focus();
-  await page.keyboard.press('Space');
-  await page.waitForTimeout(400);
-  await expect(page.locator('.participant-results-status')).toHaveText(announcedResult);
-  await filterButton.click();
-  await page.locator('#participant-filter-selected').selectOption('selected');
-  await expect(page.locator('.participant-results-status')).toContainText('参加者の選択: 選択済み');
   await page.getByRole('button', { name: '絞り込みを解除', exact: true }).click();
-
   await expect(page.locator('.participant-filter-summary')).toHaveCount(0);
-  await expect(page.getByRole('button', { name: '絞り込みを解除', exact: true })).toHaveCount(0);
   await expect(filterButton).toBeFocused();
-  await expect(page.locator('.participant-results-status')).toContainText(/\d+人中\d+人を表示しています/);
-  expect(await page.evaluate(key => JSON.parse(localStorage.getItem(key)), storageKey)).toEqual(beforeClear);
+  expect(await page.evaluate(key => JSON.parse(localStorage.getItem(key)), storageKey)).toEqual(before);
 });
 
 test('search result status announces the settled result and empty results remain clearable', async ({ page }) => {

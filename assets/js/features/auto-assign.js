@@ -26,7 +26,7 @@ function randomSlotsFromCanonical(allocation, participants = {}) {
                     && participantId !== group.ownerId
                     && (placement.driver === true || participants?.[participantId]?.locked === true))
                 .length;
-            const capacity = Math.max(1, parseInt(group?.capacity, 10) || 1);
+            const capacity = allocation?.type === 'car' && Number(group?.capacity) === 0 ? 0 : Math.max(1, parseInt(group?.capacity, 10) || 1);
             const memberCapacity = Math.max(0, capacity - (allocation?.type === 'team' ? 1 : 0));
             return Array.from({ length: Math.max(0, memberCapacity - fixedMembers) }, (_, order) => ({ groupId: group.id, order }));
         });

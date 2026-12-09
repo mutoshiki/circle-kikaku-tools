@@ -1,3 +1,8 @@
+// Car capacities count passenger seats; a driver-only car has zero passenger seats.
+function canonicalGroupCapacity(value, type) {
+    if (type === 'car' && (value === 0 || value === '0')) return 0;
+    return Math.max(1, parseInt(value) || (type === 'team' ? 5 : 3));
+}
 // Canonical room state (Schema v6).
 // Participants are the single source of truth. Allocation surfaces only reference participant ids.
 // UI-oriented waiting/cars/carPlans shapes are projections and are never persisted remotely.
@@ -270,7 +275,7 @@ function migrateLegacyPlanIntoAllocation(plan, allocation, participants) {
         allocation.groups[groupId] = {
             id: groupId,
             ownerId,
-            capacity: Math.max(1, parseInt(group?.capacity) || (type === 'team' ? 5 : 3)),
+            capacity: canonicalGroupCapacity(group?.capacity, type),
             order: groupIndex,
             displayIndex: Math.max(1, Number(group?.displayIndex) || groupIndex + 1),
             updatedAt: canonicalNow()
@@ -365,7 +370,7 @@ function ensureAllParticipantsPlaced(allocation, participants) {
     // final free seat and commit different members. Keep the earliest accepted placements
     // and deterministically return overflow members to waiting so every client converges.
     Object.entries(allocation.groups || {}).forEach(([groupId, group]) => {
-        const capacity = Math.max(1, parseInt(group?.capacity) || (allocation.type === 'team' ? 5 : 3));
+        const capacity = canonicalGroupCapacity(group?.capacity, allocation.type);
         const members = Object.entries(allocation.placements || {})
             .filter(([id, placement]) => placement?.kind === 'member' && placement.groupId === groupId && id !== group.ownerId)
             .sort(([idA, a], [idB, b]) => {
@@ -654,7 +659,7 @@ function updateCanonicalFromActiveDom(room, domAllocation, activeType = room?.ac
         const groupShape = {
             id: groupId,
             ownerId,
-            capacity: Math.max(1, parseInt(car.capacity) || (activeType === 'team' ? 5 : 3)),
+            capacity: canonicalGroupCapacity(car.capacity, activeType),
             order: groupIndex,
             displayIndex: Number(car.displayIndex || previousGroup.displayIndex || 0)
         };
@@ -892,7 +897,7 @@ function applyProjectedPlanToCanonical(room, plan = {}, type = 'car') {
         let groupId = String(car.groupId || '').trim();
         if (!groupId || nextGroups[groupId]) groupId = Object.values(allocation.groups || {}).find(group => group?.ownerId === ownerId)?.id || makeCanonicalGroupId(normalizedType, ownerId, { ...(allocation.groups || {}), ...nextGroups });
         const previous = allocation.groups?.[groupId] || {};
-        nextGroups[groupId] = { id: groupId, ownerId, capacity: Math.max(1, parseInt(car.capacity) || (normalizedType === 'team' ? 5 : 3)), order: groupIndex, displayIndex: Math.max(1, Number(car.displayIndex) || Number(previous.displayIndex) || groupIndex + 1), createdAt: Number(previous.createdAt || canonicalNow()), updatedAt: canonicalNow() };
+        nextGroups[groupId] = { id: groupId, ownerId, capacity: canonicalGroupCapacity(car.capacity, normalizedType), order: groupIndex, displayIndex: Math.max(1, Number(car.displayIndex) || Number(previous.displayIndex) || groupIndex + 1), createdAt: Number(previous.createdAt || canonicalNow()), updatedAt: canonicalNow() };
         nextPlacements[ownerId] = { kind: 'member', driver: car?.driver === true, groupId, order: groupIndex, updatedAt: canonicalNow() };
         (Array.isArray(car.members) ? car.members : []).filter(Boolean).forEach((member, memberIndex) => {
             const id = resolve(member);

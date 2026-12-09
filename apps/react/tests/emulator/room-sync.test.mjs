@@ -1,3 +1,4 @@
+import { lotteryConditionsKey, lotteryCandidates } from '../../src/services/participant-lottery.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createRoomStore } from '../../src/store/room-store.js';
@@ -206,4 +207,29 @@ test('workspace sidecar syncs between clients, revisions are preserved, and a mi
     await assert.rejects(missing.transactionWorkspace(() => workspace));
     assert.equal(await readWorkspace('RCWORKSPACE02'), null);
   } finally { await missing.dispose(); }
+});
+
+test('lottery confirmation shares vehicle policy with another device and legacy migration', { timeout: 30000 }, async () => {
+ const roomId = 'RCLOTTERY01';
+ const initial = createReference().migrateAppData(fixture);
+ await seed(roomId, initial);
+ const clients = [await client(roomId, 'lottery-a'), await client(roomId, 'lottery-b')];
+ try {
+  const store = clients[0].store;
+  const room = store.getSnapshot();
+  const candidates = lotteryCandidates(room, store.domain.applicants);
+  const vehicles = Object.fromEntries(candidates.filter(c => c.vehicle).map(c => [c.key, { enabled: false, capacity: c.capacity }]));
+  store.command('confirmLottery', { conditionsKey: lotteryConditionsKey(room), selectedKeys: candidates.map(c => c.key), vehicles });
+  await clients[0].sync.flush();
+  assert.equal(clients[0].sync.getSnapshot().kind, 'connected', clients[0].sync.getSnapshot().error);
+  await observe(clients[1].sync, () => Boolean(clients[1].store.getSnapshot().meta.participantVehicleSelection));
+  const saved = await read(roomId);
+  assert.equal(Object.keys(saved.allocations.car.groups || {}).length, 0);
+  assert.ok(saved.meta.participantVehicleSelection);
+  assert.equal(saved.meta.participantSelectionConfirmed, true);
+  const legacy = createReference().migrateAppData(saved);
+  assert.deepEqual(plain(legacy.meta.participantVehicleSelection), plain(saved.meta.participantVehicleSelection));
+  clients[1].store.command('syncApplicantDetails');
+  assert.equal(Object.keys(clients[1].store.getSnapshot().allocations.car.groups).length, 0);
+ } finally { await Promise.all(clients.map(c => c.dispose())); }
 });

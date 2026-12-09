@@ -11,7 +11,7 @@ const externalTools = [
   { name: '学務提出書類作成ツール（外部ツール）', href: 'https://github.com/mutoshiki/sampokai-submission-builder/releases' },
 ];
 
-export default function AppHeader({ projectName, theme, onShare, onRename, onOpenUtility, onOpenTabEditor, onNavigateToProjects, debugSample = false }) {
+export default function AppHeader({ projectName, theme, onShare, onRename, onOpenUtility, onNavigateToProjects, debugSample = false }) {
   const [utilityOpen, setUtilityOpen] = useState(false);
   const [renameOpen, setRenameOpen] = useState(false);
   const [draftName, setDraftName] = useState('');
@@ -96,7 +96,6 @@ export default function AppHeader({ projectName, theme, onShare, onRename, onOpe
             {isProject && <>
               <MenuItem ref={firstMenuItem} label="企画一覧へ" onClick={() => { setUtilityOpen(false); onNavigateToProjects?.(); }} />
               <MenuItem label="企画名を変更" onClick={beginRename} />
-              <MenuItem label="タブを編集" onClick={() => { setUtilityOpen(false); onOpenTabEditor?.(); }} />
             </>}
             <MenuItemDivider />
             <MenuItem label="使い方" onClick={() => openUtility('guide')} />

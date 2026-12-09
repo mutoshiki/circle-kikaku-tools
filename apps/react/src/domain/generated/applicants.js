@@ -39,8 +39,10 @@ function applicantEntries(sync = applicationSync()) {
       });
   }
 
-function participantIdForApplicant(room, applicant) {
+function participantIdForApplicant(room, applicant, responseKey = '') {
     if (!room || !applicant?.name) return '';
+    const mappedId = room.meta?.applicantParticipantIds?.[responseKey];
+    if (mappedId) return room.participants?.[mappedId] && !room.participantTombstones?.[mappedId] ? mappedId : '';
     return window.SanpoCanonicalState?.findParticipantIdByName?.(room.participants || {}, applicant.name) || '';
   }
 
@@ -49,13 +51,23 @@ function makeDriverGroupId(participantId) {
   }
 
 function ensureDriver(room, participantId, applicant, now) {
-    if (!applicant?.canDrive || !participantId) return false;
+    if (!participantId || (!applicant?.canDrive && room.meta?.participantVehicleSelection?.[participantId]?.enabled !== true)) return false;
     const allocation = room.allocations?.car;
     if (!allocation) return false;
     allocation.groups = allocation.groups || {};
     allocation.placements = allocation.placements || {};
 
-    const incomingCapacity = Math.max(1, Math.min(20, parseInt(applicant.capacity, 10) || 3));
+    const policy = room.meta?.participantVehicleSelection?.[participantId];
+    if (policy?.enabled === false) {
+      const removed = Object.entries(allocation.groups).filter(([, group]) => group.ownerId === participantId).map(([id]) => id);
+      for (const id of removed) delete allocation.groups[id];
+      for (const [id, placement] of Object.entries(allocation.placements)) {
+        if (removed.includes(placement.groupId)) allocation.placements[id] = { kind: 'waiting', groupId: '', order: Number.MAX_SAFE_INTEGER, updatedAt: now };
+      }
+      if (removed.length) allocation.updatedAt = now;
+      return removed.length > 0;
+    }
+    const incomingCapacity = policy?.enabled === true ? Math.max(0, Math.min(99, Number(policy.capacity) || 0)) : Math.max(1, Math.min(20, parseInt(applicant.capacity, 10) || 3));
     const owned = Object.entries(allocation.groups).find(([, group]) => group?.ownerId === participantId);
     const groupId = owned?.[0] || makeDriverGroupId(participantId);
     const existing = owned?.[1] || allocation.groups[groupId];

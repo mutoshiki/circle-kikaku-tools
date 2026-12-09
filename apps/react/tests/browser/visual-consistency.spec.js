@@ -39,7 +39,7 @@ test('mobile tool surface reaches viewport edges and content keeps one shared in
   await page.goto('/?room=VISUAL-PANEL-INSET&view=participants');
 
   const panels = page.locator('.app-tab-panel');
-  await expect(panels).toHaveCount(4);
+  await expect(panels).toHaveCount(5);
   const tabList = page.locator('.project-tool-tabs');
   const grid = page.locator('.content-grid');
   const main = page.locator('.main-content');
@@ -69,18 +69,14 @@ test('five-screen Carbon consistency at mobile width', async ({ page }) => {
   await sample.getByRole('button', { name: 'サンプルに置き換える', exact: true }).click();
 
   const tabs = page.getByRole('tablist', { name: '企画のタブ' });
-  await expect(tabs.getByRole('tab')).toHaveCount(4);
+  await expect(tabs.getByRole('tab')).toHaveCount(5);
   await expect(page.getByRole('heading', { name: '参加者', exact: true })).toHaveCount(0);
   const participantSummary = page.locator('.participants-page > .section-heading h2');
   await expect(participantSummary).toContainText(/参加者\s*\d+人/);
   expect(await participantSummary.evaluate(element => getComputedStyle(element).marginBlockStart)).toBe('0px');
   const participantInset = (await participantSummary.boundingBox()).x;
   await expect(page.getByText('参加者を追加してください。', { exact: true })).toHaveCount(0);
-  const selectionToggle = page.getByRole('button', { name: '参加者を選び直す', exact: true });
-  await expect(selectionToggle).toBeVisible();
-  await selectionToggle.click();
-  await expect(page.getByRole('button', { name: '選び直しを閉じる', exact: true })).toBeVisible();
-  await page.getByRole('button', { name: '選び直しを閉じる', exact: true }).click();
+  await expect(page.getByRole('button', { name: '参加者を選び直す', exact: true })).toHaveCount(0);
 
   await page.getByRole('tab', { name: '班割', exact: true }).click();
   await expect(page.getByRole('heading', { name: '班割', exact: true })).toHaveCount(0);

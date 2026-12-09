@@ -420,6 +420,14 @@ function buildEntityPatch(baseRaw = {}, localRaw = {}, { forceCanonical = false 
     ROOM_META_FIELDS.forEach(field => {
         if (!syncValuesEqual(base[field], local[field])) setPatchValue(patch, field, local[field]);
     });
+    for (const key of new Set([...Object.keys(base.meta?.applicantParticipantIds || {}), ...Object.keys(local.meta?.applicantParticipantIds || {})])) {
+        if (base.meta?.applicantParticipantIds?.[key] !== local.meta?.applicantParticipantIds?.[key]) {
+            setPatchValue(patch, `meta/applicantParticipantIds/${key}`, local.meta?.applicantParticipantIds?.[key] ?? null);
+        }
+    }
+    if (!syncValuesEqual(base.meta?.participantVehicleSelection, local.meta?.participantVehicleSelection)) {
+        setPatchValue(patch, 'meta/participantVehicleSelection', local.meta?.participantVehicleSelection ?? null);
+    }
     if (!syncValuesEqual(base.meta?.participantSelectionConfirmed, local.meta?.participantSelectionConfirmed)) {
         setPatchValue(patch, 'meta/participantSelectionConfirmed', local.meta?.participantSelectionConfirmed ?? null);
     }
