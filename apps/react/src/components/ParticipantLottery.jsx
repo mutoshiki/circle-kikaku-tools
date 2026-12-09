@@ -58,7 +58,7 @@ export default function ParticipantLottery({ runtime, room, onClose, onNotice })
     {!selected ? <>
       <p className="section-description">{validation.required.length ? `運転手など、必ず参加する${validation.required.length}人を除いて抽選します。` : '応募者から参加者を抽選します。'}</p>
       <div className="lottery-main-settings">
-        <TextInput id="lottery-count" type="number" min={validation.required.length} max={candidates.length} step="1" labelText="参加人数" helperText="運転手・幹事などを含む合計人数" value={count} onChange={event => { setCountOverride(event.target.value); resetResult(); }} disabled={stale} />
+        <TextInput id="lottery-count" type="number" min={validation.required.length} max={candidates.length} step="1" labelText="参加人数" helperText="企画者・運転手などを含む合計人数" value={count} onChange={event => { setCountOverride(event.target.value); resetResult(); }} disabled={stale} />
         <p className="lottery-summary">車{validation.drivers.length}台で{validation.seats}人まで乗れます。</p>
       </div>
       <Accordion className="lottery-options"><AccordionItem title="抽選条件を変更" open={detailsOpen} onHeadingClick={({ isOpen }) => setDetailsOpen(isOpen)}>
@@ -72,8 +72,8 @@ export default function ParticipantLottery({ runtime, room, onClose, onNotice })
         </fieldset>
         <fieldset className="lottery-fixed" disabled={stale}>
           <legend>必ず参加する人</legend>
-          <p>使う車の運転手は外せません。</p>
-          {candidates.map((candidate, index) => <Checkbox key={candidate.key} id={`lottery-fixed-${index}`} labelText={`${candidate.person.name}を固定${validation.drivers.some(c => c.key === candidate.key) ? '（運転手）' : ''}`} checked={required.has(candidate.key)} disabled={stale || validation.drivers.some(c => c.key === candidate.key)} onChange={(_, { checked }) => { setFixed(current => checked ? [...current, candidate.key] : current.filter(k => k !== candidate.key)); resetResult(); }} />)}
+          <p>企画者と、使う車の運転手は外せません。</p>
+          {candidates.map((candidate, index) => <Checkbox key={candidate.key} id={`lottery-fixed-${index}`} labelText={`${candidate.person.name}を固定${validation.drivers.some(c => c.key === candidate.key) ? '（運転手）' : ''}`} checked={required.has(candidate.key)} disabled={stale || candidate.organizer || validation.drivers.some(c => c.key === candidate.key)} onChange={(_, { checked }) => { setFixed(current => checked ? [...current, candidate.key] : current.filter(k => k !== candidate.key)); resetResult(); }} />)}
         </fieldset>
         <Button kind="ghost" disabled={stale || Boolean(validation.error)} onClick={() => { setSelected([...required]); setAdjusting(true); focusResult(); }}>自分で選ぶ</Button>
       </AccordionItem></Accordion>
@@ -93,7 +93,7 @@ export default function ParticipantLottery({ runtime, room, onClose, onNotice })
             {adjusting && <Checkbox id={`lottery-result-${index}`} hideLabel labelText={`${candidate.person.name}を参加者に含める`} checked={selected.includes(candidate.key)} disabled={stale || required.has(candidate.key)} onChange={(_, { checked }) => setSelected(current => checked ? [...current, candidate.key] : current.filter(k => k !== candidate.key))} />}
             <div><span>{candidate.person.name}</span>{candidate.person.grade ? <small>{candidate.person.grade}年</small> : null}</div>
           </div>
-          {required.has(candidate.key) && <Tag type="gray" size="sm">{validation.drivers.some(c => c.key === candidate.key) ? '運転手' : '必ず参加'}</Tag>}
+          {candidate.organizer && <Tag type="gray" size="sm">企画者</Tag>}{required.has(candidate.key) && (validation.drivers.some(c => c.key === candidate.key) || !candidate.organizer) && <Tag type="gray" size="sm">{validation.drivers.some(c => c.key === candidate.key) ? '運転手' : '必ず参加'}</Tag>}
           </div>
         </ContainedListItem>)}
       </ContainedList>

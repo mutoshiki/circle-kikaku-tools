@@ -234,7 +234,7 @@ export function createRoomStore({ initial = {}, clientId = 'local', clock = { no
       const candidates = lotteryCandidates(room, domain.applicants);
       const validation = validateLottery(candidates, { vehicles, fixed: [], count: selectedKeys.length });
       if (validation.error) throw new Error(validation.error);
-      if (new Set(selectedKeys).size !== selectedKeys.length || selectedKeys.some(key => !candidates.some(c => c.key === key)) || validation.required.some(key => !selectedKeys.includes(key))) throw new Error('抽選結果と運転手を確認してください。');
+      if (new Set(selectedKeys).size !== selectedKeys.length || selectedKeys.some(key => !candidates.some(c => c.key === key)) || validation.required.some(key => !selectedKeys.includes(key))) throw new Error('抽選結果と企画者・運転手を確認してください。');
       // A tombstoned answer is only re-added by this explicit, reviewed command.
       commands.applySelection(room, { selectedApplicants: candidates.filter(c => c.responseKey && selectedKeys.includes(c.key)).map(c => c.responseKey), selectedManual: candidates.filter(c => !c.responseKey && selectedKeys.includes(c.key)).map(c => c.id), explicitReadd: true });
       const next = room;

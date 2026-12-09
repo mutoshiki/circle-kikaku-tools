@@ -1,5 +1,12 @@
 # 作業元・プレビュー対応表
 
+## 2026-12-10 organizer form answers
+
+- Circle: existing site-audit-fixes worktree, branch `codex/organizer-form-answer`, baseline public SHA `1b31a840f6c214f2452e5b238ea0fee3c735e215`, asset digest `c1d041eed5bf77e6fef17f67599626662393220cf2b9b86239b3c699ae8a4fd3` (refreshed before review).
+- Portal owner: `C:/Users/toshi/.codex/worktrees/organizer-form-answer/sanpokai-kikaku-portal`, package1.0.16 and current `apps-script/form-maker-worker/Code.js`. Preserve its fast callback/public form result/empty metadata fixes; the older worker repository is a research reference rather than the active release source.
+- Use fresh local-only preview port4301, built and identity checked against the above baseline before visual review. Ordinary synthetic4/5-car rooms use regular room data; no special debug-sample runtime or production room mutations.
+- Release order: additive Rules and dedicated worker compatibility first, then Portal and Circle frontend. Current live worker/Rules were backed up and match source bases; no live mutation performed at this entry's creation.
+
 ## 2026-12-09 participant lottery and editor tab
 
 - Branch `codex/participant-lottery-tabs` in the existing site-audit-fixes worktree.

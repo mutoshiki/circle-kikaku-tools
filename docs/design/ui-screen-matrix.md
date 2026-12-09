@@ -1,5 +1,11 @@
 # Integrated project screen and state matrix
 
+### 2026-12-10 organizer answers and role
+
+Owners: Portal package `OrganizerAnswerFields.jsx` / `FormMakerWorkspace.jsx`, Circle `Participants.jsx` / `ParticipantLottery.jsx`. Form creation adds one optional checkbox; normal participant answers and vehicle fields appear only when requested. A normal Google Form response is stored before first sync. Organizer tags accompany names, alongside the driver tag when applicable. Organizers remain mandatory independently of selected vehicles. Partial/unknown organizer registration is named in the current-form panel; uncertain submissions are not replayed. Existing count/roster/vehicle impact dialogs are retained; no new modal.
+
+Evidence: `organizer-flow.spec.js` covers ordinary4-car20/5-car25 rooms, optional collapsed/expanded input, room-scoped reload, normal submission and partial-result guidance, Chromium/WebKit desktop/mobile and light/dark field styles. Unit245, Emulator room-sync9, admission Rules4 and legacy static36 passed. The current merged Apps Script source retains prior fast-callback and empty-meta behavior; actual-source organizer/room-meta12 checks include both checkpoint outcomes. Physical devices, manual zoom and assistive-technology output are untested.
+
 ### 2026-12-09 participant lottery and permanent tab editor
 
 Owner: `ParticipantLottery.jsx`, `Participants.jsx`, `App.jsx`, `AppHeader.jsx`. Form-linked rosters use one lottery entry, editable passenger capacities, fixed drivers/people, draw/manual-result adjustment and reviewed confirmation. Manual rosters retain add/edit/delete only. The editor is a permanent final tab, also while editing; header editor action is removed. Existing direct-link, history, hidden-feature and return behavior remains covered in `project-workspace.spec.js`. New `participant-lottery.spec.js` covers seats, missing capacities, cancellation/focus, result invalidation and all-hidden tabs. Historical selection-mode/header-editor entries below describe superseded UI.

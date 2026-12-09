@@ -295,3 +295,15 @@ The first review found `.settlement-car-details` grid items shrinking to intrins
 User feedback supersedes the earlier all-controls-visible layout. The default settings view now has one visible input (total people) and a primary draw action; condition controls are in a collapsed Accordion. Results show selected people only with human role tags and one confirm action; member changes/redraw are in the overflow menu. Normal first confirmation is direct; removals, unused existing cars, restorations and over-capacity retain impact review.
 
 Verification data comes from `createNormalLotteryRoom`: ordinary room commands plus form metadata, fictitious Japanese names, 4 cars/20 full seats and 5 cars/25 full seats, without a debug-sample runtime. Browser64/64 and renamed-data lottery28/28 passed across Chromium/WebKit desktop/mobile; Emulator9/9 includes both full-capacity rooms, second-client persistence and ordinary random car allocation. Identity-checked preview baseline remains `3312015b03c4def3d5ed6c186fb33fd794207af6`. Four/five-car ×390/1280px×light/dark review measured one initial input,20/25 result rows,14px/400/~18px name text and no overflow/runtime errors. Final captures use `lottery-simple-{cars}cars-{width}-{theme}-{settings,result}.png` outside the repository. Physical devices, assistive technology and manual zoom remain untested.
+
+### 2026-12-10 optional organizer answers and mandatory role
+
+The creation form starts with one optional checkbox. Normal answer fields appear on request, vehicle questions only for drivers, and supplemental notes stay inside a collapsed Carbon Accordion. Existing Carbon input/checkbox/Tag patterns are reused; no new modal is introduced.
+
+| Check | Viewports / themes | Result | Evidence |
+| --- | --- | --- | --- |
+| Creation input and notes |390/1280px, light/dark | Pass; checkbox aligns at the content rail, optional notes start closed, no horizontal overflow; keyboard Space enables input and Tab reaches name | `organizer-flow.spec.js` final creation8/8 across Chromium/WebKit desktop/mobile; local preview captures `organizer-{width}-{theme}-expanded.png` |
+| Actual typography |390/1280px, light/dark | Mobile inputs16px/400/24px; desktop14px/400/~18px; fieldset legend14px/600/~18px and .16px letter spacing | Computed-style assertions and final local preview QA |
+| Ordinary roster and lottery |4 cars20 people /5 cars25 people | Organizer and driver tags coexist; organizer remains mandatory after confirmation/reload, even without a used car; all ordinary seats allocate | Browser organizer16/16 before final notes-only change; SDK Emulator9/9 includes cross-client and legacy persistence |
+
+Local preview on4301 was built and identity-checked against published baseline `1b31a840f6c214f2452e5b238ea0fee3c735e215`. Final screenshots were inspected at390px light input and1280px dark result; the four width/theme combinations had no runtime errors or production network requests. Preview submission is intentionally disabled; queued/partial creation behavior is covered in the isolated browser test build. Physical devices, manual zoom and screen-reader output were not exercised.

@@ -228,7 +228,7 @@
     ]
   },
   "assets/js/features/form-applicant-sync-v2.js": {
-    "sha256": "812f3be3914bf0391eaae2e923b92d3b798c96fa420846d79b37e2fb825be20d",
+    "sha256": "539c9ca18af9fd66899bc950ea215e09ab004a0a8a6fd98135996d7cc21968f4",
     "declarations": [
       "APPLICATION_KIND",
       "APPLICATION_VERSION",
