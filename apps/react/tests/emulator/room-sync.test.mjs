@@ -1,3 +1,5 @@
+import { createNormalLotteryRoom } from '../helpers/normal-lottery-room.mjs';
+import { drawParticipants, validateLottery } from '../../src/services/participant-lottery.js';
 import { lotteryConditionsKey, lotteryCandidates } from '../../src/services/participant-lottery.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -232,4 +234,25 @@ test('lottery confirmation shares vehicle policy with another device and legacy 
   clients[1].store.command('syncApplicantDetails');
   assert.equal(Object.keys(clients[1].store.getSnapshot().allocations.car.groups).length, 0);
  } finally { await Promise.all(clients.map(c => c.dispose())); }
+});
+
+for (const cars of [4, 5]) test(`ordinary ${cars}-car room shares and fills its full ${cars*5}-person roster`, { timeout: 30000 }, async () => {
+ const roomId = `RCNORMAL${cars}CAR`;
+ await seed(roomId, createNormalLotteryRoom({cars}));
+ const clients = [await client(roomId, `normal-${cars}-a`), await client(roomId, `normal-${cars}-b`)];
+ try {
+  const store=clients[0].store; const room=store.getSnapshot();const candidates=lotteryCandidates(room,store.domain.applicants);
+  const vehicles=Object.fromEntries(candidates.filter(c=>c.vehicle).map(c=>[c.key,{enabled:true,capacity:c.capacity}]));
+  const fixed=candidates.filter(c=>!c.responseKey).map(c=>c.key);
+  const validation=validateLottery(candidates,{vehicles,fixed,count:cars*5});
+  const selectedKeys=drawParticipants({keys:candidates.map(c=>c.key),fixed:validation.required,count:cars*5});
+  store.command('confirmLottery',{conditionsKey:lotteryConditionsKey(room),selectedKeys,vehicles});await clients[0].sync.flush();
+  await observe(clients[1].sync,()=>Object.keys(clients[1].store.getSnapshot().participants).length===cars*5);
+  store.command('randomize',{type:'car'});await clients[0].sync.flush();
+  const saved=await read(roomId);const groups=Object.values(saved.allocations.car.groups);
+  assert.equal(Object.keys(saved.participants).length,cars*5);assert.equal(groups.length,cars);
+  for(const group of groups) assert.equal(Object.values(saved.allocations.car.placements).filter(p=>p.kind==='member'&&p.groupId===group.id).length,5);
+  const legacy=createReference().migrateAppData(saved);assert.equal(Object.keys(legacy.participants).length,cars*5);
+  assert.equal(clients[0].sync.getSnapshot().kind,'connected',clients[0].sync.getSnapshot().error);
+ } finally { await Promise.all(clients.map(c=>c.dispose())); }
 });

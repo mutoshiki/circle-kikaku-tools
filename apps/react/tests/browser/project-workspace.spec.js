@@ -474,6 +474,7 @@ test('all-tools debug sample is isolated and usable across project tools', async
   }
   await expect(page.getByRole('tab', { name: 'タブを編集' })).toHaveCount(1);
   await page.getByRole('button', { name: '参加者を抽選' }).click();
+  await page.getByRole('button', { name: '抽選条件を変更', exact: true }).click();
   await expect(page.getByRole('checkbox', { name: '森田 玲奈を固定', exact: true })).toBeVisible();
   await page.getByRole('button', { name: '名簿へ戻る', exact: true }).click();
   await page.getByRole('tab', { name: '車割' }).click();

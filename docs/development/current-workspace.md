@@ -5,7 +5,7 @@
 - Branch `codex/participant-lottery-tabs` in the existing site-audit-fixes worktree.
 - Public baseline refreshed: `3312015b03c4def3d5ed6c186fb33fd794207af6`, digest `de3e87e1e8950242f8bac2c974024cb0d3e8111a2b8409c17a19d4a81c7fe02a`.
 - Lottery settings/results are local drafts, explicit confirmation writes roster and chosen vehicle policy. Header editor action is replaced by a permanent editor tab. Manual-only selection mode is removed.
-- Verification uses synthetic local/offline and Emulator data. Preview port 4299 is local-only and identity checked against the above baseline before visual review.
+- Verification uses ordinary room data created through regular commands and form metadata: 4 cars/20 full seats and 5 cars/25 full seats. No debug-sample runtime is used. Preview port 4299 is local-only and identity checked against the above baseline before visual review.
 
 
 ## 2026-12-09 project list open action

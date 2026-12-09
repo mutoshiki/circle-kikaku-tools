@@ -69,9 +69,8 @@ test('form applicants can be drawn and confirmed while deletion remains persiste
   await page.getByRole('button', { name: '参加者を抽選', exact: true }).click();
   await page.getByLabel('参加人数', { exact: true }).fill('7');
   await page.getByRole('button', { name: '抽選する', exact: true }).click();
-  await expect(page.getByRole('checkbox', { name: '仮参加者Gを参加者に含める', exact: true })).toBeChecked();
-  await page.getByRole('button', { name: '参加者を確定', exact: true }).click();
-  await page.getByRole('dialog').getByRole('button', { name: '確定する', exact: true }).click();
+  await expect(page.getByRole('region', { name: '抽選結果' }).getByText('仮参加者G', { exact: true })).toBeVisible();
+  await page.getByRole('button', { name: /この\d+人で確定/, exact: true }).click();
   await expect(page.getByText('確定済み', { exact: true })).toBeVisible();
   const before = await saved(page);
   const id = before.meta.applicantParticipantIds['fixture-response-g'];

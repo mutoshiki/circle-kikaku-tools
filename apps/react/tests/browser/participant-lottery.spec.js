@@ -1,64 +1,80 @@
 import { test, expect } from '@playwright/test';
-import { fixture } from '../reference.mjs';
 import { createRoomStore } from '../../src/store/room-store.js';
+import { lotteryConditionsKey, lotteryCandidates } from '../../src/services/participant-lottery.js';
+import { createNormalLotteryRoom, normalHostName } from '../helpers/normal-lottery-room.mjs';
 import { createTemplateWorkspace, workspaceCacheKey } from '../../src/services/project-workspace.js';
 const roomId='LOTTERY-BROWSER'; const key=`sanpo-react:v1:${roomId}:room`;
-const initial=structuredClone(createRoomStore({initial:fixture}).getSnapshot());
-initial.participants={};initial.participantTombstones={};initial.settlement={};
-for(const allocation of Object.values(initial.allocations)){allocation.groups={};allocation.placements={};}
-initial.meta={applicationSync:{kind:'formApplicationSync',version:2,applicants:{a:{name:'運転手A',canDrive:true,capacity:2},b:{name:'運転手B',canDrive:true,capacity:1},c:{name:'応募者C',grade:2},d:{name:'応募者D',grade:3}}}};
-async function start(page){
- await page.addInitScript(({key,initial})=>{if(!localStorage.getItem(key))localStorage.setItem(key,JSON.stringify(initial));},{key,initial});
+const initial=createNormalLotteryRoom();
+async function start(page, initialRoom=initial){
+ await page.addInitScript(({key,initial})=>{if(!localStorage.getItem(key))localStorage.setItem(key,JSON.stringify(initial));},{key,initial:initialRoom});
  await page.goto(`/?room=${roomId}&view=participants`);
  await page.getByRole('button',{name:'参加者を抽選',exact:true}).click();
 }
-test('lottery draft uses seats, keeps drivers, permits reviewed adjustments and saves only on confirmation',async({page})=>{
- const errors=[];page.on('pageerror',e=>errors.push(e.message));await start(page);
- for(const colorScheme of ['light','dark']){
-  await page.emulateMedia({colorScheme});
-  expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
- }
- await page.getByRole('checkbox',{name:'運転手Bの車を使う',exact:true}).uncheck({force:true});
- await expect(page.getByLabel('参加人数',{exact:true})).toHaveValue('3');
- await expect(page.getByRole('checkbox',{name:'運転手Aを固定（運転手）',exact:true})).toBeDisabled();
+for (const cars of [4, 5]) test(`ordinary ${cars}-car room draws a full roster and fills every seat through normal car allocation`,async({page})=>{
+ const errors=[];page.on('pageerror',e=>errors.push(e.message));await start(page,createNormalLotteryRoom({cars}));
+ await expect(page.getByLabel('参加人数',{exact:true})).toHaveValue(String(cars*5));
+ await expect(page.getByRole('checkbox',{name:'佐藤 太郎の車を使う',exact:true})).toBeHidden();
+ await expect(page.getByRole('button',{name:'自分で選ぶ',exact:true})).toBeHidden();
+ for(const colorScheme of ['light','dark']){await page.emulateMedia({colorScheme});expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);}
  await page.getByRole('button',{name:'抽選する',exact:true}).click();
- await expect(page.getByRole('checkbox',{name:'運転手Aを参加者に含める',exact:true})).toBeChecked();
- const snapshot=await page.evaluate(key=>JSON.parse(localStorage.getItem(key)),key);
- expect(Object.keys(snapshot.participants||{})).toHaveLength(0);
+ await expect(page.locator('.lottery-results .lottery-result-row')).toHaveCount(cars*5);
+ await expect(page.locator('.lottery-results input[type="checkbox"]')).toHaveCount(0);
+ await expect(page.getByRole('region',{name:'抽選結果'}).getByText('佐藤 太郎',{exact:true})).toBeVisible();
+ expect(Object.keys((await page.evaluate(key=>JSON.parse(localStorage.getItem(key)),key)).participants)).toHaveLength(1);
  await page.getByRole('button',{name:'名簿へ戻る',exact:true}).click();
- await expect(page.getByRole('button',{name:'参加者を抽選',exact:true})).toBeVisible();
  await page.getByRole('button',{name:'参加者を抽選',exact:true}).click();
- await page.getByRole('checkbox',{name:'運転手Bの車を使う',exact:true}).uncheck({force:true});
  await page.getByRole('button',{name:'抽選する',exact:true}).click();
- await page.getByRole('button',{name:'再抽選',exact:true}).click();
- await page.getByRole('button',{name:'参加者を確定',exact:true}).click();
- const confirm=page.getByRole('dialog',{name:'参加者を確定しますか？',exact:true});
- await confirm.getByRole('button',{name:'キャンセル',exact:true}).click();
- await expect(page.getByRole('button',{name:'参加者を確定',exact:true})).toBeFocused();
- await page.getByRole('button',{name:'参加者を確定',exact:true}).click();
- await page.getByRole('dialog').getByRole('button',{name:'確定する',exact:true}).click();
+ await page.getByRole('button',{name:`この${cars*5}人で確定`,exact:true}).click();
+ await expect(page.getByRole('dialog')).toHaveCount(0);
  await expect(page.getByText('確定済み',{exact:true})).toBeVisible();
+ await page.getByRole('tab',{name:'車割',exact:true}).click();
+ await page.getByRole('button',{name:'ランダムに割り当てる',exact:true}).click();
+ await page.getByRole('dialog').getByRole('button',{name:'割り当てる',exact:true}).click();
+ await expect(page.getByText('全員割り当て済み',{exact:true})).toBeVisible();
  await page.reload();
  const saved=await page.evaluate(key=>JSON.parse(localStorage.getItem(key)),key);
- expect(Object.keys(saved.participants)).toHaveLength(3);
- expect(Object.values(saved.participants).some(p=>p.name==='運転手A')).toBe(true);
- expect(Object.keys(saved.allocations.car.groups)).toHaveLength(1);
+ expect(Object.keys(saved.participants)).toHaveLength(cars*5);
+ const groups=Object.values(saved.allocations.car.groups);expect(groups).toHaveLength(cars);
+ for(const group of groups)expect(Object.values(saved.allocations.car.placements).filter(p=>p.kind==='member'&&p.groupId===group.id)).toHaveLength(5);
  expect(errors).toEqual([]);
 });
-test('missing capacity and invalid counts block drawing; changes discard the old result',async({page})=>{
+test('optional conditions and member edits open only when requested',async({page})=>{
  await start(page);
- await page.getByLabel('運転手Aの同乗可能人数',{exact:true}).fill('');
+ await page.getByRole('button',{name:'抽選条件を変更',exact:true}).click();
+ await page.getByRole('checkbox',{name:'鈴木 花子の車を使う',exact:true}).uncheck({force:true});
+ await expect(page.getByLabel('参加人数',{exact:true})).toHaveValue('15');
+ await page.getByRole('button',{name:'抽選する',exact:true}).click();
+ await page.getByRole('button',{name:'抽選結果の操作',exact:true}).click();
+ await page.getByRole('menuitem',{name:'メンバーを変更',exact:true}).click();
+ const driver=page.getByRole('checkbox',{name:'佐藤 太郎を参加者に含める',exact:true});await expect(driver).toBeDisabled();await expect(driver).toBeChecked();
+ await page.getByRole('button',{name:'抽選結果の操作',exact:true}).click();
+ await page.getByRole('menuitem',{name:'抽選条件を変更',exact:true}).click();
+ await expect(page.getByRole('region',{name:'抽選結果'})).toHaveCount(0);
+});
+test('missing capacity and invalid counts block drawing',async({page})=>{
+ await start(page);
+ await page.getByRole('button',{name:'抽選条件を変更',exact:true}).click();
+ await page.getByLabel('佐藤 太郎の同乗可能人数',{exact:true}).fill('');
  await expect(page.getByRole('button',{name:'抽選する',exact:true})).toBeDisabled();
- await page.getByLabel('運転手Aの同乗可能人数',{exact:true}).fill('0');
+ await page.getByLabel('佐藤 太郎の同乗可能人数',{exact:true}).fill('0');
  await page.getByLabel('参加人数',{exact:true}).fill('1');
  await expect(page.getByRole('button',{name:'抽選する',exact:true})).toBeDisabled();
- await page.getByLabel('参加人数',{exact:true}).fill('4');
+ await page.getByLabel('参加人数',{exact:true}).fill('20');
  await expect(page.getByText('参加人数が車の乗車可能人数を超えています',{exact:true})).toBeVisible();
- await page.getByRole('button',{name:'抽選する',exact:true}).click();
- await expect(page.getByRole('region',{name:'抽選結果',exact:true})).toBeVisible();
- await page.getByLabel('参加人数',{exact:true}).fill('3');
- await expect(page.getByRole('region',{name:'抽選結果',exact:true})).toHaveCount(0);
 });
+test('removing an existing vehicle still requires impact confirmation and cancel returns focus',async({page})=>{
+ const store=createRoomStore({initial});const candidates=lotteryCandidates(store.getSnapshot(),store.domain.applicants);
+ store.command('confirmLottery',{conditionsKey:lotteryConditionsKey(store.getSnapshot()),selectedKeys:candidates.map(c=>c.key),vehicles:Object.fromEntries(candidates.filter(c=>c.vehicle).map(c=>[c.key,{enabled:true,capacity:c.capacity}]))});
+ await start(page,structuredClone(store.getSnapshot()));
+ await page.getByRole('button',{name:'抽選条件を変更',exact:true}).click();
+ await page.getByRole('checkbox',{name:'鈴木 花子の車を使う',exact:true}).uncheck({force:true});
+ await page.getByLabel('参加人数',{exact:true}).fill('25');
+ await page.getByRole('button',{name:'抽選する',exact:true}).click();
+ const button=page.getByRole('button',{name:'この25人で確定',exact:true});await button.click();
+ const dialog=page.getByRole('dialog',{name:'参加者を確定しますか？',exact:true});await expect(dialog).toContainText('鈴木 花子');await expect(dialog).toContainText('未割り当て');
+ await dialog.getByRole('button',{name:'キャンセル',exact:true}).click();await expect(button).toBeFocused();
+});
+
 test('tab editor is a permanent tab with keyboard navigation even when every tool is hidden',async({page})=>{
  const workspace=createTemplateWorkspace({templateId:'personal'});
  for(const tool of Object.values(workspace.tools))tool.pinned=false;
@@ -79,10 +95,12 @@ test('tab editor is a permanent tab with keyboard navigation even when every too
 
 test('zero-person confirmation has its own empty state',async({page})=>{
  await start(page);
- for(const name of ['運転手Aの車を使う','運転手Bの車を使う']) await page.getByRole('checkbox',{name,exact:true}).uncheck({force:true});
+ await page.getByRole('button',{name:'抽選条件を変更',exact:true}).click();
+ await page.getByRole('checkbox',{name:`${normalHostName}を固定`,exact:true}).uncheck({force:true});
+ for(const name of ['佐藤 太郎の車を使う','鈴木 花子の車を使う','高橋 健の車を使う','田中 葵の車を使う']) await page.getByRole('checkbox',{name,exact:true}).uncheck({force:true});
  await page.getByLabel('参加人数',{exact:true}).fill('0');
  await page.getByRole('button',{name:'抽選する',exact:true}).click();
- await page.getByRole('button',{name:'参加者を確定',exact:true}).click();
+ await page.getByRole('button',{name:'この0人で確定',exact:true}).click();
  await page.getByRole('dialog').getByRole('button',{name:'確定する',exact:true}).click();
  await expect(page.getByText('参加者は0人で確定しています。「参加者を抽選」から変更できます。',{exact:true})).toBeVisible();
 });
