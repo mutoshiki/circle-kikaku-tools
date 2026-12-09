@@ -1,5 +1,17 @@
 # React UI typography and spacing contract
 
+### 2026-12-09 participant lottery and permanent editor tab
+
+Identity-checked preview: baseline `3312015b03c4def3d5ed6c186fb33fd794207af6`, local-only `http://127.0.0.1:4299/`. Synthetic settings, result and confirmation were captured at 390×900/1280×900 in light/dark outside the repository (`lottery-{width}-{theme}-{settings,result,confirm}.png`). Legend typography computed to 14px/600/~18px with 0.16px letter spacing; no page overflow or runtime errors. Carbon MCP verified Tabs/Modal/fields and reviewed the composition. Browser plugin was unavailable; repository Playwright used.
+
+| State | Keyboard / boundaries | Evidence / limits |
+|---|---|---|
+| Lottery settings, invalid/missing capacity and count | Fixed drivers disabled; invalid inputs block drawing; changing conditions clears results | participant-lottery.spec.js, Chromium/WebKit desktop/mobile |
+| Lottery results and confirmation, cancel and save | Cancel returns to confirm launcher; driver selection retained; only explicit confirm saves; zero-person state distinct | participant-lottery.spec.js; saved/reloaded synthetic room; light/dark captures |
+| Named removal / unused car / explicit re-add | Confirmation lists removed people, named groups and affected-member counts, retained vehicle expense records and non-restoration of deleted participant history | Unit/store and source review; large production rosters, physical devices, assistive technology and manual zoom untested |
+| Permanent editor tab and adjacent roster/shell | All-hidden state retains editor; arrows and Enter select project tab; header menu editor removed; noninteractive header tooltip does not intercept tab clicks | participant-lottery.spec.js, project-workspace.spec.js, shell.spec.js, visual-consistency.spec.js |
+
+
 ### 2026-12-09 project list open action
 
 Carbon MCP verified ContainedList and Button usage. Original titles use body-compact-01; metadata uses label-01. The row has one tertiary open link and no alias modal. Local-only identity-checked preview at `http://127.0.0.1:4299/` was reviewed at 390×900 and 1280×900, light/dark, against published baseline `0a7e4b5adee6d873106e006140753ab70cba85bd`. Screenshots saved outside the repository as `project-list-{width}-{theme}.png`. Browser plugin was not available; repository Playwright was used. Rendered title 14px/400/~18px, nonempty letter spacing, wrapped long names and separated actions are checked by `site-audit-boundaries.spec.js`; no application console errors in the four preview states. Adjacent creation/theme/navigation behavior is covered by `project-workspace.spec.js`. Physical devices, manual zoom and screen reader output were not tested. Historical alias-modal evidence below refers to the removed UI.
@@ -277,3 +289,9 @@ The first review found `.settlement-car-details` grid items shrinking to intrins
 | Two-funding-source panel and single-source panel | 390px and 1280px; Chromium and WebKit desktop/mobile projects | Pass, 8/8; list reaches the panel's right edge, item and adjustment amounts share that edge, edit action remains left/content-width, and page has no horizontal scroll | `settlement.spec.js`: `expanded vehicle details do not overlap the next vehicle summary`, `one payment category shows only its own details` |
 | Long detail name and amount | 320, 374, 375, 390, 1280px; light and dark; Chromium and WebKit desktop/mobile projects | Pass as part of the 12/12 filtered run; names wrap, amounts remain visible, and the expanded list fills the available panel width without document overflow | `settlement.spec.js`: `payment amounts fit narrow screens in both themes` |
 | Latest local preview | Vite preview `http://127.0.0.1:4323/`; published source baseline `80372bea39646723a0a85260c022eedcbcd2e27e` | `build:preview` and `check:preview` pass; index and all 8 assets match. Side browser confirms the expanded list uses the panel width and the edit button stays left/content-width. | Local-only preview; synthetic sample storage only |
+
+### 2026-12-09 simplified lottery and realistic ordinary-room evidence
+
+User feedback supersedes the earlier all-controls-visible layout. The default settings view now has one visible input (total people) and a primary draw action; condition controls are in a collapsed Accordion. Results show selected people only with human role tags and one confirm action; member changes/redraw are in the overflow menu. Normal first confirmation is direct; removals, unused existing cars, restorations and over-capacity retain impact review.
+
+Verification data comes from `createNormalLotteryRoom`: ordinary room commands plus form metadata, fictitious Japanese names, 4 cars/20 full seats and 5 cars/25 full seats, without a debug-sample runtime. Browser64/64 and renamed-data lottery28/28 passed across Chromium/WebKit desktop/mobile; Emulator9/9 includes both full-capacity rooms, second-client persistence and ordinary random car allocation. Identity-checked preview baseline remains `3312015b03c4def3d5ed6c186fb33fd794207af6`. Four/five-car ×390/1280px×light/dark review measured one initial input,20/25 result rows,14px/400/~18px name text and no overflow/runtime errors. Final captures use `lottery-simple-{cars}cars-{width}-{theme}-{settings,result}.png` outside the repository. Physical devices, assistive technology and manual zoom remain untested.

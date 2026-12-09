@@ -1,3 +1,4 @@
+import { lotteryCandidates, lotteryConditionsKey, validateLottery } from '../services/participant-lottery.js';
 import { createDomain } from '../domain/index.js';
 import { applicantIdentity, rememberApplicantIdentity } from '../services/applicant-identity.js';
 
@@ -33,7 +34,7 @@ export function createRoomStore({ initial = {}, clientId = 'local', clock = { no
   };
   const syncApplicantVehicle = (room, id, applicant) => {
     const now = clock.now();
-    if (applicant.canDrive === true) return domain.applicants.ensureDriver(room, id, applicant, now);
+    if (applicant.canDrive === true || room.meta?.participantVehicleSelection?.[id]?.enabled === true) return domain.applicants.ensureDriver(room, id, applicant, now);
     const allocation = room.allocations.car;
     const ownedGroupIds = Object.entries(allocation.groups).filter(([, group]) => group.ownerId === id).map(([groupId]) => groupId);
     for (const groupId of ownedGroupIds) {
@@ -143,6 +144,7 @@ export function createRoomStore({ initial = {}, clientId = 'local', clock = { no
       const order = Object.values(allocation.groups).reduce((highest, group) => Math.max(highest, Number(group.order || 0)), -1) + 1;
       const displayIndex = Math.max(1, Number(allocation.nextDisplayIndex) || 1, ...Object.values(allocation.groups).map(group => (Number(group.displayIndex) || 0) + 1));
       allocation.nextDisplayIndex = displayIndex + 1;
+      if (type === 'car' && room.meta?.participantVehicleSelection?.[ownerId]) room.meta.participantVehicleSelection[ownerId] = { enabled: true, capacity: Math.max(0, parseInt(capacity) || 0) };
       allocation.groups[groupId] = { id: groupId, ownerId, capacity: Math.max(1, Math.min(type === 'team' ? 100 : 99, parseInt(capacity) || (type === 'team' ? 5 : 3))), order, displayIndex, createdAt: now, updatedAt: now };
       allocation.placements[ownerId] = { kind: 'member', groupId, driver: true, order, updatedAt: now };
       domain.canonical.ensureAllParticipantsPlaced(allocation, room.participants);
@@ -150,12 +152,16 @@ export function createRoomStore({ initial = {}, clientId = 'local', clock = { no
     capacity(room, { type, groupId, capacity }) {
       const allocation = requireAllocation(room, type);
       if (!allocation.groups[groupId]) throw new Error('グループが削除されています。');
-      allocation.groups[groupId].capacity = Math.max(1, parseInt(capacity) || 1);
+      allocation.groups[groupId].capacity = type === 'car' ? Math.max(0, parseInt(capacity) || 0) : Math.max(1, parseInt(capacity) || 1);
+      const ownerId = allocation.groups[groupId].ownerId;
+      if (type === 'car' && room.meta?.participantVehicleSelection?.[ownerId]) room.meta.participantVehicleSelection[ownerId] = { enabled: true, capacity: allocation.groups[groupId].capacity };
       allocation.groups[groupId].updatedAt = clock.now();
       domain.canonical.ensureAllParticipantsPlaced(allocation, room.participants);
     },
     deleteGroup(room, { type, groupId }) {
       const allocation = requireAllocation(room, type);
+      const ownerId = allocation.groups[groupId]?.ownerId;
+      if (type === 'car' && room.meta?.participantVehicleSelection?.[ownerId]) room.meta.participantVehicleSelection[ownerId].enabled = false;
       delete allocation.groups[groupId];
       domain.canonical.ensureAllParticipantsPlaced(allocation, room.participants);
     },
@@ -192,7 +198,7 @@ export function createRoomStore({ initial = {}, clientId = 'local', clock = { no
       requireAllocation(room, type);
       return domain.assignment.assign(room, type, domain.canonical);
     },
-    applySelection(room, { selectedApplicants, selectedManual }) {
+    applySelection(room, { selectedApplicants, selectedManual, explicitReadd = false }) {
       const application = room.meta?.applicationSync;
       const entries = domain.applicants.applicantEntries(domain.applicants.validApplicationSync(application) ? application : null);
       const accepted = new Set(entries.map(([key, applicant]) => {
@@ -209,7 +215,7 @@ export function createRoomStore({ initial = {}, clientId = 'local', clock = { no
       for (const id of remove) domain.canonical.deleteParticipant(id, { deletedAt: clock.now() });
       for (const [key, applicant] of entries) {
         const identity = applicantIdentity(room, key, applicant, domain.applicants);
-        if (!selectedApplicants.includes(key) || identity.id || identity.deleted) continue;
+        if (!selectedApplicants.includes(key) || identity.id || (identity.deleted && !explicitReadd)) continue;
         const id = domain.canonical.ensureParticipant(room.participants, { name: applicant.name, memo: '', grade: Math.max(0, Math.min(4, parseInt(applicant.grade) || 0)), locked: false, flag: 'none' }, '', room.participantTombstones);
         if (id) {
           rememberApplicantIdentity(room, key, id);
@@ -221,6 +227,26 @@ export function createRoomStore({ initial = {}, clientId = 'local', clock = { no
         room.meta ||= {};
         room.meta.participantSelectionConfirmed = true;
       }
+    },
+    confirmLottery(room, { conditionsKey, selectedKeys, vehicles }) {
+      if (conditionsKey !== lotteryConditionsKey(snapshot)) throw new Error('応募者・参加者・車の条件が変わりました。最新の条件でやり直してください。');
+      if (!domain.applicants.validApplicationSync(room.meta?.applicationSync)) throw new Error('フォーム連携が変更されました。');
+      const candidates = lotteryCandidates(room, domain.applicants);
+      const validation = validateLottery(candidates, { vehicles, fixed: [], count: selectedKeys.length });
+      if (validation.error) throw new Error(validation.error);
+      if (new Set(selectedKeys).size !== selectedKeys.length || selectedKeys.some(key => !candidates.some(c => c.key === key)) || validation.required.some(key => !selectedKeys.includes(key))) throw new Error('抽選結果と運転手を確認してください。');
+      // A tombstoned answer is only re-added by this explicit, reviewed command.
+      commands.applySelection(room, { selectedApplicants: candidates.filter(c => c.responseKey && selectedKeys.includes(c.key)).map(c => c.responseKey), selectedManual: candidates.filter(c => !c.responseKey && selectedKeys.includes(c.key)).map(c => c.id), explicitReadd: true });
+      const next = room;
+      next.meta ||= {};
+      next.meta.participantVehicleSelection ||= {};
+      for (const candidate of candidates.filter(c => c.vehicle && selectedKeys.includes(c.key))) {
+        const id = candidate.responseKey ? next.meta.applicantParticipantIds[candidate.responseKey] : candidate.id;
+        const vehicle = vehicles[candidate.key] || { enabled: false, capacity: candidate.capacity };
+        next.meta.participantVehicleSelection[id] = { enabled: vehicle.enabled === true, capacity: Number(vehicle.capacity || 0) };
+        domain.applicants.ensureDriver(next, id, { canDrive: true, capacity: vehicle.capacity }, clock.now());
+      }
+      domain.canonical.set(room);
     },
     syncApplicantDetails(room) {
       const application = room.meta?.applicationSync;
@@ -275,7 +301,8 @@ export function createRoomStore({ initial = {}, clientId = 'local', clock = { no
       migrated.allocations[type].randomization = history;
       randomizationIntent = { type, epochId: history.epochId, conditionsKey, runIds: [runId] };
     }
-    return publish(base, migrated, { kind: name, randomizationIntent });
+    const precondition = name === 'confirmLottery' ? ['meta/applicationSync', 'participants', 'participantTombstones', 'allocations/car', 'allocations/team', 'settlement', 'meta/applicantParticipantIds', 'meta/participantVehicleSelection'].map(path => ({ path, value: clone(domain.sync.getSyncPathValue(base, path)), normalized: true })) : null;
+    return publish(base, migrated, { kind: name, randomizationIntent, precondition });
   }
   function beginEdit({ kind, participantId = '', scope = '' } = {}) {
     const session = { kind, participantId, scope, base: clone(snapshot), draft: clone(snapshot), closed: false };

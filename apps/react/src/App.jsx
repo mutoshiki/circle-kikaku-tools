@@ -37,10 +37,10 @@ export default function App({ runtime }) {
   const standaloneMode = room.settlement?.standalone?.enabled === true;
   const availableTabs = workspaceTabs(workspaceSnapshot.workspace);
   const tabs = legacyEntry
-    ? legacyToolIds.map(id => ({ id, label: ({ participants: '参加者', car: '車割', team: '班割', settlement: '精算' })[id], view: id === 'settlement' ? 'seisan' : id }))
+    ? [...legacyToolIds, 'tools'].map(id => ({ id, label: ({ participants: '参加者', car: '車割', team: '班割', settlement: '精算', tools: 'タブを編集' })[id], view: id === 'settlement' ? 'seisan' : id }))
     : standaloneMode
-      ? [TOOL_REGISTRY.find(tool => tool.id === 'settlement')].filter(Boolean)
-      : availableTabs.filter(tool => !tool.system);
+      ? [TOOL_REGISTRY.find(tool => tool.id === 'settlement'), TOOL_REGISTRY.find(tool => tool.id === 'tools')].filter(Boolean)
+      : availableTabs;
   const selection = standaloneMode
     ? { tabId: activeToolId === 'tools' ? 'tools' : 'settlement', toolId: null, hiddenToolId: null }
     : resolveWorkspaceSelection(workspaceSnapshot.workspace, activeToolId);
@@ -256,17 +256,18 @@ export default function App({ runtime }) {
   }
   return <Theme theme={theme} className="application">
     <Theme theme={theme} className="app-header-theme">
-      <AppHeader projectName={room.roomName} theme={theme} onShare={share} onRename={name => runtime.store.command('rename', { name })} onOpenUtility={openGlobalModal} onOpenTabEditor={() => changeView('tools')} onNavigateToProjects={() => window.location.assign(new URL(import.meta.env.BASE_URL, window.location.href))} debugSample={runtime.debugSample} />
+      <AppHeader projectName={room.roomName} theme={theme} onShare={share} onRename={name => runtime.store.command('rename', { name })} onOpenUtility={openGlobalModal} onNavigateToProjects={() => window.location.assign(new URL(import.meta.env.BASE_URL, window.location.href))} debugSample={runtime.debugSample} />
     </Theme>
     <Theme theme={contentTheme} className="main-surface" data-floating-menu-container>
     <main id="main-content" tabIndex={-1} aria-labelledby="project-heading">
     <h1 id="project-heading" className="cds--visually-hidden">{room.roomName || '企画名未設定'}</h1>
-    {syncStatus.kind === 'error' && <div className="project-sync-status"><span className="sync-status sync-status--prominent" role="status">{syncStatus.message}</span></div>}
+    {syncStatus.rejectedUpdate && <div className="project-sync-status" role="alert"><span>{syncStatus.rejectedUpdate}</span><Button kind="ghost" size="sm" onClick={() => runtime.sync.clearRejection?.()}>確認しました</Button></div>}
+    {syncStatus.kind === 'error' && !syncStatus.rejectedUpdate && <div className="project-sync-status"><span className="sync-status sync-status--prominent" role="status">{syncStatus.message}</span></div>}
     <Grid fullWidth className="content-grid"><Column sm={4} md={8} lg={{ span: 12, start: 3 }} xlg={{ span: 12, start: 3 }} max={{ span: 12, start: 3 }}><div className="main-content">
       {projectSetup.status === 'creating' && <ToastNotification kind="info" title="企画を作成しています" subtitle="最初に表示するタブを準備しています。" timeout={0} lowContrast />}
       {projectSetup.status === 'error' && <ToastNotification kind="error" title="企画を作成できませんでした" subtitle={projectSetup.error?.includes('企画IDが既に使われています') ? '企画一覧に戻り、新しい企画を作成してください。' : '通信状態を確認して、再読み込みしてください。'} timeout={0} lowContrast />}
       {workspaceSnapshot.status !== 'ready' || !startResolved ? <div className="workspace-loading" role="status"><InlineLoading description="企画を読み込んでいます" /></div> : <>
-        <div className="project-tools-tabs-surface" hidden={selection.tabId === 'tools'}>
+        <div className="project-tools-tabs-surface">
           <Tabs selectedIndex={selectedIndex} onChange={({ selectedIndex: index }) => changeView(tabs[index]?.id || 'tools')}>
             <TabList aria-label="企画のタブ" contained className="project-tool-tabs"
               leftOverflowButtonProps={{ onClickCapture: event => scrollTabsToBoundary(event, 'left') }}
@@ -276,7 +277,13 @@ export default function App({ runtime }) {
             <TabPanels>
               {tabs.map(tool => <TabPanel className="app-tab-panel" key={tool.id}>
                 {!visitedToolIds.has(tool.id) ? null : <>
-                {tool.id === 'participants' ? renderParticipants()
+                {tool.id === 'tools' ? (<div className="project-tools-panel">
+          <ToolManager workspaceSnapshot={workspaceSnapshot} workspaceSync={runtime.workspace} highlightedToolId={selection.hiddenToolId} onReturnToProject={returnFromTabEditor} />
+          {selection.hiddenToolId === 'participants' && <div className="project-tool-panel">{renderParticipants()}</div>}
+          {optionalTools.filter(item => visitedToolIds.has(item.id) && workspaceSnapshot.workspace.tools[item.id]?.pinned !== true).map(item => <div className="project-tool-panel" key={item.id} hidden={selection.hiddenToolId !== item.id}>
+            <ExternalToolWorkspace toolId={item.id} runtime={runtime} room={room} onNotice={showNotice} active={false} />
+          </div>)}
+        </div>) : tool.id === 'participants' ? renderParticipants()
                 : tool.id === 'car' || tool.id === 'team' ? <Allocation runtime={runtime} room={room} type={tool.id} onNotice={showNotice} onParticipants={openParticipantRegistration} roomStatus={syncStatus} />
                 : tool.id === 'settlement' ? <Settlement runtime={runtime} room={room} onNotice={showNotice} onOpenParticipantRegistration={openParticipantRegistration} onOpenSettings={openSettlementSettings} onOpenCarSetup={() => changeView('car')} carTabEnabled={tabs.some(item => item.id === 'car')} participantStartRef={participantStartRef} openSettingsRequestId={countOnlySettlementRequest} onSettingsRequestHandled={consumeCountOnlySettlementRequest} roomStatus={syncStatus} />
                 : <ExternalToolWorkspace toolId={tool.id} runtime={runtime} room={room} onNotice={showNotice} active={tool.id === activeToolId} />}
@@ -285,13 +292,7 @@ export default function App({ runtime }) {
             </TabPanels>
           </Tabs>
         </div>
-        {selection.tabId === 'tools' && <div className="project-tools-panel">
-          <ToolManager workspaceSnapshot={workspaceSnapshot} workspaceSync={runtime.workspace} highlightedToolId={selection.hiddenToolId} onReturnToProject={returnFromTabEditor} />
-          {selection.hiddenToolId === 'participants' && <div className="project-tool-panel">{renderParticipants()}</div>}
-          {optionalTools.filter(item => visitedToolIds.has(item.id) && workspaceSnapshot.workspace.tools[item.id]?.pinned !== true).map(item => <div className="project-tool-panel" key={item.id} hidden={selection.hiddenToolId !== item.id}>
-            <ExternalToolWorkspace toolId={item.id} runtime={runtime} room={room} onNotice={showNotice} active={false} />
-          </div>)}
-        </div>}
+
       </>}
     </div></Column></Grid>
     </main>

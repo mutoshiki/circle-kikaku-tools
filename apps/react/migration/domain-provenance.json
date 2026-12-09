@@ -1,7 +1,8 @@
 {
   "assets/js/core/entity-state-v5.js": {
-    "sha256": "074c8d1c7700d581f4d2da193b9f66a9c5d6196b78baffdaa3a76fa18d25caf3",
+    "sha256": "a9052dd11f54aca494014f93db4e220c29235acef3d06bfa4e1e5182f96229d4",
     "declarations": [
+      "canonicalGroupCapacity",
       "CANONICAL_SCHEMA_VERSION",
       "MIN_CANONICAL_SCHEMA_VERSION",
       "ALLOCATION_TYPES",
@@ -169,7 +170,7 @@
     ]
   },
   "assets/js/core/sync-controller.js": {
-    "sha256": "a02a9a3c95fb8aa14ff1981915e1ab2274497875b3fb90648997fd38acbea0e6",
+    "sha256": "a81e275353321dbb5200ce61e10c38c82b94175ba32e58d26f14a8b7053eb9ec",
     "declarations": [
       "ROOM_META_FIELDS",
       "MAX_SYNC_OPERATION_JOURNAL",
@@ -219,7 +220,7 @@
     ]
   },
   "assets/js/features/auto-assign.js": {
-    "sha256": "6d73f15bb3580f13ffb810af85f8a1951f3440f9e421af6d027a7850aaaa131d",
+    "sha256": "a4dee2fdd6b33aceca3f0e7825e534c54cde34bd3e46872bcef0964db6875b50",
     "declarations": [
       "shuffleArray",
       "isRandomlyMovablePlacement",
@@ -227,7 +228,7 @@
     ]
   },
   "assets/js/features/form-applicant-sync-v2.js": {
-    "sha256": "012b3aeb9d0fcbe678132bc4103a1e6aababb15d9ad6b853a5a655f46625ec48",
+    "sha256": "812f3be3914bf0391eaae2e923b92d3b798c96fa420846d79b37e2fb825be20d",
     "declarations": [
       "APPLICATION_KIND",
       "APPLICATION_VERSION",

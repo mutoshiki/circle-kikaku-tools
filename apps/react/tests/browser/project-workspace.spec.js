@@ -10,8 +10,7 @@ async function submitProjectCreation(page) {
 }
 
 async function openTabEditor(page) {
-  await page.getByRole('button', { name: 'その他の操作' }).click();
-  await page.getByRole('menuitem', { name: 'タブを編集', exact: true }).click();
+  await page.getByRole('tab', { name: 'タブを編集', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'タブを編集', exact: true })).toBeVisible();
   await expect(page.locator('.project-tools-manager input[type="checkbox"]').first()).toBeEnabled();
 }
@@ -56,19 +55,18 @@ test('legacy=1 keeps a direct way back to the original four-tab project screen',
   await expect(page.getByRole('tab', { name: '車割' })).toBeVisible();
   await expect(page.getByRole('tab', { name: '班割' })).toBeVisible();
   await expect(page.getByRole('tab', { name: '精算' })).toHaveAttribute('aria-selected', 'true');
-  await expect(page.getByRole('tab', { name: 'タブを編集' })).toHaveCount(0);
+  await expect(page.getByRole('tab', { name: 'タブを編集' })).toHaveCount(1);
   expect(new URL(page.url()).searchParams.has('room')).toBe(true);
 });
 
-test('tab editor opens from the project menu and supports direct links and browser history', async ({ page }) => {
+test('tab editor opens from its permanent tab and supports direct links and browser history', async ({ page }) => {
   const room = 'TAB-EDITOR-MENU-HISTORY';
   await page.goto(`/?room=${room}&view=participants`);
-  await page.getByRole('button', { name: 'その他の操作' }).click();
-  await page.getByRole('menuitem', { name: 'タブを編集', exact: true }).click();
+  await page.getByRole('tab', { name: 'タブを編集', exact: true }).click();
   const heading = page.getByRole('heading', { name: 'タブを編集', exact: true });
   await expect(heading).toBeVisible();
   await expect.poll(() => new URL(page.url()).searchParams.get('view')).toBe('tools');
-  await expect(heading).toBeFocused();
+  await expect(page.getByRole('tab', { name: 'タブを編集', exact: true })).toBeFocused();
 
   await page.goBack();
   await expect(page.getByRole('tab', { name: '参加者', exact: true })).toHaveAttribute('aria-selected', 'true');
@@ -156,8 +154,7 @@ test('mobile tab selection keeps the complete active label visible and follows b
   await page.keyboard.press('ArrowRight');
   await expect(selectedTab()).toHaveText('班割');
   await expectSelectedTabFits();
-  await page.getByRole('button', { name: 'その他の操作' }).click();
-  await page.getByRole('menuitem', { name: 'タブを編集', exact: true }).click();
+  await page.getByRole('tab', { name: 'タブを編集', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'タブを編集', exact: true })).toBeVisible();
   await page.goBack();
   await expect(page.getByRole('tab', { name: '班割', exact: true })).toHaveAttribute('aria-selected', 'true');
@@ -207,7 +204,7 @@ test('overflow arrows follow one, four, and all visible project tabs', async ({ 
     if (await checkbox.isChecked()) await page.locator(`label[for="workspace-tab-visible-${id}"]`).click();
   }
   await page.getByRole('button', { name: '企画へ戻る', exact: true }).click();
-  await expect(page.getByRole('tab')).toHaveCount(1);
+  await expect(page.getByRole('tab')).toHaveCount(2);
   await expect(leftArrow).toHaveClass(/cds--tab--overflow-nav-button--hidden/);
   await expect(rightArrow).toHaveClass(/cds--tab--overflow-nav-button--hidden/);
 
@@ -217,7 +214,7 @@ test('overflow arrows follow one, four, and all visible project tabs', async ({ 
     if (!await checkbox.isChecked()) await page.locator(`label[for="workspace-tab-visible-${id}"]`).click();
   }
   await page.getByRole('button', { name: '企画へ戻る', exact: true }).click();
-  await expect(page.getByRole('tab')).toHaveCount(4);
+  await expect(page.getByRole('tab')).toHaveCount(5);
   await expect(leftArrow).toHaveClass(/cds--tab--overflow-nav-button--hidden/);
   const width = await tabList.evaluate(list => ({ scroll: list.scrollWidth, visible: list.clientWidth }));
   if (width.scroll > width.visible + 1) {
@@ -475,9 +472,11 @@ test('all-tools debug sample is isolated and usable across project tools', async
   for (const label of ['応募フォーム', '学務書類', '登山計画書', '参加者', '車割', '班割', '精算']) {
     await expect(page.getByRole('tab', { name: label })).toBeVisible();
   }
-  await expect(page.getByRole('tab', { name: 'タブを編集' })).toHaveCount(0);
-  await page.getByRole('button', { name: '参加者を選び直す' }).click();
-  await expect(page.getByText('森田 玲奈', { exact: true })).toBeVisible();
+  await expect(page.getByRole('tab', { name: 'タブを編集' })).toHaveCount(1);
+  await page.getByRole('button', { name: '参加者を抽選' }).click();
+  await page.getByRole('button', { name: '抽選条件を変更', exact: true }).click();
+  await expect(page.getByRole('checkbox', { name: '森田 玲奈を固定', exact: true })).toBeVisible();
+  await page.getByRole('button', { name: '名簿へ戻る', exact: true }).click();
   await page.getByRole('tab', { name: '車割' }).click();
   await expect(page.locator('.allocation-overcapacity-notice')).toHaveCount(0);
   for (const carName of ['A車', 'B車', 'C車']) {
@@ -761,7 +760,7 @@ test('mountain-plan opens inline without leaving the project tabs', async ({ pag
   expect(embeddedInsets.eventDateLeft).toBeGreaterThanOrEqual(16);
   expect(embeddedInsets.eventDateRight).toBeLessThanOrEqual(embeddedInsets.viewportWidth - 16);
   await expect(projectPage.getByRole('link', { name: '登山計画書を作成' })).toHaveCount(0);
-  await expect(projectPage.getByRole('tab', { name: 'タブを編集' })).toHaveCount(0);
+  await expect(projectPage.getByRole('tab', { name: 'タブを編集' })).toHaveCount(1);
   await projectPage.getByRole('tab', { name: '参加者' }).click();
   await expect(projectPage.getByRole('heading', { name: '参加者が登録されていません' })).toBeVisible();
   await expect(projectPage.getByText('応募フォームを作成するか、参加者を手動で追加できます。', { exact: true })).toBeVisible();

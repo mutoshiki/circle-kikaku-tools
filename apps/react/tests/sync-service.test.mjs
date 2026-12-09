@@ -1,3 +1,4 @@
+import { lotteryConditionsKey, lotteryCandidates } from '../src/services/participant-lottery.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createRoomStore } from '../src/store/room-store.js';
@@ -342,4 +343,92 @@ test('SDK boundary rejects an unspecified production connection before initializ
   await assert.rejects(createFirebaseTransport({ config: { projectId: 'production' }, roomId: 'ROOM001' }), /staging/);
   await assert.rejects(createFirebaseTransport({ config: { projectId: 'demo-test' }, roomId: 'ROOM001', emulator: { host: 'example.com' } }), /loopback/);
   await assert.rejects(createFirebaseTransport({ config: { projectId: 'demo-test' }, roomId: 'bad', emulator: { host: '127.0.0.1' } }), /企画リンクを確認してください/);
+});
+
+function lotteryArgs(store) {
+ const room = store.getSnapshot();
+ const candidates = lotteryCandidates(room, store.domain.applicants);
+ return { conditionsKey: lotteryConditionsKey(room), selectedKeys: candidates.map(c => c.key), vehicles: Object.fromEntries(candidates.filter(c => c.vehicle).map(c => [c.key, { enabled: false, capacity: c.capacity }])) };
+}
+test('guarded lottery queues after an unsent edit and later edits retain its guard', async () => {
+ const server = createFixtureServer(canonical()); const a = setup(server, 'lottery-queue');
+ a.sync.start(); await drain(a); a.transport.setOnline(false);
+ a.store.command('editParticipant', { id: Object.keys(a.store.getSnapshot().participants)[0], changes: { memo: '未送信の変更' } });
+ a.store.command('confirmLottery', lotteryArgs(a.store));
+ a.store.command('rename', { name: '抽選後の名前' });
+ assert.equal(a.storage.read('outbox').queue.length, 2);
+ a.transport.setOnline(true); await drain(a); await drain(a);
+ assert.equal(server.get().meta.participantSelectionConfirmed, true);
+ assert.equal(server.get().roomName, '抽選後の名前');
+ assert.equal(Object.values(server.get().participants).some(p => p.memo === '未送信の変更'), true);
+ assert.equal(a.storage.read('outbox'), null);
+ a.sync.dispose();
+});
+test('a form update rejects an offline lottery while a later unrelated name edit survives', async () => {
+ const server = createFixtureServer(canonical()); const a = setup(server, 'lottery-stale');
+ a.sync.start(); await drain(a); a.transport.setOnline(false);
+ a.store.command('confirmLottery', lotteryArgs(a.store));
+ const newId = a.store.getSnapshot().meta.applicantParticipantIds['fixture-response-g'];
+ a.store.command('editParticipant', { id: newId, changes: { memo: '確定が失敗した人への変更' } });
+ a.store.command('rename', { name: '名前だけ保持' });
+ const remote = server.get(); remote.meta.applicationSync.applicants['fixture-response-g'].name = '更新された回答'; server.replace(remote);
+ a.transport.setOnline(true); await drain(a); await drain(a);
+ assert.equal(server.get().roomName, '名前だけ保持');
+ assert.ok(a.sync.getSnapshot().rejectedUpdate, 'later successful edits must not hide the lottery rejection');
+ a.sync.clearRejection();
+ assert.equal(a.sync.getSnapshot().rejectedUpdate, null);
+ assert.equal(server.get().meta.participantVehicleSelection, undefined);
+ assert.equal(Object.values(server.get().participants).some(p => p.name === '仮参加者G'), false);
+ assert.equal(a.storage.read('outbox'), null);
+ a.sync.dispose();
+});
+
+test('a dependent guarded-tail edit cannot coalesce away identity checks or use update fallback', async () => {
+ const seed = createRoomStore({initial: canonical(), clock});
+ seed.command('confirmLottery', lotteryArgs(seed));
+ const id = seed.getSnapshot().meta.applicantParticipantIds['fixture-response-g'];
+ const server = createFixtureServer(canonical());const a=setup(server,'guarded-tail',{initial:seed.getSnapshot()});
+ const base=seed.getSnapshot();seed.command('editParticipant',{id,changes:{memo:'dependent'}});
+ const tail=a.sync.enqueue({base,local:seed.getSnapshot(),patch:seed.domain.sync.buildEntityPatch(base,seed.getSnapshot())},{allowPatchFallback:true});
+ a.storage.write('outbox',{...tail,queuedAfterGuard:true});
+ const renamed=structuredClone(seed.getSnapshot());renamed.roomName='independent';
+ a.sync.enqueue({base:seed.getSnapshot(),local:renamed,patch:{roomName:'independent'}});
+ assert.equal(a.storage.read('outbox').queuedAfterGuard,true);
+ assert.equal(a.storage.read('outbox').queue.length,1);
+ a.transport.failOnce(new Error('maxretry'));
+ a.sync.start();await drain(a);await drain(a);
+ assert.equal(server.get().participants[id],undefined);
+ assert.equal(server.get().roomName,'independent');
+ assert.equal(a.transport.stats().updates,0);
+ a.sync.dispose();
+});
+
+test('expiration of a guarded head immediately flushes a recent queued edit', async () => {
+ const server=createFixtureServer(canonical());const a=setup(server,'expired-guard');
+ const base=a.store.getSnapshot();const old=structuredClone(base);old.roomName='expired';
+ const head=a.sync.enqueue({base,local:old,patch:{roomName:'expired'},precondition:[{path:'roomName',value:base.roomName}]});
+ const fresh=structuredClone(old);fresh.roomName='fresh';
+ a.sync.enqueue({base:old,local:fresh,patch:{roomName:'fresh'}});
+ const pending=a.storage.read('outbox');pending.createdAt=-86400000;a.storage.write('outbox',pending);
+ a.sync.start();await drain(a);
+ assert.equal(server.get().roomName,'fresh');assert.equal(a.storage.read('outbox'),null);
+ a.sync.dispose();
+});
+test('per-driver vehicle policies preserve concurrent capacity edits on different cars', async () => {
+ const seed=createRoomStore({initial:canonical(),clock});const args=lotteryArgs(seed);
+ for(const vehicle of Object.values(args.vehicles))vehicle.enabled=true;
+ seed.command('confirmLottery',args);
+ const server=createFixtureServer(seed.getSnapshot());const a=setup(server,'policy-a',{initial:seed.getSnapshot()}), b=setup(server,'policy-b',{initial:seed.getSnapshot()});
+ a.sync.start();b.sync.start();await drain(a,b);
+ const groups=Object.values(a.store.getSnapshot().allocations.car.groups);
+ const [first,second]=groups;
+ a.store.command('capacity',{type:'car',groupId:first.id,capacity:first.capacity+1});
+ b.store.command('capacity',{type:'car',groupId:second.id,capacity:second.capacity+2});
+ await drain(a,b);
+ const room=server.get();
+ assert.equal(room.meta.participantVehicleSelection[first.ownerId].capacity,first.capacity+1);
+ assert.equal(room.meta.participantVehicleSelection[second.ownerId].capacity,second.capacity+2);
+ a.store.command('syncApplicantDetails');await drain(a);
+ assert.equal(server.get().allocations.car.groups[first.id].capacity,first.capacity+1);
+ a.sync.dispose();b.sync.dispose();
 });

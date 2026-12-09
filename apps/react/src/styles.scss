@@ -97,17 +97,11 @@ body { margin: 0; font-family: 'IBM Plex Sans JP', 'IBM Plex Sans', sans-serif; 
 .participant-list .cds--contained-list__header { display: none; }
 .participant-list .participant-row .cds--contained-list-item__content { display: flex; align-items: center; gap: layout.$spacing-03; padding-inline: layout.$spacing-04 3.5rem; }
 .participant-list .participant-row__action { inset-inline: auto 0; inline-size: 3.5rem; }
-.participant-list--selection .participant-row .cds--contained-list-item__content { padding-inline-start: layout.$spacing-04; }
-.participant-row-choice { flex: 0 0 auto; }
 .participant-row-copy { display: grid; gap: .125rem; min-inline-size: 0; }
 .participant-row-title { @include carbon-type.type-style('body-01'); display: flex; align-items: center; flex-wrap: wrap; gap: layout.$spacing-02; min-inline-size: 0; }
 .participant-row-title > span { overflow-wrap: anywhere; }
 .participant-row-actions { display: flex; justify-content: flex-end; align-items: center; pointer-events: auto; }
 .row-detail { @include carbon-type.type-style('label-01'); color: var(--cds-text-secondary); }
-.selection-actions { display: flex; justify-content: space-between; align-items: center; gap: 1rem; margin-top: 1rem; padding: .75rem 1rem; border-top: 1px solid var(--cds-border-subtle); background: var(--cds-layer-01, var(--cds-layer)); }
-.selection-actions--pending { position: sticky; inset-block-end: 0; z-index: 2; padding-block-end: calc(.75rem + env(safe-area-inset-bottom)); }
-.selection-actions__buttons { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: layout.$spacing-02; }
-.selection-actions .cds--btn { min-inline-size: 11rem; }
 .participants-post-confirm { margin-block-start: layout.$spacing-07; padding-block-start: layout.$spacing-05; border-block-start: 1px solid var(--cds-border-subtle); }
 .participants-post-confirm h2 { @include carbon-type.type-style('heading-compact-02'); margin: 0 0 layout.$spacing-05; }
 .participants-post-confirm__actions { display: grid; }
@@ -382,8 +376,6 @@ body { margin: 0; font-family: 'IBM Plex Sans JP', 'IBM Plex Sans', sans-serif; 
   .settlement-settings-modal .cds--progress--space-equal .cds--progress-step,
   .settlement-settings-modal .cds--progress--space-equal .cds--progress-line { min-inline-size: 0; }
   .settlement-settings-progress.cds--progress--vertical { overflow: visible; padding-block-end: 0; }
-  .selection-actions { margin-inline: 0; padding-inline: 1rem; }
-  .selection-actions .cds--btn { min-inline-size: 0; }
   .app-modal .cds--modal-footer .cds--btn { white-space: nowrap; padding-inline: 1rem; }
 }
 @media (max-width: 767px) {
@@ -553,3 +545,29 @@ body { margin: 0; font-family: 'IBM Plex Sans JP', 'IBM Plex Sans', sans-serif; 
 
   .external-tool-workspace .cds--btn { min-block-size: var(--sanpo-ui-touch-target); }
 }
+
+.participant-lottery { display: grid; gap: layout.$spacing-05; }
+.lottery-settings, .lottery-fixed { display: grid; gap: layout.$spacing-04; min-inline-size: 0; border: 0; padding: 0; }
+.lottery-settings legend, .lottery-fixed legend, .lottery-results h3 { @include carbon-type.type-style('heading-compact-01'); margin-block-end: layout.$spacing-04; }
+.lottery-vehicle { display: grid; gap: layout.$spacing-03; padding-block: layout.$spacing-03; border-block-end: 1px solid var(--cds-border-subtle-01); }
+.lottery-results { display: grid; gap: layout.$spacing-04; }
+.lottery-result-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: layout.$spacing-03; padding-block: layout.$spacing-03; }
+.lottery-result-row > span { @include carbon-type.type-style('label-01'); color: var(--cds-text-secondary); }
+.lottery-results > .cds--btn { justify-self: start; }
+
+.project-tool-tabs [role='tab'] { scroll-margin-block-start: layout.$spacing-10; }
+
+// Header tooltips describe actions and must not block the tab directly below.
+.app-header .cds--tooltip-content { pointer-events: none; }
+
+.lottery-main-settings { display: grid; gap: layout.$spacing-03; max-inline-size: 32rem; }
+.lottery-summary { @include carbon-type.type-style('body-compact-01'); color: var(--cds-text-secondary); }
+.lottery-options .lottery-fixed { margin-block: layout.$spacing-05; }
+.lottery-draw { justify-self: start; }
+.lottery-person { display: flex; align-items: center; gap: layout.$spacing-03; min-inline-size: 0; }
+.lottery-person > div { display: grid; gap: layout.$spacing-02; }
+.lottery-person span { @include carbon-type.type-style('body-compact-01'); overflow-wrap: anywhere; }
+.lottery-person small { @include carbon-type.type-style('label-01'); color: var(--cds-text-secondary); }
+.lottery-result-actions { position: sticky; inset-block-end: 0; z-index: 2; padding-block: layout.$spacing-04; border-block-start: 1px solid var(--cds-border-subtle-01); background: var(--cds-layer); }
+
+.lottery-result-row { scroll-margin-block-end: layout.$spacing-10; }

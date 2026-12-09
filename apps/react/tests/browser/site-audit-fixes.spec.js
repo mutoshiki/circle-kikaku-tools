@@ -20,8 +20,9 @@ test('confirmed roster hides unselected applicants until selection is reopened',
   await page.goto('/?room=AUDIT-ROSTER&view=participants');
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   await expect(page.getByText('仮参加者G', { exact: true })).toHaveCount(0);
-  await page.getByRole('button', { name: '参加者を選び直す', exact: true }).click();
-  await expect(page.getByText('仮参加者G', { exact: true })).toBeVisible();
+  await page.getByRole('button', { name: '参加者を抽選', exact: true }).click();
+  await page.getByRole('button', { name: '抽選条件を変更', exact: true }).click();
+  await expect(page.getByRole('checkbox', { name: '仮参加者Gを固定', exact: true })).toBeVisible();
 });
 
 test('an unchanged applicant selection can be explicitly confirmed and persists after reload', async ({ page }) => {
@@ -33,14 +34,15 @@ test('an unchanged applicant selection can be explicitly confirmed and persists 
   }, room);
   await page.goto('/?room=AUDIT-CONFIRM&view=participants');
   await expect(page.getByText('仮参加者G', { exact: true })).toBeVisible();
-  await page.getByRole('button', { name: '参加者を確定', exact: true }).click();
+  await page.getByRole('button', { name: '参加者を抽選', exact: true }).click();
+  await page.getByLabel('参加人数', { exact: true }).fill('6');
+  await page.getByRole('button', { name: '抽選条件を変更', exact: true }).click();
+  await page.getByRole('button', { name: '自分で選ぶ', exact: true }).click();
+  await page.getByRole('button', { name: /この\d+人で確定/, exact: true }).click();
   await expect(page.getByText('確定済み', { exact: true })).toBeVisible();
   await expect.poll(() => page.evaluate(() => JSON.parse(localStorage.getItem('sanpo-react:v1:AUDIT-CONFIRM:room')).meta.participantSelectionConfirmed)).toBe(true);
   await page.reload();
   await expect(page.getByText('確定済み', { exact: true })).toBeVisible();
-  await expect(page.getByText('仮参加者G', { exact: true })).toHaveCount(0);
-  const stored = await page.evaluate(() => JSON.parse(localStorage.getItem('sanpo-react:v1:AUDIT-CONFIRM:room')));
-  expect(stored.meta.participantSelectionConfirmed).toBe(true);
 });
 
 test('vehicle payout records persist through reload independently of collection', async ({ page }) => {

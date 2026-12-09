@@ -23,11 +23,12 @@ export function createRoomSync({ store, storage, transport, clientId, clock, tim
   let remote = storage.read('base', null);
   let sequence = Number(storage.read('sequence', 0));
   let hasLoadedRoom = false;
-  let status = Object.freeze({ kind: 'local', message: 'ローカル保存', error: null, hasLoadedRoom });
+  let rejectedUpdate = storage.read('rejectedUpdate', null);
+  let status = Object.freeze({ rejectedUpdate, kind: 'local', message: 'ローカル保存', error: null, hasLoadedRoom });
   const listeners = new Set();
   const diagnostics = [];
   function setStatus(kind, message, error = null) {
-    status = Object.freeze({ kind, message, error: error ? String(error.message || error) : null, hasLoadedRoom });
+    status = Object.freeze({ rejectedUpdate, kind, message, error: error ? String(error.message || error) : null, hasLoadedRoom });
     for (const listener of listeners) listener();
   }
   function markRoomLoaded() {
@@ -37,12 +38,22 @@ export function createRoomSync({ store, storage, transport, clientId, clock, tim
     for (const listener of listeners) listener();
   }
   function record(kind, message, patch = {}) { diagnostics.push({ kind, message, paths: Object.keys(patch), at: clock.now() }); }
-  function clearOutbox(id) { if (storage.read('outbox')?.id === id) storage.remove('outbox'); }
+  function clearOutbox(id, discardQueue = false) {
+    const current = storage.read('outbox');
+    if (current?.id !== id) return;
+    const [next, ...queue] = current.queue || [];
+    if (next && !discardQueue) storage.write('outbox', { ...next, ...(queue.length ? { queue } : {}) });
+    else storage.remove('outbox');
+  }
   function rememberBase(room) { remote = migrate(room); storage.write('base', remote); }
   function applyRemote(room) {
     rememberBase(room);
     const pending = storage.read('outbox');
-    store.receiveRemote(pending ? pending.snapshot : remote);
+    if (pending?.queue?.length || pending?.precondition || pending?.queuedAfterGuard) {
+      let optimistic = copy(remote);
+      for (const entry of [pending, ...(pending.queue || [])]) optimistic = sync.applyEntityPatchToObject(optimistic, entry.patch);
+      store.receiveRemote(optimistic);
+    } else store.receiveRemote(pending ? pending.snapshot : remote);
     storage.write('room', store.getSnapshot());
   }
   function enqueue(intent, { forceCanonical = false, allowPatchFallback = false } = {}) {
@@ -55,9 +66,10 @@ export function createRoomSync({ store, storage, transport, clientId, clock, tim
     const baseSnapshot = copy(intent.base || remote || {});
     const patch = intent.patch || sync.buildEntityPatch(baseSnapshot, snapshot, { forceCanonical });
     const previousEntry = storage.read('outbox');
-    const combinedPatch = previousEntry && !forceCanonical ? { ...previousEntry.patch, ...patch } : patch;
+    const queueing = previousEntry && !forceCanonical && (previousEntry.precondition || previousEntry.queuedAfterGuard || intent.precondition || previousEntry.queue?.length);
+    const combinedPatch = previousEntry && !forceCanonical && !queueing ? { ...previousEntry.patch, ...patch } : patch;
     const id = `op_${clientId.replace(/[^A-Za-z0-9_-]/g, '').slice(0, 48)}_${requestVersion}_${clock.now().toString(36)}`;
-    const previousIntents = previousEntry?.randomizationIntents || [];
+    const previousIntents = !queueing ? previousEntry?.randomizationIntents || [] : [];
     const candidates = [...previousIntents, ...(intent.randomizationIntent ? [intent.randomizationIntent] : [])];
     const mergedIntents = new Map();
     for (const candidate of candidates) {
@@ -71,7 +83,10 @@ export function createRoomSync({ store, storage, transport, clientId, clock, tim
     const randomizationIntents = [...mergedIntents.values()];
     const entry = { id, operationId: id, requestVersion, snapshot, baseSnapshot, patch: copy(combinedPatch), precondition: copy(intent.precondition || null), randomizationIntents, createdAt: clock.now(), forceCanonical, allowPatchFallback };
     // Deliberately retains the existing one-record-per-room outbox contract.
-    storage.write('outbox', entry);
+    if (queueing) {
+      entry.queuedAfterGuard = Boolean(previousEntry.precondition || previousEntry.queuedAfterGuard || previousEntry.queue?.some(item => item.precondition || item.queuedAfterGuard));
+      storage.write('outbox', { ...previousEntry, queue: [...(previousEntry.queue || []), entry] });
+    } else storage.write('outbox', entry);
     storage.write('room', snapshot);
     setStatus('saving', '保存中...');
     if (started) void flush();
@@ -112,7 +127,12 @@ export function createRoomSync({ store, storage, transport, clientId, clock, tim
         if (sync.isUnsupportedRemoteSchema(current)) throw new Error(`Remote schema ${current.schemaVersion} is newer than this client`);
         if (Number(current?.resetGeneration || 0) !== Number(entry.baseSnapshot?.resetGeneration || 0)) { reset = true; return undefined; }
         if (current?.syncOperations?.[entry.id]) { duplicate = true; return undefined; }
-        if (entry.precondition && !entry.precondition.every(({ path, value }) => sameValue(sync.getSyncPathValue(current || {}, path), value))) { preconditionFailed = true; return undefined; }
+        if (entry.precondition && !entry.precondition.every(({ path, value, normalized }) => sameValue(sync.getSyncPathValue(normalized ? migrate(current || {}) : (current || {}), path), value))) { preconditionFailed = true; return undefined; }
+        // A later edit cannot recreate an identity whose guarded creation was rejected.
+        if (entry.queuedAfterGuard && Object.keys(entry.patch).some(path => {
+          const id = /^participants\/([^/]+)/.exec(path)?.[1] || /^allocations\/(?:car|team)\/placements\/([^/]+)/.exec(path)?.[1] || /^settlement\/(?:carsByParticipantId|paidByParticipantId|driverPaidByParticipantId)\/([^/]+)/.exec(path)?.[1];
+          return id && entry.baseSnapshot.participants?.[id] && !current?.participants?.[id];
+        })) { preconditionFailed = true; return undefined; }
         if (entry.forceCanonical) return cleanup(current, entry);
         try {
           return sync.applyVersionedEntityPatch(current || {}, entry.baseSnapshot, entry.snapshot, entry.patch, entry.requestVersion, entry.id, Number(entry.snapshot.lastUpdatedAt || 0), { randomizationIntents: entry.randomizationIntents || [] });
@@ -135,21 +155,29 @@ export function createRoomSync({ store, storage, transport, clientId, clock, tim
         if (!started || currentEpoch !== epoch) return null;
         clearOutbox(entry.id);
         applyRemote(result);
-        record('rejected', '同時編集により運転手名の変更を中止', entry.patch);
-        setStatus('error', '別の端末で精算情報が変更されました。画面を開き直してください。', new Error('別の端末で精算情報が変更されました。'));
+        record('rejected', '同時編集により更新を中止', entry.patch);
+        const message = (entry.queuedAfterGuard || entry.precondition?.some(condition => condition.normalized)) ? '別の端末で共有データが変更されました。画面を開き直してください。' : '別の端末で精算情報が変更されました。画面を開き直してください。';
+        if (entry.queuedAfterGuard || entry.precondition?.some(condition => condition.normalized)) {
+          rejectedUpdate ||= '応募者や車の情報が変わったため、参加者の確定や関連する変更を共有できませんでした。名簿を確認し、抽選をやり直してください。';
+          storage.write('rejectedUpdate', rejectedUpdate);
+        }
+        setStatus('error', message, new Error(message));
         return result;
       }
       if (!response.committed && !duplicate && !reset) throw new Error('Firebase entity transaction was not committed');
       result = migrate(response.value || {});
       if (reset) record('adjusted', 'リセット後の古い保存を破棄', entry.patch);
     } catch (error) {
-      if (!entry.precondition && !entry.randomizationIntents?.length && entry.allowPatchFallback && sync.isTransactionRetryExhausted(error)) {
+      if (!entry.precondition && !entry.queuedAfterGuard && !entry.randomizationIntents?.length && entry.allowPatchFallback && sync.isTransactionRetryExhausted(error)) {
         try { result = await fallback(entry); } catch (fallbackError) { error = fallbackError; }
       }
       if (!result) {
         if (!started || currentEpoch !== epoch) return null;
         const permanent = sync.isPermanentSyncError(error);
-        if (permanent) clearOutbox(entry.id);
+        if (permanent) {
+          clearOutbox(entry.id);
+          if (entry.precondition?.some(condition => condition.normalized)) { rejectedUpdate = '参加者の確定を共有できませんでした。名簿と通信状態を確認してください。'; storage.write('rejectedUpdate', rejectedUpdate); }
+        }
         record(permanent ? 'rejected' : 'failed', permanent ? '共有保存を拒否、再送停止' : '共有データの保存に失敗', entry.patch);
         setStatus('error', permanent ? '保存を拒否、再送停止' : '保存失敗', error);
         throw error;
@@ -173,7 +201,7 @@ export function createRoomSync({ store, storage, transport, clientId, clock, tim
       record('rejected', '期限切れの未送信データを破棄', entry.patch);
       if (remote) applyRemote(remote);
       setStatus('error', '24時間を超えた未送信データを安全のため破棄しました。');
-      return Promise.resolve(null);
+      return Promise.resolve().then(() => storage.read('outbox') ? flush() : null);
     }
     const currentEpoch = epoch;
     inFlight = (async () => {
@@ -200,7 +228,7 @@ export function createRoomSync({ store, storage, transport, clientId, clock, tim
     if (sync.isUnsupportedRemoteSchema(raw)) { setStatus('error', 'この端末は共有データの新版に未対応です'); return; }
     const pending = storage.read('outbox');
     if (pending && Number(pending.baseSnapshot?.resetGeneration || 0) !== Number(raw?.resetGeneration || 0)) {
-      clearOutbox(pending.id);
+      clearOutbox(pending.id, true);
       record('adjusted', 'リセット後の古い保存を破棄', pending.patch);
     }
     if (raw === null) {
@@ -234,5 +262,6 @@ export function createRoomSync({ store, storage, transport, clientId, clock, tim
     unsubscribeIntents?.(); unsubscribeIntents = null;
     if (retryTimer) { timers.clearTimeout(retryTimer.handle); retryTimer.resolve(); retryTimer = null; }
   }
-  return Object.freeze({ start, dispose, flush, enqueue, getSnapshot: () => status, subscribe(listener) { listeners.add(listener); return () => listeners.delete(listener); }, getDiagnostics: () => copy(diagnostics) });
+  function clearRejection() { rejectedUpdate = null; storage.remove('rejectedUpdate'); status = Object.freeze({ ...status, rejectedUpdate }); for (const listener of listeners) listener(); }
+  return Object.freeze({ start, dispose, flush, enqueue, clearRejection, getSnapshot: () => status, subscribe(listener) { listeners.add(listener); return () => listeners.delete(listener); }, getDiagnostics: () => copy(diagnostics) });
 }

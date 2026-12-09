@@ -15,7 +15,7 @@ function allocationConditions(room, type) {
     .map(([id, group]) => ({
       id,
       ownerId: String(group?.ownerId || ''),
-      capacity: Math.max(1, Number.parseInt(group?.capacity, 10) || 1),
+      capacity: type === 'car' && Number(group?.capacity) === 0 ? 0 : Math.max(1, Number.parseInt(group?.capacity, 10) || 1),
       order: Number(group?.order) || 0,
     }))
     .sort((a, b) => a.order - b.order || a.id.localeCompare(b.id));

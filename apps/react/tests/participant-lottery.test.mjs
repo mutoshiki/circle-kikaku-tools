@@ -1,0 +1,71 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { drawParticipants, lotteryCandidates, lotteryConditionsKey, validateLottery, secureRandomIndex } from '../src/services/participant-lottery.js';
+import { createRoomStore } from '../src/store/room-store.js';
+import { fixture } from './reference.mjs';
+
+function setup() {
+ const raw=structuredClone(createRoomStore({initial:fixture}).getSnapshot()); raw.participants={}; raw.participantTombstones={};
+ raw.allocations.car.groups={}; raw.allocations.car.placements={}; raw.allocations.team.groups={}; raw.allocations.team.placements={}; raw.settlement={};
+ raw.meta={applicationSync:{kind:'formApplicationSync',version:2,applicants:{a:{name:'運転手A',canDrive:true,capacity:2},b:{name:'運転手B',canDrive:true,capacity:1},c:{name:'応募者C'},d:{name:'応募者D'}}}};
+ return createRoomStore({initial:raw});
+}
+test('draw fixes drivers, samples without replacement, and validates count boundaries',()=>{
+ assert.deepEqual(drawParticipants({keys:['a','b','c','d'],fixed:['a'],count:3},()=>0),['a','c','d']);
+ for(const count of [-1,0,1.5,5]) assert.throws(()=>drawParticipants({keys:['a','b','c','d'],fixed:['a'],count},()=>0));
+ assert.equal(new Set(drawParticipants({keys:['a','b','c'],fixed:['a'],count:3})).size,3);
+ assert.equal(secureRandomIndex(1),0);
+});
+test('capacity excludes drivers, missing capacity blocks, manual candidates are counted once',()=>{
+ const store=setup();const candidates=lotteryCandidates(store.getSnapshot(),store.domain.applicants);
+ assert.equal(candidates.length,4);
+ assert.equal(validateLottery(candidates,{vehicles:{'a:a':{enabled:true,capacity:2}},fixed:[],count:3}).seats,3);
+ assert.ok(validateLottery(candidates,{vehicles:{'a:a':{enabled:true,capacity:''}},fixed:[],count:3}).error);
+ assert.equal(validateLottery(candidates,{vehicles:{'a:a':{enabled:true,capacity:0}},fixed:[],count:1}).error,'');
+});
+test('lottery confirmation persists vehicle choices, rejects stale drafts, and explicitly readds with a new ID',()=>{
+ const store=setup(); const before=store.getSnapshot();const key=lotteryConditionsKey(before);
+ const intent=store.command('confirmLottery',{conditionsKey:key,selectedKeys:['a:a','a:b','a:c'],vehicles:{'a:a':{enabled:true,capacity:2},'a:b':{enabled:false,capacity:1}}});
+ const room=store.getSnapshot();assert.equal(Object.keys(room.participants).length,3);assert.equal(Object.keys(room.allocations.car.groups).length,1);
+ assert.equal(room.meta.participantSelectionConfirmed,true);assert.ok(intent.precondition.length);
+ assert.throws(()=>store.command('confirmLottery',{conditionsKey:key,selectedKeys:[],vehicles:{}}),/変わ/);
+ const remote=createRoomStore({initial:before});remote.receiveRemote(store.domain.sync.applyEntityPatchToObject(before,intent.patch));
+ assert.deepEqual(remote.getSnapshot().meta.participantVehicleSelection,room.meta.participantVehicleSelection);
+ store.command('syncApplicantDetails');assert.equal(Object.keys(store.getSnapshot().allocations.car.groups).length,1);
+ const oldId=store.getSnapshot().meta.applicantParticipantIds.c;store.command('deleteParticipant',{id:oldId});
+ store.command('syncApplicantDetails');assert.equal(store.getSnapshot().participants[oldId],undefined);
+ store.command('confirmLottery',{conditionsKey:lotteryConditionsKey(store.getSnapshot()),selectedKeys:['a:a','a:b','a:c'],vehicles:{'a:a':{enabled:true,capacity:2},'a:b':{enabled:false,capacity:1}}});
+ const next=store.getSnapshot();assert.notEqual(next.meta.applicantParticipantIds.c,oldId);assert.ok(next.participantTombstones[oldId]);assert.ok(next.participants[next.meta.applicantParticipantIds.c]);
+});
+
+test('driver-only capacity stays zero through confirmation, legacy migration and allocation', () => {
+ const store=setup();store.command('confirmLottery',{conditionsKey:lotteryConditionsKey(store.getSnapshot()),selectedKeys:['a:a','a:c'],vehicles:{'a:a':{enabled:true,capacity:0},'a:b':{enabled:false,capacity:1}}});
+ const room=store.getSnapshot();assert.equal(Object.values(room.allocations.car.groups)[0].capacity,0);
+ assert.equal(store.domain.migrate(room).allocations.car.groups[Object.keys(room.allocations.car.groups)[0]].capacity,0);
+ store.command('randomize', {type:'car'});
+ const member=store.getSnapshot().meta.applicantParticipantIds.c;
+ assert.equal(store.getSnapshot().allocations.car.placements[member].kind,'waiting');
+ const oldKey=store.domain.randomization.getRandomizationConditionsKey(store.getSnapshot(),'car');
+ store.command('capacity',{type:'car',groupId:Object.keys(room.allocations.car.groups)[0],capacity:1});
+ assert.notEqual(store.domain.randomization.getRandomizationConditionsKey(store.getSnapshot(),'car'),oldKey);
+});
+
+test('explicit car edits replace the imported vehicle policy and manual cars survive no-drive answers', () => {
+ const store=setup(); store.command('confirmLottery', { conditionsKey:lotteryConditionsKey(store.getSnapshot()), selectedKeys:['a:a','a:c'], vehicles:{'a:a':{enabled:true,capacity:2},'a:b':{enabled:false,capacity:1}} });
+ const id=store.getSnapshot().meta.applicantParticipantIds.a;
+ const groupId=Object.keys(store.getSnapshot().allocations.car.groups)[0];
+ store.command('capacity',{type:'car',groupId,capacity:50});store.command('syncApplicantDetails');
+ assert.equal(store.getSnapshot().allocations.car.groups[groupId].capacity,50);
+ const app=structuredClone(store.getSnapshot().meta.applicationSync);app.applicants.a.canDrive=false;store.receiveApplicationMetadata(app);store.command('syncApplicantDetails');
+ assert.equal(store.getSnapshot().allocations.car.groups[groupId].capacity,50);
+ store.command('deleteGroup',{type:'car',groupId});store.command('syncApplicantDetails');
+ assert.equal(Object.keys(store.getSnapshot().allocations.car.groups).length,0);
+ store.command('createGroup',{type:'car',ownerId:id,capacity:4});store.command('syncApplicantDetails');
+ assert.equal(Object.values(store.getSnapshot().allocations.car.groups)[0].capacity,4);
+});
+test('case and whitespace variants cannot silently merge lottery candidates',()=>{
+ const store=setup();const app=structuredClone(store.getSnapshot().meta.applicationSync);
+ app.applicants.a.name=' A ';app.applicants.b.name='a';store.receiveApplicationMetadata(app);
+ const candidates=lotteryCandidates(store.getSnapshot(),store.domain.applicants);
+ assert.ok(validateLottery(candidates,{vehicles:{},fixed:[],count:2}).error);
+});

@@ -55,7 +55,7 @@ test('independent shell: overflow menu, project navigation, Japanese input, them
   await expect(utilities.getByRole('menuitem', { name: 'サンプルデータ', exact: true })).toBeVisible();
   await expect(utilities.getByRole('menuitem', { name: '不具合を報告', exact: true })).toBeVisible();
   await expect(utilities.getByRole('menuitem')).toHaveText([
-    '企画一覧へ', '企画名を変更', 'タブを編集', '使い方', '不具合を報告',
+    '企画一覧へ', '企画名を変更', '使い方', '不具合を報告',
     'サンプルデータ', '山歩会フォームメーカー（外部ツール）', '学務提出書類作成ツール（外部ツール）',
   ]);
   await expect(utilities.getByRole('separator')).toHaveCount(2);
@@ -90,7 +90,7 @@ test('independent shell: overflow menu, project navigation, Japanese input, them
   await expect(page.getByRole('tab')).toHaveCount(0);
   expect(page.context().pages()).toHaveLength(1);
   await page.goto('/?room=REACT-FIXTURE');
-  await expect(page.getByRole('tab')).toHaveText(['参加者', '車割', '班割', '精算']);
+  await expect(page.getByRole('tab')).toHaveText(['参加者', '車割', '班割', '精算', 'タブを編集']);
   await openProjectNameEditor(page);
   const projectName = page.getByRole('textbox', { name: '企画名' });
   await projectName.fill('互換性確認用の企画');
@@ -114,8 +114,7 @@ test('independent shell: overflow menu, project navigation, Japanese input, them
     await expectFontsLoaded(page);
     await page.screenshot({ path: join(process.env.MIGRATION_EVIDENCE_DIR || join(tmpdir(), 'circle-react-migration-evidence'), `shell-${testInfo.project.name}-${theme}.png`) });
   }
-  await page.getByRole('button', { name: 'その他の操作' }).click();
-  await page.getByRole('menuitem', { name: 'タブを編集', exact: true }).click();
+  await page.getByRole('tab', { name: 'タブを編集', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'タブを編集', exact: true })).toBeVisible();
   await page.getByRole('button', { name: '企画へ戻る', exact: true }).click();
   await expect(page.getByRole('tab', { name: '精算', exact: true })).toHaveAttribute('aria-selected', 'true');

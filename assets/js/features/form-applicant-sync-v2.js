@@ -71,8 +71,10 @@
       });
   }
 
-  function participantIdForApplicant(room, applicant) {
+  function participantIdForApplicant(room, applicant, responseKey = '') {
     if (!room || !applicant?.name) return '';
+    const mappedId = room.meta?.applicantParticipantIds?.[responseKey];
+    if (mappedId) return room.participants?.[mappedId] && !room.participantTombstones?.[mappedId] ? mappedId : '';
     return window.SanpoCanonicalState?.findParticipantIdByName?.(room.participants || {}, applicant.name) || '';
   }
 
@@ -120,7 +122,7 @@
   function applicantDraftChecked(room, responseKey, applicant) {
     return applicantSelectionDraft.has(responseKey)
       ? applicantSelectionDraft.get(responseKey)
-      : Boolean(participantIdForApplicant(room, applicant));
+      : Boolean(participantIdForApplicant(room, applicant, responseKey));
   }
 
   function manualDraftChecked(participantId) {
@@ -301,7 +303,7 @@
   }
 
   function currentApplicantParticipantIds(room, sync) {
-    return new Set(applicantEntries(sync).map(([, applicant]) => participantIdForApplicant(room, applicant)).filter(Boolean));
+    return new Set(applicantEntries(sync).map(([responseKey, applicant]) => participantIdForApplicant(room, applicant, responseKey)).filter(Boolean));
   }
 
   function updateApplyButton() {
@@ -388,13 +390,23 @@
   }
 
   function ensureDriver(room, participantId, applicant, now) {
-    if (!applicant?.canDrive || !participantId) return false;
+    if (!participantId || (!applicant?.canDrive && room.meta?.participantVehicleSelection?.[participantId]?.enabled !== true)) return false;
     const allocation = room.allocations?.car;
     if (!allocation) return false;
     allocation.groups = allocation.groups || {};
     allocation.placements = allocation.placements || {};
 
-    const incomingCapacity = Math.max(1, Math.min(20, parseInt(applicant.capacity, 10) || 3));
+    const policy = room.meta?.participantVehicleSelection?.[participantId];
+    if (policy?.enabled === false) {
+      const removed = Object.entries(allocation.groups).filter(([, group]) => group.ownerId === participantId).map(([id]) => id);
+      for (const id of removed) delete allocation.groups[id];
+      for (const [id, placement] of Object.entries(allocation.placements)) {
+        if (removed.includes(placement.groupId)) allocation.placements[id] = { kind: 'waiting', groupId: '', order: Number.MAX_SAFE_INTEGER, updatedAt: now };
+      }
+      if (removed.length) allocation.updatedAt = now;
+      return removed.length > 0;
+    }
+    const incomingCapacity = policy?.enabled === true ? Math.max(0, Math.min(99, Number(policy.capacity) || 0)) : Math.max(1, Math.min(20, parseInt(applicant.capacity, 10) || 3));
     const owned = Object.entries(allocation.groups).find(([, group]) => group?.ownerId === participantId);
     const groupId = owned?.[0] || makeDriverGroupId(participantId);
     const existing = owned?.[1] || allocation.groups[groupId];
@@ -490,7 +502,7 @@
     const acceptedIds = currentApplicantParticipantIds(room, sync);
     const removals = [];
     applicantEntries(sync).forEach(([responseKey, applicant]) => {
-      const participantId = participantIdForApplicant(room, applicant);
+      const participantId = participantIdForApplicant(room, applicant, responseKey);
       if (participantId && !selectedApplicantKeys.has(responseKey)) removals.push(participantId);
     });
     // Manual participants are part of the same selection surface. Previously
@@ -517,7 +529,7 @@
 
       const newParticipantIds = [];
       applicantEntries(sync).forEach(([responseKey, applicant]) => {
-        if (!selectedApplicantKeys.has(responseKey) || participantIdForApplicant(room, applicant)) return;
+        if (!selectedApplicantKeys.has(responseKey) || participantIdForApplicant(room, applicant, responseKey) || room.participantTombstones?.[room.meta?.applicantParticipantIds?.[responseKey]]) return;
         const participantId = window.SanpoCanonicalState.ensureParticipant(
           room.participants,
           {
@@ -532,6 +544,9 @@
           room.participantTombstones
         );
         if (!participantId) return;
+        room.meta ||= {};
+        room.meta.applicantParticipantIds ||= {};
+        room.meta.applicantParticipantIds[responseKey] = participantId;
         newParticipantIds.push(participantId);
         ensureDriver(room, participantId, applicant, now);
       });
@@ -561,8 +576,8 @@
 
     const now = window.SanpoClock?.now?.() ?? Date.now();
     let changed = false;
-    applicantEntries(sync).forEach(([, applicant]) => {
-      const participantId = participantIdForApplicant(room, applicant);
+    applicantEntries(sync).forEach(([responseKey, applicant]) => {
+      const participantId = participantIdForApplicant(room, applicant, responseKey);
       if (!participantId) return;
 
       const participant = room.participants?.[participantId];
@@ -572,7 +587,7 @@
         participant.updatedAt = now;
         changed = true;
       }
-      if (applicant.canDrive && ensureDriver(room, participantId, applicant, now)) changed = true;
+      if ((applicant.canDrive || room.meta?.participantVehicleSelection?.[participantId]?.enabled === true) && ensureDriver(room, participantId, applicant, now)) changed = true;
     });
 
     if (!changed) return;

@@ -1174,7 +1174,7 @@ test('人数だけで精算するdraft survives save and reload', async ({ page 
   await expect(page.locator('.settlement-car-name', { hasText: '第一運転手車' })).toBeVisible();
   await expect(page.locator('.settlement-car-name', { hasText: '第二運転手車' })).toBeVisible();
   await page.reload();
-  await expect(page.getByRole('tab')).toHaveText(['精算']);
+  await expect(page.getByRole('tab')).toHaveText(['精算', 'タブを編集']);
   await page.getByRole('button', { name: '精算設定', exact: true }).click();
   const reloadedSettings = page.getByRole('dialog', { name: '精算設定を編集' });
   await expect(reloadedSettings.getByLabel('運転手の人数')).toHaveValue('2');
