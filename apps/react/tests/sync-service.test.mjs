@@ -414,3 +414,21 @@ test('expiration of a guarded head immediately flushes a recent queued edit', as
  assert.equal(server.get().roomName,'fresh');assert.equal(a.storage.read('outbox'),null);
  a.sync.dispose();
 });
+test('per-driver vehicle policies preserve concurrent capacity edits on different cars', async () => {
+ const seed=createRoomStore({initial:canonical(),clock});const args=lotteryArgs(seed);
+ for(const vehicle of Object.values(args.vehicles))vehicle.enabled=true;
+ seed.command('confirmLottery',args);
+ const server=createFixtureServer(seed.getSnapshot());const a=setup(server,'policy-a',{initial:seed.getSnapshot()}), b=setup(server,'policy-b',{initial:seed.getSnapshot()});
+ a.sync.start();b.sync.start();await drain(a,b);
+ const groups=Object.values(a.store.getSnapshot().allocations.car.groups);
+ const [first,second]=groups;
+ a.store.command('capacity',{type:'car',groupId:first.id,capacity:first.capacity+1});
+ b.store.command('capacity',{type:'car',groupId:second.id,capacity:second.capacity+2});
+ await drain(a,b);
+ const room=server.get();
+ assert.equal(room.meta.participantVehicleSelection[first.ownerId].capacity,first.capacity+1);
+ assert.equal(room.meta.participantVehicleSelection[second.ownerId].capacity,second.capacity+2);
+ a.store.command('syncApplicantDetails');await drain(a);
+ assert.equal(server.get().allocations.car.groups[first.id].capacity,first.capacity+1);
+ a.sync.dispose();b.sync.dispose();
+});

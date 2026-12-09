@@ -229,8 +229,10 @@ function buildEntityPatch(baseRaw = {}, localRaw = {}, { forceCanonical = false 
             setPatchValue(patch, `meta/applicantParticipantIds/${key}`, local.meta?.applicantParticipantIds?.[key] ?? null);
         }
     }
-    if (!syncValuesEqual(base.meta?.participantVehicleSelection, local.meta?.participantVehicleSelection)) {
-        setPatchValue(patch, 'meta/participantVehicleSelection', local.meta?.participantVehicleSelection ?? null);
+    for (const id of new Set([...Object.keys(base.meta?.participantVehicleSelection || {}), ...Object.keys(local.meta?.participantVehicleSelection || {})])) {
+        if (!syncValuesEqual(base.meta?.participantVehicleSelection?.[id], local.meta?.participantVehicleSelection?.[id])) {
+            setPatchValue(patch, `meta/participantVehicleSelection/${id}`, local.meta?.participantVehicleSelection?.[id] ?? null);
+        }
     }
     if (!syncValuesEqual(base.meta?.participantSelectionConfirmed, local.meta?.participantSelectionConfirmed)) {
         setPatchValue(patch, 'meta/participantSelectionConfirmed', local.meta?.participantSelectionConfirmed ?? null);
