@@ -76,7 +76,7 @@ test('tab editor opens from its permanent tab and supports direct links and brow
 });
 
 test('mobile tab selection keeps the complete active label visible and follows browser history', async ({ page }) => {
-  await page.setViewportSize({ width: 390, height: 844 });
+  await page.setViewportSize({ width: 390, height: 667 });
   await page.goto('/?debugSample=all-tools&view=car');
   const tabList = page.locator('.project-tool-tabs [role="tablist"]');
   const selectedTab = () => tabList.locator('[aria-selected="true"]');
