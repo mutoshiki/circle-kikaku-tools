@@ -117,10 +117,12 @@ export default function App({ runtime }) {
     setNoticeTimeout(2600);
     setNotice(message);
   }
-  const [countOnlySettlementRequest, setCountOnlySettlementRequest] = useState(null);
-  const countOnlySettlementRequestId = useRef(0);
-  const [participantRegistrationRequest, setParticipantRegistrationRequest] = useState(null);
-  const participantRegistrationRequestId = useRef(0);
+  const initialCountOnlyRequest = runtime.initialAction === 'count-only' ? 1 : null;
+  const initialRegistrationRequest = runtime.initialAction === 'register' ? 1 : null;
+  const [countOnlySettlementRequest, setCountOnlySettlementRequest] = useState(initialCountOnlyRequest);
+  const countOnlySettlementRequestId = useRef(initialCountOnlyRequest || 0);
+  const [participantRegistrationRequest, setParticipantRegistrationRequest] = useState(initialRegistrationRequest);
+  const participantRegistrationRequestId = useRef(initialRegistrationRequest || 0);
   const participantStartRef = useRef(null);
   const [settlementSettingsEdit, setSettlementSettingsEdit] = useState(null);
   const [settlementSettingsLauncher, setSettlementSettingsLauncher] = useState(null);
