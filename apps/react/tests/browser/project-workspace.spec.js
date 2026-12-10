@@ -593,7 +593,7 @@ test('embedded form maker validates user fields before adding reserved project c
   const projectPage = await submitProjectCreation(page);
   await projectPage.getByRole('tab', { name: '応募フォーム' }).click();
   await expect(projectPage.getByLabel('企画名（必須）')).toHaveValue('応募フォーム動作確認');
-  await projectPage.getByLabel('フォーム編集者のメールアドレス（必須）').fill('editor@example.test');
+  await projectPage.getByLabel('フォーム編集者のGoogleアカウントのメールアドレス（必須）').fill('editor@example.test');
   await projectPage.getByRole('button', { name: '応募フォームを作成' }).click();
   await expect.poll(() => projectPage.evaluate(() => window.__formMakerTestJob || null)).toMatchObject({
     input: {
@@ -654,6 +654,8 @@ test('project form links stay scoped to the current project and remain available
   await expect(currentForm.getByRole('link', { name: /回答シートを開く/ })).toHaveCount(0);
   await currentForm.getByRole('button', { name: '応募リンクをコピー', exact: true }).click();
   await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toBe(formUrl);
+  await currentForm.getByRole('button', { name: '幹事用の企画リンクをコピー', exact: true }).click();
+  await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toBe(page.url());
 
   await page.getByRole('tab', { name: '参加者', exact: true }).click();
   await expect(page.getByRole('heading', { name: '応募フォームへの回答はまだありません', exact: true })).toBeVisible();
@@ -669,6 +671,32 @@ test('project form links stay scoped to the current project and remain available
   await page.getByRole('button', { name: '参加者タブへ', exact: true }).click();
   await expect(page.getByRole('tab', { name: '参加者', exact: true })).toHaveAttribute('aria-selected', 'true');
   await expect(page.getByRole('dialog', { name: '参加者を登録' })).toHaveCount(0);
+});
+
+test('a linked form with responses offers a direct route to the applicant roster', async ({ page }) => {
+  const roomId = 'PROJECT-FORM-APPLICANTS-ACTION';
+  const room = structuredClone(fixture);
+  room.roomName = '応募者確認の企画';
+  room.participants = {};
+  room.cars = [];
+  room.waiting = [];
+  room.meta = { ...room.meta, applicationSync: {
+    kind: 'formApplicationSync', version: 2, projectId: roomId,
+    formUrl: 'https://docs.google.com/forms/d/e/ApplicantsForm123/viewform', responseCount: 1,
+    applicants: { response1: { name: '応募者 花子', grade: 2, canDrive: false, capacity: 0 } },
+  } };
+  const roomKey = `sanpo-react:v1:${roomId}:room`;
+  await page.addInitScript(({ roomKey, room, workspaceKey, workspace }) => {
+    localStorage.setItem(roomKey, JSON.stringify(room));
+    localStorage.setItem(workspaceKey, JSON.stringify(workspace));
+  }, { roomKey, room, workspaceKey: workspaceCacheKey(roomId), workspace: createTemplateWorkspace({ templateId: 'circle-event' }) });
+  await page.goto(`/?room=${roomId}&view=application-form`);
+  const currentForm = page.getByRole('region', { name: 'この企画の応募フォーム' });
+  await expect(currentForm.getByText('回答1件。応募者を確認できます。', { exact: true })).toBeVisible();
+  await currentForm.getByRole('button', { name: '応募者を見る', exact: true }).click();
+  await expect(page.getByRole('tab', { name: '参加者', exact: true })).toHaveAttribute('aria-selected', 'true');
+  await expect(page.getByRole('heading', { name: /応募者 1人/ })).toBeVisible();
+  await expect(page.getByText('応募者 花子', { exact: true })).toBeVisible();
 });
 
 test('offline form maker preview explains that creation is unavailable without implying recovery timing', async ({ page }) => {
