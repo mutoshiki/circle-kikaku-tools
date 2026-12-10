@@ -18,7 +18,15 @@ function setup(server, clientId, options = {}) {
   const sync = createRoomSync({ store, storage, transport, clientId, clock, legacyLoadWrites: false, ...syncOptions });
   return { store, storage, transport, sync };
 }
-const canonical = () => createRoomStore({ initial: fixture, clock }).getSnapshot();
+const canonical = () => {
+ const room = structuredClone(createRoomStore({ initial: fixture, clock }).getSnapshot());
+ // This fixture represents an already allocated historical roster. Keep its
+ // confirmation and the known response identity explicit for guarded edits.
+ room.meta.participantSelectionConfirmed = true;
+ const participantId = Object.entries(room.participants).find(([, participant]) => participant.name === '仮参加者A')?.[0];
+ room.meta.applicantParticipantIds = { 'fixture-response-a': participantId };
+ return createRoomStore({ initial: room, clock }).getSnapshot();
+};
 async function drain(...clients) {
   await Promise.resolve();
   await Promise.all(clients.map(client => client.sync.flush()));

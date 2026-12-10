@@ -50,10 +50,10 @@ export function applicantIdentity(room, responseKey, applicant, applicants) {
     mappedId,
     deleted: Boolean(room.participantTombstones?.[mappedId]),
   };
-  // A fresh, explicitly unconfirmed selection has not reviewed name matches.
-  // Never let the legacy name fallback merge a response into a hand-entered
-  // person (or mutate that person's details) while merely opening the roster.
-  if (room.meta?.participantSelectionConfirmed === false) return { id: '', mappedId: '', deleted: false };
+  // A name match is evidence only after an explicit confirmation. An absent
+  // marker can describe an unconfirmed manual roster, so keep those identities
+  // separate until the organizer maps or confirms them.
+  if (room.meta?.participantSelectionConfirmed !== true) return { id: '', mappedId: '', deleted: false };
   const id = applicants.participantIdForApplicant(room, applicant);
   // This is a display-time legacy match only. Persistence must not turn a name
   // guess into a shared response-to-participant mapping.

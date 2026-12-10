@@ -315,3 +315,36 @@ test('an explicit unconfirmed same-name response stays separate from a manual pa
  await expect(page.locator('.participant-row').filter({ hasText: '手動 花子' })).toHaveCount(2);
  await expect.poll(() => page.evaluate(key => JSON.parse(localStorage.getItem(key)), key)).toEqual(before);
 });
+
+test('a markerless name match stays unresolved, while explicit legacy participant IDs remain confirmed', async ({ page }, testInfo) => {
+ if (testInfo.project.name.includes('mobile')) await page.setViewportSize({ width: 390, height: 667 });
+ const unresolvedRoomId = 'LOTTERY-LEGACY-MARKERLESS-AMBIGUOUS';
+ const unresolvedStore = createRoomStore({ initial: {} });
+ unresolvedStore.command('addParticipants', { people: [{ name: '手動 花子', grade: 2 }] });
+ unresolvedStore.receiveApplicationMetadata({ kind: 'formApplicationSync', version: 2, formId: 'legacy-markerless-ambiguous', responseCount: 1, applicants: { response1: { name: '手動 花子', grade: 4, canDrive: true, capacity: 3 } } });
+ const unresolved = structuredClone(unresolvedStore.getSnapshot());
+ expect(unresolved.meta.participantSelectionConfirmed).toBeUndefined();
+ const unresolvedKey = `sanpo-react:v1:${unresolvedRoomId}:room`;
+ await page.addInitScript(({ key, room }) => localStorage.setItem(key, JSON.stringify(room)), { key: unresolvedKey, room: unresolved });
+ await page.goto(`/?room=${unresolvedRoomId}&view=participants`);
+ await expect(page.locator('[role=status]').filter({ hasText: '同じ氏名' })).toBeVisible();
+ await expect(page.locator('.participant-row').filter({ hasText: '手動 花子' })).toHaveCount(2);
+ await expect(page.locator('.participant-row').getByText('同名', { exact: true })).toHaveCount(2);
+ await expect(page.getByText('確定済み', { exact: true })).toHaveCount(0);
+ await expect.poll(() => page.evaluate(key => JSON.parse(localStorage.getItem(key)), unresolvedKey)).toEqual(unresolved);
+
+ const confirmedRoomId = 'LOTTERY-LEGACY-MAPPED-CONFIRMED';
+ const confirmedSource = createRoomStore({ initial: {} });
+ confirmedSource.command('addParticipants', { people: [{ name: '応募者 太郎', grade: 3 }] });
+ const confirmed = structuredClone(confirmedSource.getSnapshot());
+ confirmed.meta.applicationSync = { kind: 'formApplicationSync', version: 2, formId: 'legacy-mapped-confirmed', responseCount: 1, applicants: { response1: { name: '応募者 太郎', grade: 3, canDrive: false, capacity: 0 } } };
+ confirmed.meta.applicantParticipantIds = { response1: Object.keys(confirmed.participants)[0] };
+ delete confirmed.meta.participantSelectionConfirmed;
+ const confirmedKey = `sanpo-react:v1:${confirmedRoomId}:room`;
+ await page.addInitScript(({ key, room }) => localStorage.setItem(key, JSON.stringify(room)), { key: confirmedKey, room: confirmed });
+ await page.goto(`/?room=${confirmedRoomId}&view=participants`);
+ await expect(page.getByText('確定済み', { exact: true })).toBeVisible();
+ await expect(page.locator('.participant-row').filter({ hasText: '応募者 太郎' })).toHaveCount(1);
+ await expect(page.getByRole('button', { name: '参加者を抽選', exact: true })).toBeEnabled();
+ await expect.poll(() => page.evaluate(key => JSON.parse(localStorage.getItem(key)), confirmedKey)).toEqual(confirmed);
+});

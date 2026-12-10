@@ -170,7 +170,7 @@ export async function createFirebaseTransport({ config, roomId, emulator, stagin
       try {
         await roomReady;
         result = await dbSdk.runTransaction(room, current => {
-          if (!current || current.meta?.applicationSync || current.meta?.participantSelectionConfirmed === false) return undefined;
+          if (!current || current.meta?.applicationSync || current.meta?.participantSelectionConfirmed === false || current.meta?.participantSelectionConfirmed === true) return undefined;
           return { ...current, meta: { ...(current.meta || {}), participantSelectionConfirmed: false } };
         }, { applyLocally: false });
       } finally {
@@ -180,7 +180,7 @@ export async function createFirebaseTransport({ config, roomId, emulator, stagin
       const value = result.snapshot.val();
       if (!value) throw new Error('応募フォームを作成する企画が見つかりません。企画画面を開き直してください。');
       if (value.meta?.applicationSync) throw new Error('この企画には応募フォームが連携済みです。');
-      if (value.meta?.participantSelectionConfirmed !== false) throw new Error('参加者の確認状態を保存できませんでした。画面を開き直してください。');
+      if (![false, true].includes(value.meta?.participantSelectionConfirmed)) throw new Error('参加者の確認状態を保存できませんでした。画面を開き直してください。');
       return { committed: result.committed, value };
     },
     update: patch => dbSdk.update(room, patch),

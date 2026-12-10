@@ -128,7 +128,6 @@ test('explicit form creation persists the unconfirmed marker before reservation,
   const source = createRoomStore({ initial: {}, clock: { now: () => 1796800000000, isServerAligned: () => true } });
   source.command('addParticipants', { people: [{ name: '手動 花子', grade: 2 }] });
   const initial = structuredClone(source.getSnapshot());
-  initial.meta.participantSelectionConfirmed = true;
   await seed(roomId, structuredClone(createRoomStore({ initial, clock: { now: () => 1796800000000, isServerAligned: () => true } }).getSnapshot()));
   const before = await read(roomId);
   const transport = await createFirebaseTransport({ config, roomId, emulator });
@@ -168,6 +167,30 @@ test('explicit form creation persists the unconfirmed marker before reservation,
     await seedPath(`projectFormLinksV1/${roomId}`, null);
     await transport.dispose();
   }
+});
+
+test('an explicit true marker survives form creation failure', { timeout: 30000 }, async () => {
+  const roomId = 'RCFORMMARKERTRUE01';
+  const source = createRoomStore({ initial: {}, clock: { now: () => 1796800000000, isServerAligned: true } });
+  source.command('addParticipants', { people: [{ name: '既存確定 太郎', grade: 3 }] });
+  const initial = structuredClone(source.getSnapshot());
+  initial.meta.participantSelectionConfirmed = true;
+  await seed(roomId, structuredClone(createRoomStore({ initial, clock: { now: () => 1796800000000, isServerAligned: true } }).getSnapshot()));
+  const before = await read(roomId);
+  const transport = await createFirebaseTransport({ config, roomId, emulator });
+  const storage = memoryStorage();
+  const failingTransport = {
+    markParticipantSelectionUnconfirmed: id => transport.markParticipantSelectionUnconfirmed(id),
+    reserveApplicationFormLink: async () => { throw new Error('injected reservation outage'); },
+  };
+  try {
+    await assert.rejects(prepareApplicationFormContext({ roomId, room: before, transport: failingTransport, cryptoApi: crypto, now: () => 1796800000100, storage }), /injected reservation outage/);
+    const after = await read(roomId);
+    assert.equal(after.meta.participantSelectionConfirmed, true, 'form creation must not replace a previously shared confirmation');
+    assert.deepEqual(after.participants, before.participants);
+    assert.deepEqual(after.allocations, before.allocations);
+    assert.equal(await readPath(`projectFormLinksV1/${roomId}`), null);
+  } finally { await transport.dispose(); }
 });
 
 test('real SDK + Auth/RTDB Emulator: protocol v2 job must match its one-time project reservation', { timeout: 30000 }, async () => {
@@ -269,6 +292,11 @@ test('workspace sidecar syncs between clients, revisions are preserved, and a mi
 test('lottery confirmation shares vehicle policy with another device and legacy migration', { timeout: 30000 }, async () => {
  const roomId = 'RCLOTTERY01';
  const initial = createReference().migrateAppData(fixture);
+ // The legacy fixture has an already allocated roster, so preserve its
+ // historical confirmation explicitly and retain the known response identity.
+ const legacyApplicantId = Object.entries(initial.participants).find(([, participant]) => participant.name === '仮参加者A')?.[0];
+ initial.meta.participantSelectionConfirmed = true;
+ initial.meta.applicantParticipantIds = { 'fixture-response-a': legacyApplicantId };
  await seed(roomId, initial);
  const clients = [await client(roomId, 'lottery-a'), await client(roomId, 'lottery-b')];
  try {
@@ -412,7 +440,7 @@ test('metadata arrival order is read-only for confirmed, markerless legacy and u
   const metadataFor = (formId, grade, canDrive) => ({ kind: 'formApplicationSync', version: 2, formId, responseCount: 1, applicants: { response1: { name: '手動 花子', grade, canDrive, capacity: canDrive ? 3 : 0 } } });
   const cases = [
     { name: 'explicitly confirmed', marker: true, grade: 2, canDrive: false },
-    { name: 'legacy confirmed without marker', marker: undefined, grade: 2, canDrive: false },
+    { name: 'legacy confirmed without marker and with explicit mapping', marker: undefined, mapped: true, grade: 2, canDrive: false },
     { name: 'first-link unconfirmed', marker: false, grade: 4, canDrive: true },
   ];
   for (const scenario of cases) for (const order of ['room-first', 'metadata-first']) {
@@ -424,8 +452,8 @@ test('metadata arrival order is read-only for confirmed, markerless legacy and u
     initial.meta.applicationSync = metadata;
     if (scenario.marker === undefined) delete initial.meta.participantSelectionConfirmed;
     else initial.meta.participantSelectionConfirmed = scenario.marker;
-    initial.meta.applicantParticipantIds = {};
     const manualId = Object.keys(initial.participants)[0];
+    initial.meta.applicantParticipantIds = scenario.mapped ? { response1: manualId } : {};
     const canonical = structuredClone(createRoomStore({ initial, clock: { now: () => 1796800000000, isServerAligned: () => true } }).getSnapshot());
     await seed(roomId, canonical);
     const before = await read(roomId);
