@@ -45,15 +45,18 @@ export function ExportModal({ runtime, room, onClose, onNotice }) {
     const preview = project.buildParticipantCsv(Object.values(room.participants || {}).map(person => ({ studentId: '', name: person.name })));
     return <Modal className="app-modal" closeButtonLabel="閉じる" open size="md" hasScrollingContent passiveModal modalHeading="サンプルCSVプレビュー" onRequestClose={onClose}><InlineNotification kind="info" title="確認用の内容です" subtitle="ファイルの作成・外部送信は行いません。" hideCloseButton lowContrast /><pre className="csv-preview">{preview}</pre></Modal>;
   }
-  const blocked = !project.applicationSync() || !handoffToken || selection.ambiguousNames.length > 0 || (!selection.responseKeys.length && !selection.manualNames.length);
-  const reason = !project.applicationSync() ? '応募フォームと連携した企画で利用できます。' : !handoffToken ? 'フォームメーカーの作成結果から「企画ツールを開く」を選んでください。' : selection.ambiguousNames.length ? '同名の応募者を区別できません。フォームの回答を確認してください。' : '参加者を確定してください。';
+  const savedRosterMode = room.meta?.participantSelectionMode === 'saved-roster';
+  const handoffV1 = project.applicationSync()?.handoffVersion === 1;
+  const needsHandoff = !savedRosterMode && (selection.responseKeys.length > 0 || (handoffV1 && selection.manualNames.length > 0));
+  const blocked = !project.applicationSync() || (needsHandoff && !handoffToken) || selection.ambiguousNames.length > 0 || (!selection.responseKeys.length && !selection.manualNames.length);
+  const reason = !project.applicationSync() ? '応募フォームと連携した企画で利用できます。' : needsHandoff && !handoffToken ? 'フォームメーカーの作成結果から「企画ツールを開く」を選んでください。' : selection.ambiguousNames.length ? '同名の応募者を区別できません。フォームの回答を確認してください。' : '参加者を確定してください。';
   async function download() {
     if (processing) return;
     setProcessing(true);
     try {
       let participants = [];
       let filename = `${String(project.applicationSync()?.title || '企画').replace(/[\\/:*?"<>|]/g, '_')}_参加者.csv`;
-      if (selection.responseKeys.length || (project.applicationSync()?.handoffVersion === 1 && selection.manualNames.length)) {
+      if (!savedRosterMode && (selection.responseKeys.length || (handoffV1 && selection.manualNames.length))) {
         const payload = await runtime.external.handoff({ action: 'handoff-export', projectId: runtime.roomId, token: handoffToken, responses: selection.responseKeys.join(','), manualParticipantIds: selection.manualParticipantIds || [] });
         if (project.applicationSync()?.handoffVersion === 1) {
           if (!payload?.ok || !/^https:\/\/drive\.google\.com\//.test(payload.downloadUrl || '')) throw new Error('ダウンロード先を確認できませんでした。');
@@ -67,11 +70,14 @@ export function ExportModal({ runtime, room, onClose, onNotice }) {
       participants.push(...selection.manualNames.map(name => ({ studentId: '', name })));
       const blob = new Blob([project.buildParticipantCsv(participants)], { type: 'text/csv;charset=utf-8' });
       const url = URL.createObjectURL(blob); const anchor = document.createElement('a'); anchor.href = url; anchor.download = filename; anchor.click(); setTimeout(() => URL.revokeObjectURL(url), 30000);
-      onNotice(`${participants.length}人分の学務書類用CSVを作成しました。`); onClose();
+      onNotice(savedRosterMode
+        ? `${participants.length}人分のCSVをこの端末に保存しました。学籍番号は含まれません。`
+        : `${participants.length}人分の学務書類用CSVを作成しました。`);
+      onClose();
     } catch (error) { const message = String(error?.message || ''); onNotice(/[ぁ-んァ-ヶ一-龠]/.test(message) ? message : 'CSVを作成できませんでした。通信状態を確認して、もう一度お試しください。'); }
     finally { setProcessing(false); }
   }
-  return <Modal className="app-modal" closeButtonLabel="閉じる" open size="sm" modalHeading="学務書類用CSV" primaryButtonText={processing ? '作成中…' : 'CSVを作成'} secondaryButtonText="閉じる" primaryButtonDisabled={blocked || processing || Boolean(downloadUrl)} onRequestSubmit={download} onRequestClose={onClose}>{blocked && <InlineNotification kind="warning" title="作成できません" subtitle={reason} hideCloseButton lowContrast />}{processing && <InlineNotification kind="info" title="CSVを作成しています" hideCloseButton lowContrast />}{downloadUrl && <div className="form-stack"><InlineNotification kind="success" title="CSVを作成しました" subtitle="ファイルは作成から24時間後に削除されます。" hideCloseButton lowContrast /><a href={downloadUrl} target="_blank" rel="noopener noreferrer">CSVをダウンロード</a></div>}</Modal>;
+  return <Modal className="app-modal" closeButtonLabel="閉じる" open size="sm" modalHeading={savedRosterMode ? '手元の名簿をCSVで保存' : '学務書類用CSV'} primaryButtonText={processing ? '作成中…' : savedRosterMode ? 'CSVを保存' : 'CSVを作成'} secondaryButtonText="閉じる" primaryButtonDisabled={blocked || processing || Boolean(downloadUrl)} onRequestSubmit={download} onRequestClose={onClose}>{savedRosterMode && <InlineNotification kind="info" title="手元の保存名簿" subtitle="CSVには学籍番号が含まれません。ファイルはこの端末に保存されます。" hideCloseButton lowContrast />}{blocked && <InlineNotification kind="warning" title="作成できません" subtitle={reason} hideCloseButton lowContrast />}{processing && <InlineNotification kind="info" title="CSVを作成しています" hideCloseButton lowContrast />}{downloadUrl && <div className="form-stack"><InlineNotification kind="success" title="CSVを作成しました" subtitle="ファイルは作成から24時間後に削除されます。" hideCloseButton lowContrast /><a href={downloadUrl} target="_blank" rel="noopener noreferrer">CSVをダウンロード</a></div>}</Modal>;
 }
 
 export function BugModal({ runtime, room, onClose, onNotice }) {

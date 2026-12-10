@@ -8,7 +8,7 @@ import { ExportModal, GuidanceModal } from './ProjectTools.jsx';
 import InitialEmptyState from './InitialEmptyState.jsx';
 import SectionHeading from './ui/SectionHeading.jsx';
 import useMediaQuery from '../hooks/useMediaQuery.js';
-import { applicantIdentity, classifyApplicantIdentityConflicts } from '../services/applicant-identity.js';
+import { applicantIdentity, classifyApplicantIdentityConflicts, hasLegacyParticipantSelectionEvidence } from '../services/applicant-identity.js';
 import { cancelParticipantEdit } from '../services/participant-editor-session.js';
 
 function keepConfirmationTabWithinDialog(event) {
@@ -39,6 +39,7 @@ export default function Participants({ runtime, room, onNotice, onOpenCountOnlyS
   const [registering, setRegistering] = useState(false);
   const [editor, setEditor] = useState(null);
   const [pendingDelete, setPendingDelete] = useState(null);
+  const [confirmSavedRosterOpen, setConfirmSavedRosterOpen] = useState(false);
   const [toolModal, setToolModal] = useState('');
   const [composingSearch, setComposingSearch] = useState(false);
   const [resultAnnouncement, setResultAnnouncement] = useState('');
@@ -111,7 +112,7 @@ export default function Participants({ runtime, room, onNotice, onOpenCountOnlyS
     ...manualIdentityRows.sort((a, b) => a.person.name.localeCompare(b.person.name, 'ja')).map(({ key, id, person }) => ({ key, id, person, driver: room.allocations.car.placements[id]?.driver, assignedDriver: !!room.allocations.car.placements[id]?.driver, identityConflictTags: [...(conflictTagsByRowKey.get(key) || [])], detail: applicants.participantMeta(person) })),
   ];
   const hasLegacyConfirmedApplicant = application
-    && room.meta?.participantSelectionConfirmed === undefined
+    && hasLegacyParticipantSelectionEvidence(room)
     && rows.some(row => row.responseKey && row.id);
   const confirmed = application && (room.meta?.participantSelectionConfirmed === true || hasLegacyConfirmedApplicant);
   const rosterRows = confirmed ? rows.filter(row => row.id) : rows;
@@ -189,6 +190,7 @@ export default function Participants({ runtime, room, onNotice, onOpenCountOnlyS
       title={application ? <>{applicantCountIsUnknown ? '応募者数未確認' : `応募者 ${applicantCountToShow}人`}　参加者 <span>{participantCount}人</span></> : <>参加者 {participantCount}人</>}
       actions={<div className="inline-actions participant-heading-actions">
         {confirmed && <Tag type="green" size="sm">確定済み</Tag>}
+        {application && room.meta?.participantSelectionConfirmed === undefined && participantCount > 0 && <Button kind="ghost" size="sm" onClick={() => setConfirmSavedRosterOpen(true)}>現在の名簿を確認</Button>}
         {application && <Button kind="ghost" size="sm" onClick={() => setLotteryOpen(true)}>参加者を抽選</Button>}
         <Button kind="tertiary" size="sm" onClick={event => openRegistration(event.currentTarget)}>参加者を追加</Button>
       </div>} />
@@ -198,6 +200,7 @@ export default function Participants({ runtime, room, onNotice, onOpenCountOnlyS
       {activeFilters.length > 0 && <div className="participant-filter-summary"><span>絞り込み中: {activeFilters.join('、')}</span><Button kind="ghost" size="sm" onClick={clearFilters}>絞り込みを解除</Button></div>}
       <p className="participant-results-status" role="status" aria-live="polite" aria-atomic="true">{resultAnnouncement}</p>
       {application && responseCount !== null && responseCount > entries.length && <InlineNotification kind="info" lowContrast hideCloseButton title="応募者を読み込んでいます" subtitle={`${responseCount}件の回答があります。名簿への反映を確認してください。`} />}
+      {application && room.meta?.participantSelectionConfirmed === undefined && <InlineNotification kind="warning" lowContrast hideCloseButton title="旧形式の企画では確定状態を判別できません" subtitle="保存済みの参加者を見直し、現在の名簿として確定できます。読み込みだけで参加者・車割・班割・精算は変更されません。" />}
       {identityConflicts.conflicts.length > 0 && <InlineNotification kind="warning" lowContrast hideCloseButton title={identityConflicts.conflicts.some(conflict => conflict.type === 'participant-id') ? '応募者が同じ参加者に結び付いています' : identityConflicts.conflicts.some(conflict => conflict.rows.some(row => row.kind === 'participant')) ? '同じ氏名の応募者と参加者がいます' : '同じ氏名の応募者がいます'} subtitle={`${identityConflictMessages.join('、')}。応募者と参加者の対応を確認してください。`} />}
       <div id="participant-filter-panel" className="form-grid filter-panel" hidden={!filtersOpen}>{[ ['grade', '学年', [['all', 'すべて'], ...[1, 2, 3, 4].map(n => [String(n), `${n}年`])]], ['driver', hasApplicantRows ? '車出し' : '運転手', [['all', 'すべて'], ['driver', hasApplicantRows ? 'あり' : '運転手'], ['no-driver', hasApplicantRows ? 'なし' : '運転手以外']]]].map(([key, label, options]) => <Select key={key} id={`participant-filter-${key}`} labelText={label} value={filter[key]} onChange={event => { setFilter(current => ({ ...current, [key]: event.target.value })); setResultRevision(value => value + 1); }}>{options.map(([value, text]) => <SelectItem key={value} value={value} text={text} />)}</Select>)}
         {hasApplicantRows && filter.driver !== 'all' && <p className="participant-filter-help">応募者は車出しの回答、手入力の参加者は運転手設定で絞り込みます。</p>}
@@ -214,13 +217,16 @@ export default function Participants({ runtime, room, onNotice, onOpenCountOnlyS
       <h2 id="participants-post-confirm-title">参加者確定後</h2>
       <div className="participants-post-confirm__actions">
         <div className="participants-post-confirm__item"><div><h3>参加者発表</h3></div><Button kind="ghost" onClick={() => setToolModal('guidance')}>発表文を作成</Button></div>
-        <div className="participants-post-confirm__item"><div><h3>学務書類用CSV</h3><p>確定した参加者をCSVで出力します。</p>{!handoffToken && <p className="participants-post-confirm__reason">フォームメーカーの作成結果から「企画ツールを開く」を選んでください。</p>}</div><Button kind="ghost" disabled={!handoffToken} onClick={() => setToolModal('export')}>学務書類用CSVを作成</Button></div>
+        {room.meta?.participantSelectionMode === 'saved-roster'
+          ? <div className="participants-post-confirm__item"><div><h3>手元の名簿をCSVで保存</h3><p>保存済みの参加者を、この端末に学籍番号なしで保存します。</p></div><Button kind="ghost" onClick={() => setToolModal('export')}>手元の名簿をCSVで保存</Button></div>
+          : <div className="participants-post-confirm__item"><div><h3>学務書類用CSV</h3><p>確定した参加者をCSVで出力します。</p>{!handoffToken && <p className="participants-post-confirm__reason">フォームメーカーの作成結果から「企画ツールを開く」を選んでください。</p>}</div><Button kind="ghost" disabled={!handoffToken} onClick={() => setToolModal('export')}>学務書類用CSVを作成</Button></div>}
       </div>
     </section>}
     </>}
     {registering && <RegistrationModal runtime={runtime} room={room} launcherButtonRef={registrationLauncherRef} onClose={closeRegistration} onNotice={onNotice} />}
     {editor && <ParticipantEditor runtime={runtime} session={editor} launcherButtonRef={modalLauncherRef} onClose={() => { const launcher = modalLauncherRef.current; setEditor(null); focusAfterClose(launcher); }} onNotice={onNotice} />}
     {pendingDelete && <Modal className="app-modal" open danger size="xs" closeButtonLabel="閉じる" launcherButtonRef={modalLauncherRef} modalHeading="参加者を削除しますか？" primaryButtonText="参加者を削除" secondaryButtonText="キャンセル" onKeyDownCapture={keepConfirmationTabWithinDialog} onRequestSubmit={remove} onRequestClose={closeDeleteConfirmation}><p>{pendingDelete.confirmationText}</p></Modal>}
+    {confirmSavedRosterOpen && <Modal className="app-modal" open size="sm" modalHeading="保存済みの参加者を確認" primaryButtonText="この名簿を確定" secondaryButtonText="戻る" onRequestSubmit={() => { try { runtime.store.command('confirmSavedRoster'); setConfirmSavedRosterOpen(false); onNotice('保存済みの参加者を確定しました。'); window.requestAnimationFrame(() => participantsHeadingRef.current?.focus()); } catch (error) { onNotice(error.message); } }} onRequestClose={() => setConfirmSavedRosterOpen(false)}><div className="form-stack"><InlineNotification kind="warning" title="旧形式の企画です" subtitle="応募者と参加者の対応が、確定操作で保存されたのか名簿を開いた際に推定されたのかを区別できません。" hideCloseButton lowContrast /><p>保存済みの参加者を現在の名簿として確定します。参加者、車割、班割、精算は変更しません。発表文とCSVは現在の保存済み名簿を使い、応募回答の学籍番号は照合しません。</p></div></Modal>}
     {toolModal === 'guidance' && <GuidanceModal runtime={runtime} room={room} onNotice={onNotice} onClose={() => setToolModal('')} />}
     {toolModal === 'export' && <ExportModal runtime={runtime} room={room} onNotice={onNotice} onClose={() => setToolModal('')} />}
   </section>;

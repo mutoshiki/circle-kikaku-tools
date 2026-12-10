@@ -43,7 +43,19 @@ export function classifyApplicantIdentityConflicts(applicants = [], participants
   return { conflicts, conflictingRowKeys };
 }
 
+export function hasLegacyParticipantSelectionEvidence(room) {
+  return room.meta?.participantSelectionConfirmed === undefined
+    && Object.prototype.hasOwnProperty.call(room.meta || {}, 'participantVehicleSelection');
+}
+
 export function applicantIdentity(room, responseKey, applicant, applicants) {
+  if (room.meta?.participantSelectionMode === 'saved-roster') return { id: '', mappedId: '', deleted: false };
+  const marker = room.meta?.participantSelectionConfirmed;
+  const legacySelectionEvidence = hasLegacyParticipantSelectionEvidence(room);
+  // In markerless rooms an ID mapping may have been written by an older
+  // read-side name fallback. Only the explicit lottery record is reliable
+  // evidence that the organizer previously confirmed those identities.
+  if (marker === undefined && !legacySelectionEvidence) return { id: '', mappedId: '', deleted: false };
   const mappedId = String(room.meta?.applicantParticipantIds?.[responseKey] || '');
   if (mappedId) return {
     id: room.participants?.[mappedId] && !room.participantTombstones?.[mappedId] ? mappedId : '',
@@ -53,7 +65,7 @@ export function applicantIdentity(room, responseKey, applicant, applicants) {
   // A name match is evidence only after an explicit confirmation. An absent
   // marker can describe an unconfirmed manual roster, so keep those identities
   // separate until the organizer maps or confirms them.
-  if (room.meta?.participantSelectionConfirmed !== true) return { id: '', mappedId: '', deleted: false };
+  if (marker !== true && !legacySelectionEvidence) return { id: '', mappedId: '', deleted: false };
   const id = applicants.participantIdForApplicant(room, applicant);
   // This is a display-time legacy match only. Persistence must not turn a name
   // guess into a shared response-to-participant mapping.

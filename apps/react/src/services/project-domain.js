@@ -62,6 +62,16 @@ function normalizedName(value) {
 
 function committedParticipants(room = canonical(), sync = applicationSync(room)) {
     if (!room || !sync) return [];
+    if (room.meta?.participantSelectionMode === 'saved-roster') {
+      return Object.values(room.participants || {})
+        .filter(person => String(person?.name || '').trim())
+        .map(person => ({
+          name: String(person.name || '').trim(),
+          grade: Math.max(0, Math.min(4, parseInt(person.grade, 10) || 0)),
+          canDrive: room.allocations?.car?.placements?.[person.id]?.driver === true
+        }))
+        .sort((a, b) => (b.grade - a.grade) || a.name.localeCompare(b.name, 'ja'));
+    }
     const applicantsByName = new Map();
     Object.values(sync.applicants || {}).forEach(applicant => {
       const key = normalizedName(applicant?.name);
@@ -204,6 +214,18 @@ function committedExportSelection() {
     const room = canonical();
     const sync = applicationSync(room);
     if (!room || !sync) return { responseKeys: [], manualNames: [], manualParticipantIds: [], ambiguousNames: [] };
+
+    if (room.meta?.participantSelectionMode === 'saved-roster') {
+      const saved = Object.entries(room.participants || {})
+        .filter(([, participant]) => String(participant?.name || '').trim())
+        .map(([participantId, participant]) => ({ name: String(participant.name).trim(), participantId }));
+      return {
+        responseKeys: [],
+        manualNames: saved.map(person => person.name),
+        manualParticipantIds: saved.map(person => person.participantId),
+        ambiguousNames: []
+      };
+    }
 
     const applicantsByName = new Map();
     Object.entries(sync.applicants || {}).forEach(([responseKey, applicant]) => {

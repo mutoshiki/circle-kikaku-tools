@@ -1,48 +1,46 @@
-// Application metadata has its own remote owner. Derived accepted-participant
-// fields still use ordinary canonical commands and entity patches.
+// The room root is authoritative for application metadata and participant
+// state. This child listener only coordinates readiness; it never reconciles
+// participant records from a read.
 export function createApplicantSync({ store, transport, roomSync = null, onError = () => {} }) {
-  let stopRoom;
   let stopMetadata;
   let stopReadiness;
   let running = false;
-  let applying = false;
   let hasPendingMetadata = false;
   let pendingMetadata;
   const roomReady = () => !roomSync || roomSync.getSnapshot().hasLoadedRoom;
-  function reconcile() {
-    if (!running || applying || !roomReady()) return;
-    applying = true;
-    try { store.command('syncApplicantDetails'); }
-    catch (error) { onError(error); }
-    finally { applying = false; }
-  }
   function acceptMetadata(value) {
     pendingMetadata = value;
     hasPendingMetadata = true;
     if (roomReady()) {
       hasPendingMetadata = false;
-      store.receiveApplicationMetadata(pendingMetadata);
+      const canonical = store.getSnapshot().meta?.applicationSync;
+      // Room snapshots are authoritative. The child listener is retained only
+      // for readiness ordering; stale or duplicate child events never replace
+      // the canonical form payload or reconcile participant records.
+      if (canonical?.formId !== pendingMetadata?.formId || canonical?.version !== pendingMetadata?.version) {
+        pendingMetadata = undefined;
+        return;
+      }
       pendingMetadata = undefined;
     }
   }
   function resumeAfterRoomLoad() {
     if (!roomReady()) return;
     if (hasPendingMetadata) {
+      const pending = pendingMetadata;
       hasPendingMetadata = false;
-      store.receiveApplicationMetadata(pendingMetadata);
       pendingMetadata = undefined;
+      acceptMetadata(pending);
     }
-    reconcile();
   }
   return Object.freeze({
     start() {
       if (running) return;
       running = true;
-      stopRoom = store.subscribe(reconcile);
       stopMetadata = transport?.subscribeApplicationMetadata(value => { if (running) acceptMetadata(value); }, onError);
       stopReadiness = roomSync?.subscribe(resumeAfterRoomLoad);
       resumeAfterRoomLoad();
     },
-    dispose() { running = false; stopRoom?.(); stopMetadata?.(); stopReadiness?.(); stopRoom = null; stopMetadata = null; stopReadiness = null; hasPendingMetadata = false; pendingMetadata = undefined; },
+    dispose() { running = false; stopMetadata?.(); stopReadiness?.(); stopMetadata = null; stopReadiness = null; hasPendingMetadata = false; pendingMetadata = undefined; },
   });
 }
