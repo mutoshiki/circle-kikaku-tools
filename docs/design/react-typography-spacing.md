@@ -1,5 +1,13 @@
 # React UI typography and spacing contract
 
+### 2026-12-10 sample projects modal
+
+The sample-project modal presents two prepared ordinary rooms, one form-linked and one manually registered. It explains that names and costs are fictional, the links open in new tabs, and edits are shared. The Carbon `heading-compact-01` title rendered at 14px/600/approximately 18px; body copy rendered at 14px/400/20px with 0.16px letter spacing. Chromium and WebKit tests covered 390×667 and 1280×900 in light/dark themes, initial link focus, link activation, Escape and focus return, modal scrolling, and no horizontal overflow. Test evidence: `sample-projects.spec.js`, 4/4 passed. In the WebKit test profile, sequential Tab skipped anchors; both links were individually focused and activated with Enter. Tab/Shift+Tab between links was verified in Chromium. Physical devices, manual zoom, screen-reader output, and actual Safari keyboard-navigation preferences were not tested.
+
+| Screen / modal | States / keyboard | Evidence / limits |
+|---|---|---|
+| Sample projects, form-linked and manual, long modal scroll | 390×667 and 1280×900, light/dark, link activation, Escape/focus return, 4 browser projects | `sample-projects.spec.js`; no horizontal overflow; physical device, zoom, and screen reader untested |
+
 ### 2026-12-09 participant lottery and permanent editor tab
 
 Identity-checked preview: baseline `3312015b03c4def3d5ed6c186fb33fd794207af6`, local-only `http://127.0.0.1:4299/`. Synthetic settings, result and confirmation were captured at 390×900/1280×900 in light/dark outside the repository (`lottery-{width}-{theme}-{settings,result,confirm}.png`). Legend typography computed to 14px/600/~18px with 0.16px letter spacing; no page overflow or runtime errors. Carbon MCP verified Tabs/Modal/fields and reviewed the composition. Browser plugin was unavailable; repository Playwright used.

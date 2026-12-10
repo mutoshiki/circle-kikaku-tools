@@ -1,5 +1,14 @@
 # 作業元・プレビュー対応表
 
+## 2026-12-10 ordinary sample projects
+
+- Worktree: `C:/Users/toshi/.codex/worktrees/site-audit-fixes/circle-kikaku-tools`, branch `codex/ordinary-samples`, base/public source baseline `6e7e8da36bec4beb0d3a3d542431c6b8bdfa8261`, refreshed asset digest `10b4c02178e94dc51b60228a9481e6366994d43d7899b304025a8928dbf94ab5`.
+- Production examples are the normal form-linked room E2D46028 (25 responses, 20 confirmed, four full cars) and manual room FBC8FADC (25 participants, five full cars). Both contain saved fictional expense values and mixed collection/vehicle payment records. These rooms are user-requested examples; do not use them as release smoke rooms or remove them during cleanup.
+- Local-only preview at `http://127.0.0.1:4303/` was built with the latest public source SHA as its baseline and verified using `check:preview`; the served index and all 8 bundled assets matched the worktree build. It did not use either production room or any production link for data entry.
+- The sample entry test passed 4/4 across Chromium/WebKit desktop/mobile at 390×667 and 1280×900, light/dark. It confirmed the current room remains untouched, both links open separate tabs, and keyboard activation works. The ordinary-room load and shared-save evidence is reserved for the Emulator and final production side-browser checks.
+- Additional results: React unit 252/252; Auth/RTDB Emulator 9/9 including full 4-car/20-person and 5-car/25-person rosters and legacy reads; static contracts 36/36; focused browser suite 230 passed with two existing WebKit skips in `modal-layout.spec.js`; ordinary sample UI audit 8/8. The sample-only suite has no skips.
+- The untracked `apps/react/dist-offline-test/` directory is unrelated and must not be staged or modified.
+
 ## 2026-12-10 organizer form answers
 
 - Circle: existing site-audit-fixes worktree, branch `codex/organizer-form-answer`, baseline public SHA `1b31a840f6c214f2452e5b238ea0fee3c735e215`, asset digest `c1d041eed5bf77e6fef17f67599626662393220cf2b9b86239b3c699ae8a4fd3` (refreshed before review).

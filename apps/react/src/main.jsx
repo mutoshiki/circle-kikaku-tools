@@ -6,9 +6,13 @@ import { createRuntime } from './runtime.js';
 import { InlineNotification, Theme } from '@carbon/react';
 import ProjectEntry from './components/ProjectEntry.jsx';
 import { resolveEntryScreen } from './services/project-entry.js';
+import { legacySampleRedirect } from './services/sample-projects.js';
 
 const root = createRoot(document.getElementById('root'));
-if (resolveEntryScreen(location.href)) {
+const sampleRedirect = import.meta.env.VITE_REACT_SYNC_MODE === 'production' ? legacySampleRedirect(location.href) : null;
+if (sampleRedirect) {
+  location.replace(sampleRedirect);
+} else if (resolveEntryScreen(location.href)) {
   root.render(<React.StrictMode><ProjectEntry /></React.StrictMode>);
 } else {
 try {

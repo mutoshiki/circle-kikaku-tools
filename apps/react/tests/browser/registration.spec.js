@@ -1,4 +1,5 @@
 import { test, expect } from '@playwright/test';
+import { installOrdinaryRoom } from './ordinary-room-fixture.mjs';
 
 test('registration methods are explicit and manual attributes stay with their names', async ({ page }) => {
   await page.goto('/?room=REGISTRATION-METHODS&view=participants');
@@ -78,16 +79,13 @@ test('empty manual registration points to the name field and cancel leaves the r
   expect(await page.evaluate(storageKey => localStorage.getItem(storageKey), key)).toBe(before);
 });
 
-test('form-linked applicant rooms keep their existing selection flow without the count-only shortcut', async ({ page }) => {
-  await page.goto('/?room=REGISTRATION-FORM-LINKED');
-  await page.getByRole('button', { name: 'その他の操作', exact: true }).click();
-  await page.getByRole('menuitem', { name: 'サンプルデータ', exact: true }).click();
-  const sample = page.getByRole('dialog', { name: 'サンプルデータ', exact: true });
-  await sample.getByRole('radio', { name: 'フォーム連携のサンプル', exact: true }).check({ force: true });
-  await sample.getByRole('button', { name: 'サンプルに置き換える', exact: true }).click();
+test('ordinary form-linked rooms keep their applicant selection flow without the count-only shortcut', async ({ page }) => {
+  const roomId = 'REGISTRATION-FORM-LINKED';
+  await installOrdinaryRoom(page, roomId, 4);
+  await page.goto(`/?room=${roomId}`);
   await page.getByRole('tab', { name: '参加者', exact: true }).click();
   await expect(page.getByRole('button', { name: '人数だけで精算', exact: true })).toHaveCount(0);
-  await expect(page.getByText('応募者', { exact: false }).first()).toBeVisible();
+  await expect(page.getByText(/応募者\s*20人/)).toBeVisible();
 });
 
 test('long manual attributes scroll inside the mobile modal while the Carbon footer stays reachable', async ({ page }) => {

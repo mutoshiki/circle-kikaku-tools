@@ -7,6 +7,7 @@ import { createFirebaseTransport } from '../src/sync/firebase-transport.js';
 import { beginSettlementEdit, beginStandaloneDriverNameEdit, applyStandaloneDriverName, assertStandaloneDriverNameTargetCurrent, writeSettlementDraft, commitSettlementEdit } from '../src/components/settlement/edit.js';
 import { createFixtureServer, memoryStorage } from './helpers/fixture-transport.mjs';
 import { fixture, plain } from './reference.mjs';
+import { createNormalLotteryRoom } from './helpers/normal-lottery-room.mjs';
 
 const clock = { now: () => 1000, isServerAligned: () => true };
 function setup(server, clientId, options = {}) {
@@ -350,6 +351,21 @@ function lotteryArgs(store) {
  const candidates = lotteryCandidates(room, store.domain.applicants);
  return { conditionsKey: lotteryConditionsKey(room), selectedKeys: candidates.map(c => c.key), vehicles: Object.fromEntries(candidates.filter(c => c.vehicle).map(c => [c.key, { enabled: false, capacity: c.capacity }])) };
 }
+for (const shared of [false, true]) test(`lottery guard distinguishes ${shared ? 'shared ordinary' : 'unshared local-only'} form metadata`, async () => {
+ const initial = createNormalLotteryRoom({ cars: 4 });
+ const remote = structuredClone(initial);
+ if (!shared) delete remote.meta.applicationSync;
+ const server = createFixtureServer(remote);
+ const a = setup(server, `form-metadata-${shared}`, { initial: remote });
+ a.sync.start(); await drain(a);
+ a.store.receiveApplicationMetadata(initial.meta.applicationSync);
+ a.store.command('confirmLottery', lotteryArgs(a.store));
+ await drain(a);
+ assert.equal(Boolean(a.sync.getSnapshot().rejectedUpdate), !shared);
+ assert.equal(server.get().meta?.participantSelectionConfirmed === true, shared);
+ assert.equal(Boolean(server.get().meta?.applicationSync), shared, 'lottery confirmation must not manufacture form metadata');
+ a.sync.dispose();
+});
 test('guarded lottery queues after an unsent edit and later edits retain its guard', async () => {
  const server = createFixtureServer(canonical()); const a = setup(server, 'lottery-queue');
  a.sync.start(); await drain(a); a.transport.setOnline(false);
