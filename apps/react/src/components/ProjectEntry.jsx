@@ -133,7 +133,9 @@ export default function ProjectEntry({ storage = window.localStorage, crypto = w
             <SectionHeading as="h1" className="project-entry-heading" id="project-entry-heading" title="新しい企画" actions={<Button kind="ghost" size="sm" onClick={() => window.location.assign(new URL(import.meta.env.BASE_URL, window.location.href))}>企画一覧へ戻る</Button>} />
             {quickStart && <div className="project-entry-quick-start-note"><strong>{quickStart.label}</strong><p>{quickStart.description}企画名は後から変更できます。</p></div>}
             <form className="project-create-form" onSubmit={createProject}>
-              <TextInput id="new-project-name" labelText="企画名（任意）" helperText="設定した企画名は応募フォームに引き継がれます。未設定の場合、フォーム作成時に入力できます。" placeholder="例：秋名山登山企画" value={roomName} onChange={event => setRoomName(event.target.value)} />
+              <TextInput id="new-project-name" labelText="企画名（任意）" helperText={templateId === 'circle-event'
+                ? '設定した企画名は応募フォームに引き継がれます。未設定でもフォーム作成時に入力できます。'
+                : '企画名はあとから変更できます。この操作は名前を設定せずに進められます。'} placeholder="例：秋名山登山企画" value={roomName} onChange={event => setRoomName(event.target.value)} />
               <RadioButtonGroup legendText="テンプレート" name="project-template" valueSelected={templateId} onChange={value => setTemplateId(String(value))} orientation="vertical">
                 {Object.values(TEMPLATE_REGISTRY).map(template => <RadioButton key={template.id} id={`template-${template.id}`} labelText={template.label} value={template.id} />)}
               </RadioButtonGroup>

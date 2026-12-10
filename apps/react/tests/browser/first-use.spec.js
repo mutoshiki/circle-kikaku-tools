@@ -16,6 +16,10 @@ for (const flow of starts) {
     await page.goto(href);
     await expect(page.getByRole('heading', { name: /企画/ })).toBeVisible();
 
+    if (flow.start === 'participants') {
+      await expect(page.getByText('企画名はあとから変更できます。この操作は名前を設定せずに進められます。')).toBeVisible();
+    }
+
     await page.getByRole('textbox', { name: '企画名（任意）' }).fill(`初回導線 ${flow.start}`);
     await page.getByRole('button', { name: '企画を作成', exact: true }).click();
     await expect(page.getByRole('tab', { name: flow.route === 'seisan' ? '精算' : flow.route === 'application-form' ? '応募フォーム' : '参加者', exact: true })).toHaveAttribute('aria-selected', 'true');
@@ -25,9 +29,9 @@ for (const flow of starts) {
       await expect(page.getByRole('heading', { name: /応募フォーム/ })).toHaveCount(0);
     } else if (flow.start === 'settlement') {
       await expect(page.getByRole('dialog', { name: '精算設定' })).toBeVisible();
-      await expect(page.getByLabel('運転手の人数')).toBeVisible();
+      await expect(page.getByRole('spinbutton', { name: '運転手の人数' })).toBeVisible();
     } else {
-      await expect(page.getByRole('heading', { name: '応募フォーム', exact: true })).toBeVisible();
+      await expect(page.getByRole('form', { name: '応募フォームの作成' })).toBeVisible();
       await expect(page.getByRole('button', { name: '応募フォームを作成', exact: true })).toBeVisible();
     }
     expect(new URL(page.url()).searchParams.get('room')).toMatch(/^[A-Z0-9]{8}$/);
