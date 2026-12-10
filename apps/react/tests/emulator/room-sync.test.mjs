@@ -10,6 +10,8 @@ import { createFirebaseTransport } from '../../src/sync/firebase-transport.js';
 import { memoryStorage } from '../helpers/fixture-transport.mjs';
 import { fixture, createReference, plain } from '../reference.mjs';
 import { createTemplateWorkspace } from '../../src/services/project-workspace.js';
+import { createProjectDomain } from '../../src/services/project-domain.js';
+import { prepareApplicationFormContext } from '../../src/services/application-form-link.js';
 
 const projectId = 'demo-circle-react';
 const config = { apiKey: 'demo-api-key', projectId, databaseURL: `https://${projectId}-default-rtdb.firebaseio.com` };
@@ -24,6 +26,11 @@ async function seedPath(path, value) {
 }
 async function read(roomId) {
   const response = await fetch(`http://127.0.0.1:9008/rooms/${roomId}.json?ns=${projectId}-default-rtdb`, { headers: { Authorization: 'Bearer owner' } });
+  assert.equal(response.status, 200);
+  return response.json();
+}
+async function readPath(path) {
+  const response = await fetch(`http://127.0.0.1:9008/${path}.json?ns=${projectId}-default-rtdb`, { headers: { Authorization: 'Bearer owner' } });
   assert.equal(response.status, 200);
   return response.json();
 }
@@ -112,6 +119,53 @@ test('real SDK + Auth/RTDB Emulator: form-link reservation is scoped to an exist
     await assert.rejects(transport.reserveApplicationFormLink(roomId, { ...reservation, jobId: 'c'.repeat(32), tokenHash: 'd'.repeat(64) }), /応募フォームの作成がすでに始まっています/);
     assert.deepEqual(await read(roomId), roomBefore);
   } finally {
+    await transport.dispose();
+  }
+});
+
+test('explicit form creation persists the unconfirmed marker before reservation, retries safely, and rejects an existing link', { timeout: 30000 }, async () => {
+  const roomId = 'RCFORMMARKER01';
+  const source = createRoomStore({ initial: {}, clock: { now: () => 1796800000000, isServerAligned: () => true } });
+  source.command('addParticipants', { people: [{ name: '手動 花子', grade: 2 }] });
+  const initial = structuredClone(source.getSnapshot());
+  initial.meta.participantSelectionConfirmed = true;
+  await seed(roomId, structuredClone(createRoomStore({ initial, clock: { now: () => 1796800000000, isServerAligned: () => true } }).getSnapshot()));
+  const before = await read(roomId);
+  const transport = await createFirebaseTransport({ config, roomId, emulator });
+  const storage = memoryStorage();
+  const room = { ...before, roomName: 'フォーム作成検証' };
+  let failReservationOnce = true;
+  const failingTransport = {
+    markParticipantSelectionUnconfirmed: id => transport.markParticipantSelectionUnconfirmed(id),
+    reserveApplicationFormLink: async (...args) => {
+      if (failReservationOnce) { failReservationOnce = false; throw new Error('injected reservation outage'); }
+      return transport.reserveApplicationFormLink(...args);
+    },
+  };
+  try {
+    await assert.rejects(prepareApplicationFormContext({ roomId, room, transport: failingTransport, cryptoApi: crypto, now: () => 1796800000100, storage }), /injected reservation outage/);
+    const afterFailure = await read(roomId);
+    assert.equal(afterFailure.meta.participantSelectionConfirmed, false, 'the explicit create action saved its unconfirmed marker before the failed reservation');
+    assert.deepEqual(afterFailure.participants, before.participants, 'marker creation leaves the existing manual roster unchanged');
+    assert.equal(await readPath(`projectFormLinksV1/${roomId}`), null, 'the injected failure did not create a form job or reservation');
+    const markerReader = await client(roomId, 'form-marker-reader');
+    try {
+      await observe(markerReader.sync, () => markerReader.store.getSnapshot().meta?.participantSelectionConfirmed === false);
+      assert.equal(markerReader.store.getSnapshot().meta.participantSelectionConfirmed, false, 'a second client reads the marker before the external form link appears');
+    } finally { await markerReader.dispose(); }
+    const savedReservation = storage.read('applicationFormReservation');
+    const context = await prepareApplicationFormContext({ roomId, room, transport, cryptoApi: crypto, now: () => 1796800000200, storage });
+    assert.equal(context.jobId, savedReservation.jobId, 'retry reuses the original create attempt');
+    assert.equal((await read(roomId)).meta.participantSelectionConfirmed, false, 'retry leaves the explicit marker in place');
+    assert.equal((await readPath(`projectFormLinksV1/${roomId}`)).jobId, savedReservation.jobId, 'retry reserves the same idempotent job');
+    const metadata = { kind: 'formApplicationSync', version: 2, formId: 'worker-linked-after-create', responseCount: 1, applicants: {} };
+    await seedPath(`rooms/${roomId}/meta/applicationSync`, metadata);
+    const linkedRoom = await read(roomId);
+    await assert.rejects(prepareApplicationFormContext({ roomId, room, transport, cryptoApi: crypto, now: () => 1796800000300, storage }), /応募フォームが連携済みです/);
+    assert.deepEqual(await read(roomId), linkedRoom, 'an existing remote link rejects the create action without changing the room');
+    assert.equal((await readPath(`projectFormLinksV1/${roomId}`)).jobId, savedReservation.jobId, 'existing-link rejection does not replace the original reservation');
+  } finally {
+    await seedPath(`projectFormLinksV1/${roomId}`, null);
     await transport.dispose();
   }
 });
@@ -278,7 +332,7 @@ test('first form link marks a same-name manual roster unconfirmed before read re
   initial.allocations.car.groups = {}; initial.allocations.car.placements = {};
   initial.allocations.team.groups = {}; initial.allocations.team.placements = {};
   delete initial.meta.applicationSync;
-  delete initial.meta.participantSelectionConfirmed;
+  initial.meta.participantSelectionConfirmed = false;
   initial.meta.applicantParticipantIds = {};
   const canonicalInitial = normalizeRoom(initial);
   await seed(roomId, canonicalInitial);
@@ -293,21 +347,16 @@ test('first form link marks a same-name manual roster unconfirmed before read re
   try {
     await seedPath(`rooms/${roomId}/meta/applicationSync`, metadata);
     await observe(first.store, state => state.meta?.participantSelectionConfirmed === false);
-    const linkIntent = intents.find(intent => intent.kind === 'application-link');
-    assert.ok(linkIntent, 'the first form-link transition emits a durable marker intent');
-    assert.equal(linkIntent.patch['meta/participantSelectionConfirmed'], false);
-    assert.equal(outboxAtEnqueue?.patch?.['meta/participantSelectionConfirmed'], false, 'the shared outbox contains the marker before the transaction');
-    assert.ok(outboxAtEnqueue?.precondition == null, 'the marker is committed through the normal first-link transaction');
+    assert.equal(intents.length, 0, 'metadata receipt does not infer or emit confirmation intent');
+    assert.equal(outboxAtEnqueue, null, 'metadata receipt does not enqueue a room write');
     first.store.command('syncApplicantDetails');
     const local = first.store.getSnapshot();
     assert.equal(local.participants.manual.grade, 2);
     assert.equal(Object.keys(local.meta.applicantParticipantIds || {}).length, 0);
     assert.equal(Object.keys(local.allocations.car.groups).length, 0);
-    await first.sync.flush();
     assert.equal(first.sync.getSnapshot().kind, 'connected', first.sync.getSnapshot().error);
-    assert.equal(first.sync.getDiagnostics().at(-1)?.kind, 'saved');
     const afterLink = await read(roomId);
-    assert.equal(afterLink.meta.participantSelectionConfirmed, false, 'RTDB records the new form room as unconfirmed');
+    assert.equal(afterLink.meta.participantSelectionConfirmed, false, 'the explicit pre-link marker remains in RTDB');
     assert.deepEqual(afterLink.participants, beforeLink.participants, 'the manual person and grade remain unchanged');
     assert.deepEqual(afterLink.meta.applicantParticipantIds || {}, {});
     assert.equal(Object.keys(afterLink.allocations.car.groups || {}).length, 0);
@@ -326,6 +375,104 @@ test('first form link marks a same-name manual roster unconfirmed before read re
     } finally { secondSync.dispose(); await second.dispose(); }
   } finally { applicantSync.dispose(); await first.dispose(); }
 });
+
+test('cold startup of an already linked room without a confirmation marker does not merge a same-name manual participant', { timeout: 30000 }, async () => {
+  const roomId = 'RCCOLDLINKIDENTITY01';
+  const metadata = { kind: 'formApplicationSync', version: 2, formId: 'cold-linked-form', responseCount: 1, applicants: { response1: { name: '手動 花子', grade: 4, canDrive: true, capacity: 3 } } };
+  const source = createRoomStore({ initial: {}, clock: { now: () => 1796800000000, isServerAligned: () => true } });
+  source.command('addParticipants', { people: [{ name: '手動 花子', grade: 2 }] });
+  const initial = structuredClone(source.getSnapshot());
+  initial.meta.applicationSync = metadata;
+  delete initial.meta.participantSelectionConfirmed;
+  initial.meta.applicantParticipantIds = {};
+  const normalizeRoom = value => structuredClone(createRoomStore({ initial: value, clock: { now: () => 1796800000000, isServerAligned: () => true } }).getSnapshot());
+  await seed(roomId, normalizeRoom(initial));
+  const before = await read(roomId);
+  const cold = await client(roomId, 'cold-linked-reader');
+  const applicantSync = createApplicantSync({ store: cold.store, transport: cold.transport });
+  try {
+    await observe(cold.sync, state => cold.store.getSnapshot().meta?.applicationSync?.formId === metadata.formId
+      && cold.store.getSnapshot().participants[Object.keys(before.participants)[0]]?.grade === 2);
+    assert.equal(Object.keys(cold.store.getSnapshot().participants).length, 1, 'the cold room starts with one manual participant');
+    assert.equal(cold.store.domain.applicants.validApplicationSync(cold.store.getSnapshot().meta.applicationSync), true);
+    applicantSync.start();
+    await new Promise(resolve => setTimeout(resolve, 100));
+    assert.deepEqual(cold.store.getSnapshot().meta.applicantParticipantIds || {}, {}, 'the cold client must not infer an identity mapping');
+    assert.equal(cold.store.getSnapshot().participants[Object.keys(before.participants)[0]].grade, 2, 'the cold local roster remains unchanged');
+    const after = await read(roomId);
+    assert.deepEqual(after.participants, before.participants, 'cold metadata must not overwrite the manual person or grade');
+    assert.deepEqual(after.allocations, before.allocations, 'cold metadata must not create a driver group or change placements');
+    assert.deepEqual(after.meta.applicantParticipantIds || {}, before.meta.applicantParticipantIds || {}, 'cold metadata must not infer an identity mapping');
+    assert.equal(after.meta.participantSelectionConfirmed, undefined, 'an already linked historical room without an authoritative intent keeps its missing marker');
+    assert.equal(cold.store.getSnapshot().participants[Object.keys(before.participants)[0]].grade, 2);
+  } finally { applicantSync.dispose(); await cold.dispose(); }
+});
+
+test('metadata arrival order is read-only for confirmed, markerless legacy and unconfirmed rooms', { timeout: 60000 }, async () => {
+  const metadataFor = (formId, grade, canDrive) => ({ kind: 'formApplicationSync', version: 2, formId, responseCount: 1, applicants: { response1: { name: '手動 花子', grade, canDrive, capacity: canDrive ? 3 : 0 } } });
+  const cases = [
+    { name: 'explicitly confirmed', marker: true, grade: 2, canDrive: false },
+    { name: 'legacy confirmed without marker', marker: undefined, grade: 2, canDrive: false },
+    { name: 'first-link unconfirmed', marker: false, grade: 4, canDrive: true },
+  ];
+  for (const scenario of cases) for (const order of ['room-first', 'metadata-first']) {
+    const roomId = `RCORDER${scenario.marker === true ? 'TRUE' : scenario.marker === false ? 'FALSE' : 'LEGACY'}${order === 'room-first' ? 'ROOT' : 'META'}01`;
+    const metadata = metadataFor(roomId, scenario.grade, scenario.canDrive);
+    const source = createRoomStore({ initial: {}, clock: { now: () => 1796800000000, isServerAligned: () => true } });
+    source.command('addParticipants', { people: [{ name: '手動 花子', grade: 2 }] });
+    const initial = structuredClone(source.getSnapshot());
+    initial.meta.applicationSync = metadata;
+    if (scenario.marker === undefined) delete initial.meta.participantSelectionConfirmed;
+    else initial.meta.participantSelectionConfirmed = scenario.marker;
+    initial.meta.applicantParticipantIds = {};
+    const manualId = Object.keys(initial.participants)[0];
+    const canonical = structuredClone(createRoomStore({ initial, clock: { now: () => 1796800000000, isServerAligned: () => true } }).getSnapshot());
+    await seed(roomId, canonical);
+    const before = await read(roomId);
+    const beforeMetadata = await readPath(`rooms/${roomId}/meta/applicationSync`);
+    const transport = await createFirebaseTransport({ config, roomId, emulator });
+    const store = createRoomStore({ clock: transport.clock });
+    const sync = createRoomSync({ store, storage: memoryStorage(), transport, clientId: `order-${order}`, clock: transport.clock, legacyLoadWrites: false });
+    let observedMetadata;
+    let resolveMetadata;
+    const metadataSeen = new Promise(resolve => { resolveMetadata = resolve; });
+    const applicantTransport = {
+      subscribeApplicationMetadata(listener, onError) {
+        return transport.subscribeApplicationMetadata(value => { observedMetadata = value; listener(value); resolveMetadata(value); }, onError);
+      },
+    };
+    const applicantSync = createApplicantSync({ store, transport: applicantTransport, roomSync: sync });
+    try {
+      if (order === 'metadata-first') {
+        applicantSync.start();
+        await metadataSeen;
+        assert.equal(sync.getSnapshot().hasLoadedRoom, false, 'metadata arrived before canonical room hydration');
+        sync.start();
+      } else {
+        sync.start();
+        await observe(sync, state => state.hasLoadedRoom && store.getSnapshot().meta?.applicationSync?.formId === roomId);
+        applicantSync.start();
+        await metadataSeen;
+      }
+      await observe(sync, state => state.hasLoadedRoom && store.getSnapshot().meta?.applicationSync?.formId === roomId);
+      await new Promise(resolve => setTimeout(resolve, 50));
+      assert.deepEqual(observedMetadata, beforeMetadata, `${scenario.name}/${order} receives the independent metadata snapshot`);
+      assert.equal(store.getSnapshot().meta.participantSelectionConfirmed, scenario.marker, `${scenario.name}/${order} keeps its marker`);
+      const resolvedId = store.participantIdForApplicant('response1', metadata.applicants.response1);
+      assert.equal(resolvedId, scenario.marker === false ? '' : manualId, `${scenario.name}/${order} retains the expected applicant identity view`);
+      const projectedOutputs = room => {
+        const project = createProjectDomain({ getRoom: () => room, settlement: store.domain.settlement });
+        const announced = project.committedParticipants();
+        return { announced, exportSelection: project.committedExportSelection(), csv: project.buildParticipantCsv(announced) };
+      };
+      const after = await read(roomId);
+      assert.deepEqual(after, before, `${scenario.name}/${order} leaves the complete room body byte-stable`);
+      assert.deepEqual(await readPath(`rooms/${roomId}/meta/applicationSync`), beforeMetadata, `${scenario.name}/${order} leaves the application metadata path byte-stable`);
+      assert.deepEqual(projectedOutputs(store.domain.migrate(after)), projectedOutputs(store.domain.migrate(before)), `${scenario.name}/${order} preserves announcement and CSV projections`);
+    } finally { applicantSync.dispose(); sync.dispose(); await transport.dispose(); }
+  }
+});
+
 test('distinct explicit response mappings survive confirmation, transaction and a second-client read', { timeout: 30000 }, async () => {
   const normalizeRoom = value => structuredClone(createRoomStore({ initial: value, clock: { now: () => 1796800000000, isServerAligned: () => true } }).getSnapshot());
   const mappedRoomId = 'RCEXPLICITIDENTITY02';

@@ -32,7 +32,7 @@ export function createLocalRuntime({ location, history, storage, crypto, transpo
     : { start() {}, dispose() {}, getSnapshot: () => localStatus, subscribe: () => () => {}, flush: async () => null };
   let unsubscribe;
   let unsubscribePortal;
-  const applicantSync = createApplicantSync({ store, transport });
+  const applicantSync = createApplicantSync({ store, transport, roomSync: sync });
   const roomHistory = createHistoryService({ storage, roomId, clock: transport?.clock });
   const overviewDraft = createOverviewDraftStorage(storage, roomId);
   const workerHandoff = createHandoffClient({ transport, crypto, storage: roomStorage });

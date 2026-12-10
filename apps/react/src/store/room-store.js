@@ -254,8 +254,7 @@ export function createRoomStore({ initial = {}, clientId = 'local', clock = { no
       for (const [key, applicant] of domain.applicants.applicantEntries(application)) {
         const identity = applicantIdentity(room, key, applicant, domain.applicants);
         const id = identity.id;
-        if (!id) continue;
-        if (!room.meta?.applicantParticipantIds?.[key]) rememberApplicantIdentity(room, key, id);
+        if (!id || !identity.mappedId) continue;
         const grade = Math.max(0, Math.min(4, parseInt(applicant.grade) || 0));
         const name = String(applicant.name || '').trim();
         if (name && (room.participants[id].name !== name || room.participants[id].grade !== grade)) Object.assign(room.participants[id], { name, grade, updatedAt: clock.now() });
@@ -334,19 +333,10 @@ export function createRoomStore({ initial = {}, clientId = 'local', clock = { no
   }
   function receiveApplicationMetadata(value) {
     const valid = domain.applicants.validApplicationSync(value);
-    const alreadyLinked = domain.applicants.validApplicationSync(snapshot.meta?.applicationSync);
     liveApplicationMetadata = valid ? clone(value) : null;
-    if (valid && !alreadyLinked && snapshot.meta?.participantSelectionConfirmed === undefined) {
-      // Mark a first form link as unconfirmed before applicant reconciliation.
-      // Without this shared marker, the legacy same-name fallback can silently
-      // merge a new response into a hand-entered participant on read.
-      const base = snapshot;
-      const local = clone(snapshot);
-      local.meta ||= {};
-      local.meta.applicationSync = clone(value);
-      local.meta.participantSelectionConfirmed = false;
-      return publish(base, local, { kind: 'application-link' });
-    }
+    // Metadata delivery is a read path. A separate subscription can arrive
+    // before the canonical room snapshot, so it cannot establish confirmation
+    // intent or overwrite the room's existing marker.
     receiveRemote(snapshot);
   }
   return Object.freeze({

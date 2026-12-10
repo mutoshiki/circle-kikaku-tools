@@ -55,7 +55,9 @@ export function applicantIdentity(room, responseKey, applicant, applicants) {
   // person (or mutate that person's details) while merely opening the roster.
   if (room.meta?.participantSelectionConfirmed === false) return { id: '', mappedId: '', deleted: false };
   const id = applicants.participantIdForApplicant(room, applicant);
-  return { id, mappedId: id, deleted: false };
+  // This is a display-time legacy match only. Persistence must not turn a name
+  // guess into a shared response-to-participant mapping.
+  return { id, mappedId: '', deleted: false };
 }
 
 export function rememberApplicantIdentity(room, responseKey, participantId) {

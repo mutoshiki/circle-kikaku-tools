@@ -31,7 +31,13 @@ test('applicant selection creates only accepted participants and preserves manua
 
 test('separate application metadata survives stale room paint; accepted grade/capacity follow the form', async () => {
   const { createApplicantSync } = await import('../src/sync/applicant-sync.js');
-  const store = createRoomStore({ initial: fixture, clock });
+  const confirmed = structuredClone(fixture);
+  confirmed.meta.participantSelectionConfirmed = true;
+  const acceptedKey = Object.keys(confirmed.meta.applicationSync.applicants)[0];
+  const normalizedConfirmed = createRoomStore({ initial: confirmed, clock });
+  const acceptedId = normalizedConfirmed.domain.applicants.participantIdForApplicant(normalizedConfirmed.getSnapshot(), confirmed.meta.applicationSync.applicants[acceptedKey]);
+  confirmed.meta.applicantParticipantIds = { [acceptedKey]: acceptedId };
+  const store = createRoomStore({ initial: confirmed, clock });
   const before = structuredClone(store.getSnapshot());
   let callback;
   let subscriptions = 0;
@@ -52,6 +58,23 @@ test('separate application metadata survives stale room paint; accepted grade/ca
   assert.equal(store.getSnapshot().participants[id].grade, 4);
   service.dispose(); service.dispose();
   assert.equal(subscriptions, 0);
+});
+
+test('receiving application metadata never infers or writes a participant confirmation marker', () => {
+  const metadata = { kind: 'formApplicationSync', version: 2, formId: 'metadata-read-only', applicants: {} };
+  for (const marker of [true, false, undefined]) {
+    const initial = structuredClone(fixture);
+    if (marker === undefined) delete initial.meta.participantSelectionConfirmed;
+    else initial.meta.participantSelectionConfirmed = marker;
+    delete initial.meta.applicationSync;
+    const store = createRoomStore({ initial, clock });
+    const intents = [];
+    store.subscribeIntents(intent => intents.push(intent));
+    store.receiveApplicationMetadata(metadata);
+    assert.equal(store.getSnapshot().meta.participantSelectionConfirmed, marker, `metadata receipt preserves marker ${marker}`);
+    assert.deepEqual(intents, [], 'receiving the application snapshot emits no room write');
+    assert.deepEqual(store.getSnapshot().meta.applicationSync, metadata, 'application data remains visible in the local room');
+  }
 });
 
 test('form response identity survives answer updates and a deleted applicant cannot be recreated', () => {
@@ -114,16 +137,15 @@ test('schema 6 and legacy entity saves preserve React applicant identity metadat
   assert.deepEqual(plain(react.getSnapshot().meta.applicantParticipantIds), { 'fixture-response-a': 'p_legacy_identity' });
 });
 
-test('first form link durably marks an unconfirmed name collision before applicant reconciliation', () => {
-  const store = createRoomStore({ initial: {}, clock });
+test('an explicitly unconfirmed form-linked room keeps a same-name manual participant separate on read', () => {
+  const store = createRoomStore({ initial: { meta: { participantSelectionConfirmed: false } }, clock });
   store.command('addParticipants', { people: [{ name: '手動 花子', grade: 2 }] });
   const before = structuredClone(store.getSnapshot());
   const intents = [];
   store.subscribeIntents(intent => intents.push(intent));
   store.receiveApplicationMetadata({ kind: 'formApplicationSync', version: 2, formId: 'first-link-collision', responseCount: 1, applicants: { response1: { name: '手動 花子', grade: 4, canDrive: true, capacity: 3 } } });
   assert.equal(store.getSnapshot().meta.participantSelectionConfirmed, false);
-  assert.equal(intents.at(-1).kind, 'application-link');
-  assert.equal(intents.at(-1).patch['meta/participantSelectionConfirmed'], false);
+  assert.equal(intents.length, 0, 'metadata receipt does not create a shared room intent');
   store.command('syncApplicantDetails');
   assert.equal(store.getSnapshot().participants[Object.keys(before.participants)[0]].grade, 2);
   assert.equal(Object.keys(store.getSnapshot().meta.applicantParticipantIds || {}).length, 0);

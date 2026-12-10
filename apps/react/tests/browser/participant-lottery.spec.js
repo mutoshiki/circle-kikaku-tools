@@ -293,10 +293,10 @@ test('a known response count remains visible while applicant rows are pending be
 test('an explicit unconfirmed same-name response stays separate from a manual participant without read-side writes', async ({ page }, testInfo) => {
  if (testInfo.project.name.includes('mobile')) await page.setViewportSize({ width: 390, height: 667 });
  const roomId = 'LOTTERY-UNCONFIRMED-MANUAL-RESPONSE-SAME-NAME';
- const store = createRoomStore({ initial: {} });
+ const store = createRoomStore({ initial: { meta: { participantSelectionConfirmed: false } } });
  store.command('rename', { name: '未確定の同姓企画' });
  store.command('addParticipants', { people: [{ name: '手動 花子', grade: 2 }] });
- expect(store.getSnapshot().meta.participantSelectionConfirmed).toBeUndefined();
+ expect(store.getSnapshot().meta.participantSelectionConfirmed).toBe(false);
  store.receiveApplicationMetadata({ kind: 'formApplicationSync', version: 2, formId: 'unconfirmed-same-name', responseCount: 1, applicants: { response1: { name: '手動 花子', grade: 4, canDrive: true, capacity: 3 } } });
  const room = structuredClone(store.getSnapshot());
  expect(room.meta.participantSelectionConfirmed).toBe(false);
