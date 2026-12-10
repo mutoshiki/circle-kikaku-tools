@@ -146,6 +146,46 @@ test('a manual roster name conflicting with a response is warned before opening 
  await expect(page.getByRole('button', { name: '抽選する', exact: true })).toBeDisabled();
 });
 
+test('responses mapped to the same participant are flagged in the roster before lottery', async ({ page }, testInfo) => {
+ if (testInfo.project.name.includes('mobile')) await page.setViewportSize({ width: 390, height: 667 });
+ const roomId = 'LOTTERY-SHARED-APPLICANT-ID';
+ const room = createNormalLotteryRoom();
+ const participantId = Object.keys(room.participants)[0];
+ room.meta.applicantParticipantIds = { 'driver-1': participantId, 'driver-2': participantId };
+ const key = `sanpo-react:v1:${roomId}:room`;
+ await page.addInitScript(({ key, room }) => localStorage.setItem(key, JSON.stringify(room)), { key, room });
+ await page.goto(`/?room=${roomId}&view=participants`);
+ await expect(page.getByText('応募者が同じ参加者に結び付いています', { exact: true })).toBeVisible();
+ const mappedRows = page.locator('.participant-row').filter({ hasText: /佐藤 太郎|鈴木 花子/ });
+ await expect(mappedRows).toHaveCount(2);
+ await expect(mappedRows.getByText('対応重複', { exact: true })).toHaveCount(2);
+ await page.getByRole('button', { name: '参加者を抽選', exact: true }).click();
+ await expect(page.getByText('同名の回答と参加者の対応を確認してください。フォームの表示名を区別してからやり直してください。', { exact: true })).toBeVisible();
+ await expect(page.getByRole('button', { name: '抽選する', exact: true })).toBeDisabled();
+});
+
+test('same-name applicants with distinct participant IDs are blocked in lottery', async ({ page }, testInfo) => {
+ if (testInfo.project.name.includes('mobile')) await page.setViewportSize({ width: 390, height: 667 });
+ const roomId = 'LOTTERY-DISTINCT-IDS-SAME-NAME';
+ const room = createNormalLotteryRoom();
+ const firstId = 'mapped-applicant-a';
+ const secondId = 'mapped-applicant-b';
+ room.participants[firstId] = { id: firstId, name: '応募者 A', grade: 2, canDrive: false, capacity: 0 };
+ room.participants[secondId] = { id: secondId, name: '応募者 B', grade: 2, canDrive: false, capacity: 0 };
+ room.meta.applicantParticipantIds = { 'driver-1': firstId, 'driver-2': secondId };
+ room.meta.applicationSync.applicants['driver-1'].name = '佐藤 太郎';
+ room.meta.applicationSync.applicants['driver-2'].name = '佐藤　太郎';
+ const key = `sanpo-react:v1:${roomId}:room`;
+ await page.addInitScript(({ key, room }) => localStorage.setItem(key, JSON.stringify(room)), { key, room });
+ await page.goto(`/?room=${roomId}&view=participants`);
+ await expect(page.getByText('同じ氏名の応募者がいます', { exact: true })).toBeVisible();
+ const duplicateRows = page.locator('.participant-row').filter({ hasText: /佐藤\s*太郎/ });
+ await expect(duplicateRows).toHaveCount(2);
+ await expect(duplicateRows.getByText('同名', { exact: true })).toHaveCount(2);
+ await page.getByRole('button', { name: '参加者を抽選', exact: true }).click();
+ await expect(page.getByRole('button', { name: '抽選する', exact: true })).toBeDisabled();
+});
+
 test('an unknown linked-form response count does not claim that there are no applicants', async ({ page }) => {
  const roomId = 'LOTTERY-UNKNOWN-RESPONSE-COUNT';
  const store = createRoomStore({ initial: {} });

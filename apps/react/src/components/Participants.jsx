@@ -8,7 +8,8 @@ import { ExportModal, GuidanceModal } from './ProjectTools.jsx';
 import InitialEmptyState from './InitialEmptyState.jsx';
 import SectionHeading from './ui/SectionHeading.jsx';
 import useMediaQuery from '../hooks/useMediaQuery.js';
-import { normalizeApplicantName } from '../services/applicant-identity.js';
+import { applicantIdentity, classifyApplicantIdentityConflicts } from '../services/applicant-identity.js';
+import { cancelParticipantEdit } from '../services/participant-editor-session.js';
 
 function keepConfirmationTabWithinDialog(event) {
   if (event.key !== 'Tab') return;
@@ -55,10 +56,11 @@ export default function Participants({ runtime, room, onNotice, onOpenCountOnlyS
     lastHandledParticipantNavigation.current = participantNavigationRequestId;
     setLotteryOpen(false);
     setRegistering(false);
+    cancelParticipantEdit(runtime.store, editor);
     setEditor(null);
     setPendingDelete(null);
     setToolModal('');
-  }, [participantNavigationRequestId]);
+  }, [participantNavigationRequestId, runtime, editor]);
   const resultSnapshot = useRef({ conditions: '', visibleCount: 0, total: 0 });
   const applicants = runtime.store.domain.applicants;
   const application = applicants.validApplicationSync(room.meta?.applicationSync) ? room.meta.applicationSync : null;
@@ -69,7 +71,7 @@ export default function Participants({ runtime, room, onNotice, onOpenCountOnlyS
     } catch { return ''; }
   })();
   const entries = applicants.applicantEntries(application);
-  const acceptedIds = new Set(entries.map(([key, applicant]) => runtime.store.participantIdForApplicant(key, applicant)).filter(Boolean));
+  const acceptedIds = new Set(entries.map(([key, applicant]) => applicantIdentity(room, key, applicant, applicants).id).filter(Boolean));
   const participantCount = Object.keys(room.participants).length;
   const initialEmpty = participantCount === 0 && !application;
   const noResponses = Boolean(application && participantCount === 0 && entries.length === 0);
@@ -78,36 +80,35 @@ export default function Participants({ runtime, room, onNotice, onOpenCountOnlyS
     : null;
   const applicantCountIsUnknown = responseCount === null && entries.length === 0;
   const applicantCountToShow = responseCount === null ? entries.length : Math.max(entries.length, responseCount);
-  const duplicateApplicantNames = (() => {
-    const names = new Map();
-    const identityRows = [
-      ...entries.map(([responseKey, person]) => ({ key: `a:${responseKey}`, kind: '応募者', person })),
-      ...Object.entries(room.participants || {}).filter(([id]) => !acceptedIds.has(id)).map(([id, person]) => ({ key: `p:${id}`, kind: '参加者', person })),
-    ];
-    for (const row of identityRows) {
-      const name = String(row.person?.name || '').trim();
-      const key = normalizeApplicantName(name);
-      if (!key) continue;
-      const group = names.get(key) || { key, name, count: 0, applicants: 0, participants: 0 };
-      group.count += 1;
-      if (row.kind === '応募者') group.applicants += 1;
-      else group.participants += 1;
-      names.set(key, group);
+  const identityRows = entries.map(([responseKey, person]) => ({
+    key: `a:${responseKey}`, responseKey, id: applicantIdentity(room, responseKey, person, applicants).id, person,
+  }));
+  const manualIdentityRows = Object.entries(room.participants || {}).filter(([id]) => !acceptedIds.has(id)).map(([id, person]) => ({ key: `p:${id}`, id, person }));
+  const identityConflicts = classifyApplicantIdentityConflicts(identityRows, manualIdentityRows);
+  const conflictTagsByRowKey = new Map();
+  for (const conflict of identityConflicts.conflicts) {
+    const label = conflict.type === 'participant-id' ? '対応重複' : '同名';
+    for (const row of conflict.rows) {
+      const labels = conflictTagsByRowKey.get(row.key) || new Set();
+      labels.add(label);
+      conflictTagsByRowKey.set(row.key, labels);
     }
-    return [...names.values()].filter(item => item.count > 1).map(item => ({
-      ...item,
-      crossType: item.applicants > 0 && item.participants > 0,
-      hasApplicants: item.applicants > 0,
-      hasParticipants: item.participants > 0,
-    }));
-  })();
-  const duplicateApplicantNameKeys = new Set(duplicateApplicantNames.map(item => item.key));
+  }
+  const identityConflictMessages = identityConflicts.conflicts.map(conflict => {
+    if (conflict.type === 'participant-id') return `応募者「${conflict.rows.map(row => row.person.name).join('」「')}」が同じ参加者に結び付いています`;
+    const applicantsCount = conflict.rows.filter(row => row.kind === 'applicant').length;
+    const participantsCount = conflict.rows.filter(row => row.kind === 'participant').length;
+    const name = conflict.rows[0]?.person?.name || '';
+    if (applicantsCount && participantsCount) return `${name}（応募者${applicantsCount}人、参加者${participantsCount}人）`;
+    if (applicantsCount) return `${name}（応募者${applicantsCount}件）`;
+    return `${name}（参加者${participantsCount}人）`;
+  });
   const rows = [
     ...entries.map(([key, applicant]) => {
-      const id = runtime.store.participantIdForApplicant(key, applicant);
-      return { key: `a:${key}`, responseKey: key, id, person: applicant, driver: applicant.canDrive, assignedDriver: !!(room.participants[id] && room.allocations.car.placements[id]?.driver), duplicateName: duplicateApplicantNameKeys.has(normalizeApplicantName(applicant.name)), detail: applicants.applicantMeta(applicant) };
+      const id = applicantIdentity(room, key, applicant, applicants).id;
+      return { key: `a:${key}`, responseKey: key, id, person: applicant, driver: applicant.canDrive, assignedDriver: !!(room.participants[id] && room.allocations.car.placements[id]?.driver), identityConflictTags: [...(conflictTagsByRowKey.get(`a:${key}`) || [])], detail: applicants.applicantMeta(applicant) };
     }),
-    ...Object.entries(room.participants).filter(([id]) => !acceptedIds.has(id)).sort(([, a], [, b]) => a.name.localeCompare(b.name, 'ja')).map(([id, person]) => ({ key: `p:${id}`, id, person, driver: room.allocations.car.placements[id]?.driver, assignedDriver: !!room.allocations.car.placements[id]?.driver, duplicateName: duplicateApplicantNameKeys.has(normalizeApplicantName(person.name)), detail: applicants.participantMeta(person) })),
+    ...manualIdentityRows.sort((a, b) => a.person.name.localeCompare(b.person.name, 'ja')).map(({ key, id, person }) => ({ key, id, person, driver: room.allocations.car.placements[id]?.driver, assignedDriver: !!room.allocations.car.placements[id]?.driver, identityConflictTags: [...(conflictTagsByRowKey.get(key) || [])], detail: applicants.participantMeta(person) })),
   ];
   const hasLegacyConfirmedApplicant = application
     && room.meta?.participantSelectionConfirmed === undefined
@@ -197,12 +198,12 @@ export default function Participants({ runtime, room, onNotice, onOpenCountOnlyS
       {activeFilters.length > 0 && <div className="participant-filter-summary"><span>絞り込み中: {activeFilters.join('、')}</span><Button kind="ghost" size="sm" onClick={clearFilters}>絞り込みを解除</Button></div>}
       <p className="participant-results-status" role="status" aria-live="polite" aria-atomic="true">{resultAnnouncement}</p>
       {application && responseCount !== null && responseCount > entries.length && <InlineNotification kind="info" lowContrast hideCloseButton title="応募者を読み込んでいます" subtitle={`${responseCount}件の回答があります。名簿への反映を確認してください。`} />}
-      {duplicateApplicantNames.length > 0 && <InlineNotification kind="warning" lowContrast hideCloseButton title={duplicateApplicantNames.some(item => item.crossType) ? '同じ氏名の応募者と参加者がいます' : duplicateApplicantNames.some(item => item.hasApplicants) ? '同じ氏名の応募者がいます' : '同じ氏名の参加者がいます'} subtitle={`${duplicateApplicantNames.map(item => item.crossType ? `${item.name}（応募者${item.applicants}人、参加者${item.participants}人）` : `${item.name}（${item.count}件）`).join('、')}。名前の一致する応募者と参加者の対応を確認してください。`} />}
+      {identityConflicts.conflicts.length > 0 && <InlineNotification kind="warning" lowContrast hideCloseButton title={identityConflicts.conflicts.some(conflict => conflict.type === 'participant-id') ? '応募者が同じ参加者に結び付いています' : identityConflicts.conflicts.some(conflict => conflict.rows.some(row => row.kind === 'participant')) ? '同じ氏名の応募者と参加者がいます' : '同じ氏名の応募者がいます'} subtitle={`${identityConflictMessages.join('、')}。応募者と参加者の対応を確認してください。`} />}
       <div id="participant-filter-panel" className="form-grid filter-panel" hidden={!filtersOpen}>{[ ['grade', '学年', [['all', 'すべて'], ...[1, 2, 3, 4].map(n => [String(n), `${n}年`])]], ['driver', hasApplicantRows ? '車出し' : '運転手', [['all', 'すべて'], ['driver', hasApplicantRows ? 'あり' : '運転手'], ['no-driver', hasApplicantRows ? 'なし' : '運転手以外']]]].map(([key, label, options]) => <Select key={key} id={`participant-filter-${key}`} labelText={label} value={filter[key]} onChange={event => { setFilter(current => ({ ...current, [key]: event.target.value })); setResultRevision(value => value + 1); }}>{options.map(([value, text]) => <SelectItem key={value} value={value} text={text} />)}</Select>)}
         {hasApplicantRows && filter.driver !== 'all' && <p className="participant-filter-help">応募者は車出しの回答、手入力の参加者は運転手設定で絞り込みます。</p>}
       </div>
       {!!rows.length && <ContainedList className="participant-list" label="参加者一覧" size="lg">{visible.map(row => <ContainedListItem className="participant-row" key={row.key} action={row.id ? <div className="participant-row-actions"><OverflowMenu ref={node => { if (node) participantMenuTriggers.current.set(row.id, node); }} ariaLabel={`${row.person.name}の操作`} iconDescription={`${row.person.name}の操作`} size={isMobile ? 'lg' : 'sm'} flipped><OverflowMenuItem itemText="編集" onClick={event => edit(row.id, participantMenuTriggers.current.get(row.id), event)} /><OverflowMenuItem hasDivider itemText="削除" isDelete onClick={() => { modalLauncherRef.current = participantMenuTriggers.current.get(row.id); setPendingDelete({ id: row.id, name: row.person.name, confirmationText: `${row.person.name}を参加者から削除します。車割・班割の配置と、この人に紐づく精算情報が変わります.${['car', 'team'].flatMap(type => { const projection = runtime.store.domain.canonical.projectAllocation(room, type); return Object.values(room.allocations[type].groups).filter(group => group.ownerId === row.id).map(group => { const groupName = projection.cars.find(car => car.groupId === group.id)?.groupDisplayName || (type === 'car' ? '車' : '班'); const count = Object.values(room.allocations[type].placements).filter(placement => placement.kind === 'member' && placement.groupId === group.id).length; return ` ${groupName}も削除され、同じ${type === 'car' ? '車' : '班'}の${count}人は未割り当てに戻ります。`; }); }).join('')}` }); }} /></OverflowMenu></div> : null}>
-        <div className="participant-row-copy"><div className="participant-row-title"><span>{row.person.name}</span>{row.duplicateName && <Tag type="red" size="sm">同名</Tag>}{row.person.isOrganizer === true && <Tag type="gray" size="sm">企画者</Tag>}{row.assignedDriver && <Tag type="gray" size="sm">運転手</Tag>}</div><span className="row-detail">{row.detail}</span></div>
+        <div className="participant-row-copy"><div className="participant-row-title"><span>{row.person.name}</span>{row.identityConflictTags?.map(label => <Tag key={label} type="red" size="sm">{label}</Tag>)}{row.person.isOrganizer === true && <Tag type="gray" size="sm">企画者</Tag>}{row.assignedDriver && <Tag type="gray" size="sm">運転手</Tag>}</div><span className="row-detail">{row.detail}</span></div>
       </ContainedListItem>)}</ContainedList>}
       {!rows.length && <div className="participants-empty-state">
         <p className="empty-state">参加者はまだ登録されていません。</p>

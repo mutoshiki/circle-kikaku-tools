@@ -2,6 +2,39 @@ export function normalizeApplicantName(value) {
   return String(value || '').normalize('NFKC').replace(/\s/gu, '').toLocaleLowerCase('ja');
 }
 
+export function classifyApplicantIdentityConflicts(applicants = [], participants = []) {
+  const rows = [
+    ...applicants.map(row => ({ ...row, key: row.key || `a:${row.responseKey}`, kind: 'applicant' })),
+    ...participants.map(row => ({ ...row, key: row.key || `p:${row.id}`, kind: 'participant' })),
+  ];
+  const conflicts = [];
+  const conflictingRowKeys = new Set();
+  const addConflict = (type, candidates, extra = {}) => {
+    if (candidates.length < 2) return;
+    const conflict = { type, rows: candidates, ...extra };
+    conflicts.push(conflict);
+    for (const row of candidates) conflictingRowKeys.add(row.key);
+  };
+  const names = new Map();
+  for (const row of rows) {
+    const nameKey = normalizeApplicantName(row.person?.name ?? row.name);
+    if (!nameKey) continue;
+    const group = names.get(nameKey) || [];
+    group.push(row);
+    names.set(nameKey, group);
+  }
+  for (const [nameKey, group] of names) addConflict('name', group, { nameKey });
+  const ids = new Map();
+  for (const row of rows) {
+    if (row.kind !== 'applicant' || !row.id) continue;
+    const group = ids.get(row.id) || [];
+    group.push(row);
+    ids.set(row.id, group);
+  }
+  for (const [participantId, group] of ids) addConflict('participant-id', group, { participantId });
+  return { conflicts, conflictingRowKeys };
+}
+
 export function applicantIdentity(room, responseKey, applicant, applicants) {
   const mappedId = String(room.meta?.applicantParticipantIds?.[responseKey] || '');
   if (mappedId) return {

@@ -1,4 +1,4 @@
-import { applicantIdentity, normalizeApplicantName } from './applicant-identity.js';
+import { applicantIdentity, classifyApplicantIdentityConflicts } from './applicant-identity.js';
 
 // Draft identity deliberately excludes clocks/revisions changed by unrelated saves.
 export function lotteryConditionsKey(room) {
@@ -18,15 +18,14 @@ export function lotteryCandidates(room, applicants) {
   for (const [id, person] of Object.entries(room.participants || {})) {
     if (!accepted.has(id)) candidates.push({ key: `p:${id}`, id, person });
   }
-  const counts = new Map();
-  for (const item of candidates) {
-    const nameKey = normalizeApplicantName(item.person.name);
-    counts.set(nameKey, (counts.get(nameKey) || 0) + 1);
-  }
+  const identityConflicts = classifyApplicantIdentityConflicts(
+    candidates.filter(candidate => candidate.responseKey),
+    candidates.filter(candidate => !candidate.responseKey),
+  );
   return candidates.map(item => {
     const group = Object.values(room.allocations?.car?.groups || {}).find(g => g.ownerId === item.id);
     const policy = room.meta?.participantVehicleSelection?.[item.id];
-    return { ...item, organizer: item.person.isOrganizer === true, ambiguous: item.ambiguous || (!item.id && counts.get(normalizeApplicantName(item.person.name)) > 1),
+    return { ...item, organizer: item.person.isOrganizer === true, ambiguous: item.ambiguous || identityConflicts.conflictingRowKeys.has(item.key),
       vehicle: Boolean(group || item.person.canDrive || policy),
       enabled: policy?.enabled ?? true,
       capacity: group?.capacity ?? policy?.capacity ?? (Number.isInteger(Number(item.person.capacity)) && Number(item.person.capacity) > 0 && item.person.capacity !== '' && item.person.capacity != null ? Number(item.person.capacity) : '') };
