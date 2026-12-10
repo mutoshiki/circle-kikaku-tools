@@ -1,13 +1,16 @@
 import { test, expect } from '@playwright/test';
 import { fixture } from '../reference.mjs';
 
-const roomId = 'PARTICIPANT-ACCESSIBILITY';
-const storageKey = `sanpo-react:v1:${roomId}:room`;
+let roomId = '';
+let storageKey = '';
+let roomSequence = 0;
 
 async function openParticipants(page) {
+  roomId = `PARTICIPANT-ACCESSIBILITY-${++roomSequence}`;
+  storageKey = `sanpo-react:v1:${roomId}:room`;
   await page.addInitScript(({ key, room }) => {
     if (localStorage.getItem(key) === null) localStorage.setItem(key, JSON.stringify(room));
-  }, { key: storageKey, room: structuredClone(fixture) });
+  }, { key: storageKey, room: { ...structuredClone(fixture), meta: { ...structuredClone(fixture.meta), participantSelectionConfirmed: true } } });
   await page.goto(`/?room=${roomId}`);
   await page.getByRole('tab', { name: '参加者', exact: true }).click();
 
@@ -109,5 +112,5 @@ test('after confirming participant deletion, focus moves to the participant head
   const dialog = page.getByRole('dialog', { name: '参加者を削除しますか？' });
   await dialog.getByRole('button', { name: '参加者を削除', exact: true }).click();
   await expect(dialog).toHaveCount(0);
-  await expect(page.getByRole('heading', { name: /参加者/, level: 2 })).toBeFocused();
+  await expect(page.locator('#participants-heading')).toBeFocused();
 });

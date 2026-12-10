@@ -56,6 +56,61 @@ test('start/dispose/restart owns one listener and has no duplicated command writ
   a.sync.dispose();
 });
 
+test('saved-roster confirmation exposes no accepted acknowledgment before a guarded transaction succeeds', async () => {
+  async function scenario({ conflict }) {
+    const source = createRoomStore({ initial: {}, clock });
+    source.command('addParticipants', { people: [{ name: '保存確認 花子', grade: 2 }] });
+    const initial = structuredClone(source.getSnapshot());
+    initial.meta.applicationSync = { kind: 'formApplicationSync', version: 2, formId: 'saved-roster-ack', responseCount: 0, applicants: {} };
+    initial.meta.participantSelectionConfirmed = false;
+    const server = createFixtureServer(initial);
+    let holdNext = false;
+    let release;
+    let entered;
+    const gate = new Promise(resolve => { release = resolve; });
+    const transactionEntered = new Promise(resolve => { entered = resolve; });
+    const heldServer = { connect(options) {
+      const transport = server.connect(options);
+      return { ...transport, async transaction(updater) {
+        if (holdNext) { holdNext = false; entered(); await gate; }
+        return transport.transaction(updater);
+      } };
+    } };
+    const client = setup(heldServer, `saved-roster-${conflict ? 'conflict' : 'success'}`, { initial });
+    try {
+      client.sync.start();
+      await drain(client);
+      holdNext = true;
+      const intent = client.store.command('confirmSavedRoster');
+      const accepted = client.sync.waitForIntent(intent.sequence);
+      await transactionEntered;
+      assert.equal(client.sync.getSnapshot().pendingSavedRosterConfirmation, true, 'the outbox marks saved-roster confirmation pending');
+      assert.equal(server.get().meta.participantSelectionConfirmed, false, 'the server remains unconfirmed while its guarded transaction is held');
+      let settled = false;
+      accepted.then(() => { settled = true; });
+      await new Promise(resolve => setTimeout(resolve, 0));
+      assert.equal(settled, false, 'the UI acknowledgment remains pending until transaction completion');
+      if (conflict) {
+        const changedRemote = structuredClone(server.get());
+        changedRemote.meta.participantVehicleSelection = { concurrent: { enabled: false, capacity: 0 } };
+        server.replace(changedRemote);
+      }
+      release();
+      assert.equal(await accepted, !conflict);
+      assert.equal(server.get().meta.participantSelectionConfirmed, !conflict);
+      if (conflict) {
+        assert.equal(client.store.getSnapshot().meta.participantSelectionConfirmed, false, 'a guarded conflict rolls the optimistic marker back');
+        assert.equal(client.sync.getSnapshot().kind, 'error');
+      } else assert.equal(client.sync.getSnapshot().pendingSavedRosterConfirmation, false);
+    } finally {
+      release();
+      client.sync.dispose();
+    }
+  }
+  await scenario({ conflict: false });
+  await scenario({ conflict: true });
+});
+
 test('room hydration is false until a room callback and stays true after a later listener error', async () => {
   const server = createFixtureServer(null);
   const a = setup(server, 'hydrate-empty');

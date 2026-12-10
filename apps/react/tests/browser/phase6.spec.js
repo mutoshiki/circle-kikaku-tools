@@ -27,16 +27,22 @@ test('guidance, CSV, utility report, notifications and URL security', async ({ p
   let saved = await page.evaluate(roomId => JSON.parse(localStorage.getItem(`sanpo-react:v1:${roomId}:room`)), new URL(page.url()).searchParams.get('room'));
   expect(saved.meta.applicationSync.title).toBe(fixture.meta.applicationSync.title);
 
+  await page.getByRole('button', { name: '現在の名簿を確認', exact: true }).click();
+  const legacyConfirmation = page.getByRole('dialog', { name: '保存済みの参加者を確認' });
+  await expect(legacyConfirmation.getByText(/参加者、車割、班割、精算は変更しません/)).toBeVisible();
+  await legacyConfirmation.getByRole('button', { name: 'この名簿を確定', exact: true }).click();
+  await expect(page.getByText('確定済み', { exact: true })).toBeVisible();
+
   await page.getByRole('button', { name: '発表文を作成' }).click();
   const guidance = page.getByRole('dialog', { name: '参加者発表文を作成' });
   await guidance.getByLabel('集合時間').fill('08:30');
   await expect(guidance.getByLabel('発表文（確認してからコピー）')).toHaveValue(/参加者は.*人です/);
   await guidance.getByLabel('閉じる').click();
 
-  await page.getByRole('button', { name: '学務書類用CSVを作成' }).click();
+  await page.getByRole('button', { name: '手元の名簿をCSVで保存' }).click();
   const download = page.waitForEvent('download');
-  await page.getByRole('dialog', { name: '学務書類用CSV' }).getByRole('button', { name: 'CSVを作成' }).click();
-  expect((await download).suggestedFilename()).toBe('参加者.csv');
+  await page.getByRole('dialog', { name: '手元の名簿をCSVで保存' }).getByRole('button', { name: 'CSVを保存' }).click();
+  expect((await download).suggestedFilename()).toBe('互換性確認用の企画_参加者.csv');
 
   await page.getByRole('button', { name: 'その他の操作' }).click();
   await page.getByRole('menuitem', { name: '不具合を報告' }).click();

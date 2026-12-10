@@ -13,6 +13,11 @@ async function expectTextStyle(locator, { fontSize, fontWeight, lineHeight }) {
 
 const roomId = 'PARTICIPANT-RC';
 const storageKey = `sanpo-react:v1:${roomId}:room`;
+function confirmedFixture() {
+  const room = structuredClone(fixture);
+  room.meta.participantSelectionConfirmed = true;
+  return room;
+}
 
 async function saved(page) {
   return page.evaluate(key => JSON.parse(localStorage.getItem(key)), storageKey);
@@ -21,7 +26,7 @@ async function saved(page) {
 test('participant summaries, names and follow-up actions use shared hierarchy', async ({ page }) => {
   await page.addInitScript(({ key, room }) => {
     if (localStorage.getItem(key) === null) localStorage.setItem(key, JSON.stringify(room));
-  }, { key: storageKey, room: structuredClone(fixture) });
+  }, { key: storageKey, room: confirmedFixture() });
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto(`/?room=${roomId}`);
   await page.getByRole('tab', { name: '参加者', exact: true }).click();
@@ -63,7 +68,7 @@ test('manual rosters have individual actions without selection controls', async 
 });
 
 test('form applicants can be drawn and confirmed while deletion remains persistent', async ({ page }) => {
-  await page.addInitScript(({ key, room }) => { if (!localStorage.getItem(key)) localStorage.setItem(key, JSON.stringify(room)); }, { key: storageKey, room: structuredClone(fixture) });
+  await page.addInitScript(({ key, room }) => { if (!localStorage.getItem(key)) localStorage.setItem(key, JSON.stringify(room)); }, { key: storageKey, room: confirmedFixture() });
   await page.goto(`/?room=${roomId}&view=participants`);
   await expect(page.getByText('確定済み', { exact: true })).toBeVisible();
   await expect(page.getByRole('button', { name: '学務書類用CSVを作成', exact: true })).toBeDisabled();

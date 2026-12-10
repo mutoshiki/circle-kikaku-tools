@@ -29,7 +29,7 @@ export function createLocalRuntime({ location, history, storage, crypto, transpo
   store.domain.sync = withRoutePlaceCatalogMerge(store.domain.sync);
   const localStatus = Object.freeze({ kind: 'local', message: 'ローカル保存', error: null, hasLoadedRoom: true });
   const sync = transport ? createRoomSync({ store, storage: roomStorage, transport, clientId, clock: transport.clock, legacyLoadWrites })
-    : { start() {}, dispose() {}, getSnapshot: () => localStatus, subscribe: () => () => {}, flush: async () => null };
+    : { start() {}, dispose() {}, getSnapshot: () => localStatus, subscribe: () => () => {}, flush: async () => null, waitForIntent: sequence => externalAdapters.waitForIntent?.(sequence) ?? Promise.resolve(true) };
   let unsubscribe;
   let unsubscribePortal;
   const applicantSync = createApplicantSync({ store, transport, roomSync: sync });

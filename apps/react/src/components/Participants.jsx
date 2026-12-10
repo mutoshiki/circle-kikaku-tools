@@ -40,6 +40,7 @@ export default function Participants({ runtime, room, onNotice, onOpenCountOnlyS
   const [editor, setEditor] = useState(null);
   const [pendingDelete, setPendingDelete] = useState(null);
   const [confirmSavedRosterOpen, setConfirmSavedRosterOpen] = useState(false);
+  const [confirmSavedRosterPending, setConfirmSavedRosterPending] = useState(false);
   const [toolModal, setToolModal] = useState('');
   const [composingSearch, setComposingSearch] = useState(false);
   const [resultAnnouncement, setResultAnnouncement] = useState('');
@@ -114,7 +115,8 @@ export default function Participants({ runtime, room, onNotice, onOpenCountOnlyS
   const hasLegacyConfirmedApplicant = application
     && hasLegacyParticipantSelectionEvidence(room)
     && rows.some(row => row.responseKey && row.id);
-  const confirmed = application && (room.meta?.participantSelectionConfirmed === true || hasLegacyConfirmedApplicant);
+  const savedRosterConfirmationPending = confirmSavedRosterPending || roomStatus?.pendingSavedRosterConfirmation === true;
+  const confirmed = application && !savedRosterConfirmationPending && (room.meta?.participantSelectionConfirmed === true || hasLegacyConfirmedApplicant);
   const rosterRows = confirmed ? rows.filter(row => row.id) : rows;
   const visible = rosterRows.filter(row => row.person.name.includes(search.trim())
     && (filter.grade === 'all' || String(row.person.grade) === filter.grade)
@@ -190,7 +192,7 @@ export default function Participants({ runtime, room, onNotice, onOpenCountOnlyS
       title={application ? <>{applicantCountIsUnknown ? '応募者数未確認' : `応募者 ${applicantCountToShow}人`}　参加者 <span>{participantCount}人</span></> : <>参加者 {participantCount}人</>}
       actions={<div className="inline-actions participant-heading-actions">
         {confirmed && <Tag type="green" size="sm">確定済み</Tag>}
-        {application && room.meta?.participantSelectionConfirmed === undefined && participantCount > 0 && <Button kind="ghost" size="sm" onClick={() => setConfirmSavedRosterOpen(true)}>現在の名簿を確認</Button>}
+        {application && room.meta?.participantSelectionConfirmed === undefined && participantCount > 0 && <Button kind="ghost" size="sm" disabled={savedRosterConfirmationPending} onClick={() => setConfirmSavedRosterOpen(true)}>{savedRosterConfirmationPending ? '名簿を保存中…' : '現在の名簿を確認'}</Button>}
         {application && <Button kind="ghost" size="sm" onClick={() => setLotteryOpen(true)}>参加者を抽選</Button>}
         <Button kind="tertiary" size="sm" onClick={event => openRegistration(event.currentTarget)}>参加者を追加</Button>
       </div>} />
@@ -201,6 +203,7 @@ export default function Participants({ runtime, room, onNotice, onOpenCountOnlyS
       <p className="participant-results-status" role="status" aria-live="polite" aria-atomic="true">{resultAnnouncement}</p>
       {application && responseCount !== null && responseCount > entries.length && <InlineNotification kind="info" lowContrast hideCloseButton title="応募者を読み込んでいます" subtitle={`${responseCount}件の回答があります。名簿への反映を確認してください。`} />}
       {application && room.meta?.participantSelectionConfirmed === undefined && <InlineNotification kind="warning" lowContrast hideCloseButton title="旧形式の企画では確定状態を判別できません" subtitle="保存済みの参加者を見直し、現在の名簿として確定できます。読み込みだけで参加者・車割・班割・精算は変更されません。" />}
+      {savedRosterConfirmationPending && <InlineNotification kind="info" lowContrast hideCloseButton title="名簿を保存しています" subtitle="共有保存が完了するまで、確定済みの表示や発表文・学務書類用CSVは利用できません。" />}
       {identityConflicts.conflicts.length > 0 && <InlineNotification kind="warning" lowContrast hideCloseButton title={identityConflicts.conflicts.some(conflict => conflict.type === 'participant-id') ? '応募者が同じ参加者に結び付いています' : identityConflicts.conflicts.some(conflict => conflict.rows.some(row => row.kind === 'participant')) ? '同じ氏名の応募者と参加者がいます' : '同じ氏名の応募者がいます'} subtitle={`${identityConflictMessages.join('、')}。応募者と参加者の対応を確認してください。`} />}
       <div id="participant-filter-panel" className="form-grid filter-panel" hidden={!filtersOpen}>{[ ['grade', '学年', [['all', 'すべて'], ...[1, 2, 3, 4].map(n => [String(n), `${n}年`])]], ['driver', hasApplicantRows ? '車出し' : '運転手', [['all', 'すべて'], ['driver', hasApplicantRows ? 'あり' : '運転手'], ['no-driver', hasApplicantRows ? 'なし' : '運転手以外']]]].map(([key, label, options]) => <Select key={key} id={`participant-filter-${key}`} labelText={label} value={filter[key]} onChange={event => { setFilter(current => ({ ...current, [key]: event.target.value })); setResultRevision(value => value + 1); }}>{options.map(([value, text]) => <SelectItem key={value} value={value} text={text} />)}</Select>)}
         {hasApplicantRows && filter.driver !== 'all' && <p className="participant-filter-help">応募者は車出しの回答、手入力の参加者は運転手設定で絞り込みます。</p>}
@@ -226,7 +229,23 @@ export default function Participants({ runtime, room, onNotice, onOpenCountOnlyS
     {registering && <RegistrationModal runtime={runtime} room={room} launcherButtonRef={registrationLauncherRef} onClose={closeRegistration} onNotice={onNotice} />}
     {editor && <ParticipantEditor runtime={runtime} session={editor} launcherButtonRef={modalLauncherRef} onClose={() => { const launcher = modalLauncherRef.current; setEditor(null); focusAfterClose(launcher); }} onNotice={onNotice} />}
     {pendingDelete && <Modal className="app-modal" open danger size="xs" closeButtonLabel="閉じる" launcherButtonRef={modalLauncherRef} modalHeading="参加者を削除しますか？" primaryButtonText="参加者を削除" secondaryButtonText="キャンセル" onKeyDownCapture={keepConfirmationTabWithinDialog} onRequestSubmit={remove} onRequestClose={closeDeleteConfirmation}><p>{pendingDelete.confirmationText}</p></Modal>}
-    {confirmSavedRosterOpen && <Modal className="app-modal" open size="sm" modalHeading="保存済みの参加者を確認" primaryButtonText="この名簿を確定" secondaryButtonText="戻る" onRequestSubmit={() => { try { runtime.store.command('confirmSavedRoster'); setConfirmSavedRosterOpen(false); onNotice('保存済みの参加者を確定しました。'); window.requestAnimationFrame(() => participantsHeadingRef.current?.focus()); } catch (error) { onNotice(error.message); } }} onRequestClose={() => setConfirmSavedRosterOpen(false)}><div className="form-stack"><InlineNotification kind="warning" title="旧形式の企画です" subtitle="応募者と参加者の対応が、確定操作で保存されたのか名簿を開いた際に推定されたのかを区別できません。" hideCloseButton lowContrast /><p>保存済みの参加者を現在の名簿として確定します。参加者、車割、班割、精算は変更しません。発表文とCSVは現在の保存済み名簿を使い、応募回答の学籍番号は照合しません。</p></div></Modal>}
+    {confirmSavedRosterOpen && <Modal className="app-modal" open size="sm" closeButtonLabel="閉じる" modalHeading="保存済みの参加者を確認" primaryButtonText={confirmSavedRosterPending ? '保存中…' : 'この名簿を確定'} primaryButtonDisabled={confirmSavedRosterPending} secondaryButtonText="戻る" onRequestSubmit={async () => {
+      if (confirmSavedRosterPending) return;
+      setConfirmSavedRosterPending(true);
+      try {
+        const intent = runtime.store.command('confirmSavedRoster');
+        const accepted = intent ? await runtime.sync.waitForIntent?.(intent.sequence) : false;
+        if (!accepted) throw new Error(runtime.sync.getSnapshot().message || '名簿を共有保存できませんでした。画面を開き直してください。');
+        setConfirmSavedRosterOpen(false);
+        setConfirmSavedRosterPending(false);
+        onNotice('保存済みの参加者を確定しました。');
+        window.requestAnimationFrame(() => participantsHeadingRef.current?.focus());
+      } catch (error) {
+        setConfirmSavedRosterOpen(false);
+        setConfirmSavedRosterPending(false);
+        onNotice(error.message);
+      }
+    }} onRequestClose={() => { if (!confirmSavedRosterPending) setConfirmSavedRosterOpen(false); }}><div className="form-stack"><InlineNotification kind="warning" title="旧形式の企画です" subtitle="応募者と参加者の対応が、確定操作で保存されたのか名簿を開いた際に推定されたのかを区別できません。" hideCloseButton lowContrast /><p>保存済みの参加者を現在の名簿として確定します。共有保存の完了後に発表文とCSVを利用できます。参加者、車割、班割、精算は変更しません。応募回答の学籍番号は照合しません。</p>{confirmSavedRosterPending && <p role="status">共有保存を確認しています…</p>}</div></Modal>}
     {toolModal === 'guidance' && <GuidanceModal runtime={runtime} room={room} onNotice={onNotice} onClose={() => setToolModal('')} />}
     {toolModal === 'export' && <ExportModal runtime={runtime} room={room} onNotice={onNotice} onClose={() => setToolModal('')} />}
   </section>;

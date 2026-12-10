@@ -504,7 +504,7 @@ test('all-tools debug sample is isolated and usable across project tools', async
   await expect(samplePayment.getByText('運転手の集金分', { exact: true })).toHaveCount(0);
   await page.getByRole('tab', { name: '応募フォーム' }).click();
   await expect(page.locator('.form-maker-page')).toBeVisible();
-  await expect(page.locator('.form-maker-page h1')).toHaveText('応募フォーム');
+  await expect(page.locator('.form-maker-page h1')).toHaveText('Googleフォームで参加者を募集する');
   await expect(page.getByText('「秋の登山企画（サンプル）」に連携する応募フォームを作成します。')).toHaveCount(0);
   await expect(page.getByText('この企画には応募フォームが連携済みです')).toHaveCount(0);
   await expect(page.getByLabel('企画名（必須）')).toHaveValue('秋の登山企画（サンプル）');

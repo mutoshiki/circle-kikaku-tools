@@ -85,7 +85,7 @@ test('settlement settings use a medium progress dialog and disable back on the f
   await page.getByRole('button', { name: '精算設定' }).click();
   const standaloneDialog = page.getByRole('dialog', { name: '精算設定を編集' });
   await standaloneDialog.locator('label[for="settlement-mode-standalone"]').click();
-  await standaloneDialog.getByLabel('運転手の人数').fill('1');
+  await standaloneDialog.locator('#settlement-driver-count').fill('1');
   await standaloneDialog.getByRole('button', { name: '次へ' }).click();
   await standaloneDialog.getByRole('button', { name: '次へ' }).click();
   await expect(standaloneDialog.getByRole('button', { name: '保存' })).toBeVisible();

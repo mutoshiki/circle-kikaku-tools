@@ -5,7 +5,12 @@ import { createTemplateWorkspace, workspaceCacheKey } from '../../src/services/p
 for (const cars of [4,5]) test(`organizer remains fixed and badged in an ordinary full ${cars}-car room`,async({page})=>{
  const roomId=`ORGANIZER-${cars}-CARS`;const room=createNormalLotteryRoom({cars});
  const organizerName=cars===4 ? normalHostName : normalDriverNames[0];
- if(cars===4) room.meta.applicationSync.applicants.organizer={name:normalHostName,grade:3,canDrive:false,capacity:0,isOrganizer:true};
+ if(cars===4) {
+  room.meta.participantSelectionConfirmed=true;
+  room.meta.applicationSync.applicants.organizer={name:normalHostName,grade:3,canDrive:false,capacity:0,isOrganizer:true};
+  const organizerId=Object.entries(room.participants).find(([,person])=>person.name===normalHostName)?.[0];
+  room.meta.applicantParticipantIds={...(room.meta.applicantParticipantIds||{}),organizer:organizerId};
+ }
  else room.meta.applicationSync.applicants['driver-1'].isOrganizer=true;
  await page.addInitScript(({roomId,room})=>{const key=`sanpo-react:v1:${roomId}:room`;if(!localStorage.getItem(key))localStorage.setItem(key,JSON.stringify(room));},{roomId,room});
  await page.goto(`/?room=${roomId}&view=participants`);
@@ -60,7 +65,7 @@ for(const partial of [false,true]) test(`optional organizer input stays collapse
   expect(fontSize).toBeGreaterThanOrEqual(page.viewportSize().width<672?16:14);
   expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
  }
- await page.getByLabel('フォーム編集者のメールアドレス（必須）').fill('editor@example.invalid');
+ await page.getByLabel('フォーム編集者のGoogleアカウントのメールアドレス（必須）',{exact:true}).fill('editor@example.invalid');
  await page.getByRole('button',{name:'応募フォームを作成',exact:true}).click();
  await expect.poll(()=>page.evaluate(()=>window.__organizerJob)).toMatchObject({input:{eventDate:'2026-10-20',deadline:'2026-10-20',organizer:{name:normalHostName,studentId:'TEST-0001',grade:'3年',canDrive:true,capacity:'4'}}});
  if(partial) await expect(page.getByText('企画者の回答登録が完了していません。',{exact:true})).toBeVisible();

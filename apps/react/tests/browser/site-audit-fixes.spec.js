@@ -28,6 +28,7 @@ test('confirmed roster hides unselected applicants until selection is reopened',
 test('an unchanged applicant selection can be explicitly confirmed and persists after reload', async ({ page }) => {
   const room = structuredClone(fixture);
   room.meta.participantSelectionConfirmed = false;
+  room.meta.applicantParticipantIds = { 'fixture-response-a': 'p_1xeyc8h' };
   await page.addInitScript(initial => {
     const key = 'sanpo-react:v1:AUDIT-CONFIRM:room';
     if (!localStorage.getItem(key)) localStorage.setItem(key, JSON.stringify(initial));

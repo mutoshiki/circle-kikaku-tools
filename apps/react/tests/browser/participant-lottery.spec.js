@@ -351,7 +351,10 @@ test('a base-generated markerless identity mapping stays unresolved and a roster
  await page.addInitScript(({ key, room }) => {
   localStorage.setItem(key, JSON.stringify(room));
   window.__handoffCalls = [];
-  window.__REACT_EXTERNAL_ADAPTERS__ = { async handoff(payload) { window.__handoffCalls.push(payload); return { ok: false, error: 'token required' }; } };
+  window.__REACT_EXTERNAL_ADAPTERS__ = {
+   async waitForIntent() { return new Promise(resolve => { window.__resolveSavedRosterAck = resolve; }); },
+   async handoff(payload) { window.__handoffCalls.push(payload); return { ok: false, error: 'token required' }; },
+  };
  }, { key: artifactKey, room: artifact });
  await page.goto(`/?room=${artifactRoomId}&view=participants`);
  await expect(page.locator('[role=status]').filter({ hasText: '同じ氏名' })).toBeVisible();
@@ -366,6 +369,12 @@ test('a base-generated markerless identity mapping stays unresolved and a roster
  await expect(confirmDialog).toContainText('確定操作で保存されたのか名簿を開いた際に推定されたのかを区別できません');
  await expect(confirmDialog).toContainText('参加者、車割、班割、精算は変更しません');
  await confirmDialog.getByRole('button', { name: 'この名簿を確定', exact: true }).click();
+ await expect(page.getByText('名簿を保存しています', { exact: true })).toBeVisible();
+ await expect(confirmDialog.getByRole('button', { name: '保存中…', exact: true })).toBeDisabled();
+ await expect(page.getByText('確定済み', { exact: true })).toHaveCount(0);
+ await expect(page.getByRole('button', { name: '発表文を作成', exact: true })).toHaveCount(0);
+ await expect(page.getByRole('button', { name: '手元の名簿をCSVで保存', exact: true })).toHaveCount(0);
+ await page.evaluate(() => window.__resolveSavedRosterAck(true));
  await expect(page.getByText('確定済み', { exact: true })).toBeVisible();
  await expect(page.locator('.participant-row').filter({ hasText: '手動 花子' })).toHaveCount(1);
  await expect(page.getByRole('button', { name: '発表文を作成', exact: true })).toBeEnabled();
