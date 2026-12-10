@@ -86,12 +86,12 @@ export function ToolManager({ workspaceSnapshot, workspaceSync, highlightedToolI
   </section>;
 }
 
-export function ExternalToolWorkspace({ toolId, runtime, room, onNotice, active = true }) {
+export function ExternalToolWorkspace({ toolId, runtime, room, onNotice, onViewApplicants = () => {}, active = true }) {
   const handoffToken = useSyncExternalStore(runtime.handoffCapability?.subscribe || (() => () => {}), () => runtime.handoffCapability?.getSnapshot().token ?? runtime.handoffToken ?? '');
   const [showExport, setShowExport] = useState(false);
   const labels = new Map(tools.map(tool => [tool.id, tool.label]));
   if (toolId === 'application-form') return <>
-    <Suspense fallback={<div className="project-tool-loading" role="status"><InlineLoading description="フォームメーカーを読み込んでいます" /></div>}><FormMakerWorkspace {...createFormMakerWorkspaceProps({ runtime, room, active, onNotice })} /></Suspense>
+    <Suspense fallback={<div className="project-tool-loading" role="status"><InlineLoading description="フォームメーカーを読み込んでいます" /></div>}><FormMakerWorkspace {...createFormMakerWorkspaceProps({ runtime, room, active, onNotice, onViewApplicants })} /></Suspense>
   </>;
   if (toolId === 'submission-documents') return <section className="external-tool-workspace"><h2>{labels.get(toolId)}</h2><p>{runtime.debugSample ? 'サンプル参加者のCSV内容を確認できます。ファイル作成や外部送信は行いません。' : '確定した参加者のCSVを作成します。'}</p><Button kind="primary" disabled={!runtime.debugSample && !handoffToken} onClick={() => setShowExport(true)}>{runtime.debugSample ? 'CSVをプレビュー' : 'CSVを作成'}</Button>{!runtime.debugSample && !handoffToken && <p>フォームメーカーの作成結果にある「企画ツールを開く」から、この企画を開いてください。</p>}{!runtime.debugSample && <p><a href={release} target="_blank" rel="noreferrer">学務書類作成ツールをダウンロード</a></p>}{showExport && <ExportModal runtime={runtime} room={room} onNotice={onNotice} onClose={() => setShowExport(false)} />}</section>;
   if (toolId === 'mountain-plan') return <Suspense fallback={<div className="project-tool-loading" role="status"><InlineLoading description="登山計画書を読み込んでいます" /></div>}><MountainPlanWorkspace {...createMountainPlanWorkspaceProps({ runtime, room, active, onNotice })} /></Suspense>;

@@ -36,8 +36,15 @@ test('form workspace exposes only the current project public form URL for cross-
   assert.deepEqual(props.applicationSnapshot, {
     linked: true,
     formUrl: 'https://docs.google.com/forms/d/e/test/viewform',
-    responseCount: 0,
+    responseCount: null,
   });
+});
+
+test('form workspace distinguishes an explicitly empty response count from an unknown count', () => {
+  const runtime = { roomId: 'ROOM-COUNT', storage: { read: () => null }, external: {} };
+  const props = createFormMakerWorkspaceProps({ runtime, room: { meta: { applicationSync: { kind: 'formApplicationSync', version: 2, responseCount: 0 } } }, onViewApplicants: () => 'participants' });
+  assert.equal(props.applicationSnapshot.responseCount, 0);
+  assert.equal(props.onViewApplicants(), 'participants');
 });
 
 test('form workspace preserves a linked state without exposing an invalid or missing URL', async () => {
@@ -51,7 +58,7 @@ test('form workspace rejects a Google Forms edit URL as a public application lin
   const runtime = { roomId: 'ROOM-EDIT-URL', storage: { read: () => null }, external: {} };
   const room = { meta: { applicationSync: { kind: 'formApplicationSync', version: 2, projectId: 'ROOM-EDIT-URL', formUrl: 'https://docs.google.com/forms/d/example/edit' } } };
   assert.deepEqual(createFormMakerWorkspaceProps({ runtime, room }).applicationSnapshot, {
-    linked: true, formUrl: '', responseCount: 0,
+    linked: true, formUrl: '', responseCount: null,
   });
 });
 
