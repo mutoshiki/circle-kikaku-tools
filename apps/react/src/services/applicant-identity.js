@@ -23,7 +23,9 @@ export function classifyApplicantIdentityConflicts(applicants = [], participants
     group.push(row);
     names.set(nameKey, group);
   }
-  for (const [nameKey, group] of names) addConflict('name', group, { nameKey });
+  for (const [nameKey, group] of names) {
+    if (group.some(row => row.kind === 'applicant')) addConflict('name', group, { nameKey });
+  }
   const ids = new Map();
   for (const row of rows) {
     if (row.kind !== 'applicant' || !row.id) continue;

@@ -186,6 +186,34 @@ test('same-name applicants with distinct participant IDs are blocked in lottery'
  await expect(page.getByRole('button', { name: '抽選する', exact: true })).toBeDisabled();
 });
 
+test('duplicate manual participants unrelated to applicants do not create a lottery conflict', async ({ page }, testInfo) => {
+ if (testInfo.project.name.includes('mobile')) await page.setViewportSize({ width: 390, height: 667 });
+ const roomId = 'LOTTERY-MANUAL-ONLY-DUPLICATES';
+ const room = createNormalLotteryRoom();
+ const [ownerId, owner] = Object.entries(room.participants)[0];
+ room.participants = {
+  [ownerId]: owner,
+  'manual-hanako-a': { id: 'manual-hanako-a', name: '手動 花子', grade: 2, canDrive: false, capacity: 0 },
+  'manual-hanako-b': { id: 'manual-hanako-b', name: '手動花子', grade: 2, canDrive: false, capacity: 0 },
+ };
+ room.allocations.car.placements = {};
+ room.allocations.team.placements = {};
+ room.meta.applicationSync.applicants = {
+  unrelated1: { name: '応募 花子', grade: 2, canDrive: true, capacity: 4 },
+  unrelated2: { name: '応募 太郎', grade: 2, canDrive: false, capacity: 0 },
+ };
+ room.meta.applicationSync.responseCount = 2;
+ const key = `sanpo-react:v1:${roomId}:room`;
+ await page.addInitScript(({ key, room }) => localStorage.setItem(key, JSON.stringify(room)), { key, room });
+ await page.goto(`/?room=${roomId}&view=participants`);
+ await expect.soft(page.getByRole('alert').filter({ hasText: '同じ氏名' })).toHaveCount(0);
+ const manualRows = page.locator('.participant-row').filter({ hasText: /手動\s*花子/ });
+ await expect(manualRows).toHaveCount(2);
+ await expect.soft(manualRows.getByText('同名', { exact: true })).toHaveCount(0);
+ await page.getByRole('button', { name: '参加者を抽選', exact: true }).click();
+ await expect.soft(page.getByRole('button', { name: '抽選する', exact: true })).toBeEnabled();
+});
+
 test('an unknown linked-form response count does not claim that there are no applicants', async ({ page }) => {
  const roomId = 'LOTTERY-UNKNOWN-RESPONSE-COUNT';
  const store = createRoomStore({ initial: {} });
