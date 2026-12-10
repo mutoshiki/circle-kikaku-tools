@@ -5,6 +5,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createRoomStore } from '../../src/store/room-store.js';
 import { createRoomSync } from '../../src/sync/room-sync.js';
+import { createApplicantSync } from '../../src/sync/applicant-sync.js';
 import { createFirebaseTransport } from '../../src/sync/firebase-transport.js';
 import { memoryStorage } from '../helpers/fixture-transport.mjs';
 import { fixture, createReference, plain } from '../reference.mjs';
@@ -239,7 +240,11 @@ test('lottery confirmation shares vehicle policy with another device and legacy 
 for (const cars of [4, 5]) test(`ordinary ${cars}-car room shares and fills its full ${cars*5}-person roster`, { timeout: 30000 }, async () => {
  const roomId = `RCNORMAL${cars}CAR`;
  const initial=createNormalLotteryRoom({cars});
- if(cars===4) initial.meta.applicationSync.applicants.organizer={name:normalHostName,grade:3,canDrive:false,capacity:0,isOrganizer:true};
+ if(cars===4) {
+  initial.meta.applicationSync.applicants.organizer={name:normalHostName,grade:3,canDrive:false,capacity:0,isOrganizer:true};
+  const hostId=Object.entries(initial.participants).find(([,participant])=>participant.name===normalHostName)?.[0];
+  initial.meta.applicantParticipantIds={...(initial.meta.applicantParticipantIds||{}),organizer:hostId};
+ }
  else initial.meta.applicationSync.applicants['driver-1'].isOrganizer=true;
  await seed(roomId, initial);
  const clients = [await client(roomId, `normal-${cars}-a`), await client(roomId, `normal-${cars}-b`)];
@@ -263,4 +268,113 @@ for (const cars of [4, 5]) test(`ordinary ${cars}-car room shares and fills its 
   }
   assert.equal(clients[0].sync.getSnapshot().kind,'connected',clients[0].sync.getSnapshot().error);
  } finally { await Promise.all(clients.map(c=>c.dispose())); }
+});
+
+test('first form link marks a same-name manual roster unconfirmed before read reconciliation and explicit mapping syncs across clients', { timeout: 30000 }, async () => {
+  const normalizeRoom = value => structuredClone(createRoomStore({ initial: value, clock: { now: () => 1796800000000, isServerAligned: () => true } }).getSnapshot());
+  const roomId = 'RCFIRSTFORMIDENTITY01';
+  const initial = createNormalLotteryRoom();
+  initial.participants = { manual: { id: 'manual', name: '手動 花子', grade: 2, canDrive: false, capacity: 0, memo: '', flag: 'none', locked: false, updatedAt: 1796800000000 } };
+  initial.allocations.car.groups = {}; initial.allocations.car.placements = {};
+  initial.allocations.team.groups = {}; initial.allocations.team.placements = {};
+  delete initial.meta.applicationSync;
+  delete initial.meta.participantSelectionConfirmed;
+  initial.meta.applicantParticipantIds = {};
+  const canonicalInitial = normalizeRoom(initial);
+  await seed(roomId, canonicalInitial);
+  const beforeLink = await read(roomId);
+  const first = await client(roomId, 'first-link-owner');
+  const metadata = { kind: 'formApplicationSync', version: 2, formId: 'first-link-unconfirmed', responseCount: 1, applicants: { response1: { name: '手動 花子', grade: 4, canDrive: true, capacity: 3 } } };
+  const applicantSync = createApplicantSync({ store: first.store, transport: first.transport });
+  const intents = [];
+  let outboxAtEnqueue = null;
+  first.store.subscribeIntents(intent => { intents.push(intent); outboxAtEnqueue = first.storage.read('outbox'); });
+  applicantSync.start();
+  try {
+    await seedPath(`rooms/${roomId}/meta/applicationSync`, metadata);
+    await observe(first.store, state => state.meta?.participantSelectionConfirmed === false);
+    const linkIntent = intents.find(intent => intent.kind === 'application-link');
+    assert.ok(linkIntent, 'the first form-link transition emits a durable marker intent');
+    assert.equal(linkIntent.patch['meta/participantSelectionConfirmed'], false);
+    assert.equal(outboxAtEnqueue?.patch?.['meta/participantSelectionConfirmed'], false, 'the shared outbox contains the marker before the transaction');
+    assert.ok(outboxAtEnqueue?.precondition == null, 'the marker is committed through the normal first-link transaction');
+    first.store.command('syncApplicantDetails');
+    const local = first.store.getSnapshot();
+    assert.equal(local.participants.manual.grade, 2);
+    assert.equal(Object.keys(local.meta.applicantParticipantIds || {}).length, 0);
+    assert.equal(Object.keys(local.allocations.car.groups).length, 0);
+    await first.sync.flush();
+    assert.equal(first.sync.getSnapshot().kind, 'connected', first.sync.getSnapshot().error);
+    assert.equal(first.sync.getDiagnostics().at(-1)?.kind, 'saved');
+    const afterLink = await read(roomId);
+    assert.equal(afterLink.meta.participantSelectionConfirmed, false, 'RTDB records the new form room as unconfirmed');
+    assert.deepEqual(afterLink.participants, beforeLink.participants, 'the manual person and grade remain unchanged');
+    assert.deepEqual(afterLink.meta.applicantParticipantIds || {}, {});
+    assert.equal(Object.keys(afterLink.allocations.car.groups || {}).length, 0);
+
+    const second = await client(roomId, 'first-link-reader');
+    const secondSync = createApplicantSync({ store: second.store, transport: second.transport });
+    secondSync.start();
+    try {
+      await observe(second.store, state => state.meta?.applicationSync?.applicants?.response1?.name === '手動 花子');
+      const candidates = lotteryCandidates(second.store.getSnapshot(), second.store.domain.applicants);
+      assert.equal(candidates.length, 2, 'the new response and same-name manual person remain separate');
+      assert.ok(candidates.every(candidate => candidate.ambiguous), 'the unresolved identity blocks lottery');
+      second.store.command('syncApplicantDetails');
+      await second.sync.flush();
+      assert.deepEqual(await read(roomId), afterLink, 'the second client also reads without modifying person or allocation data');
+    } finally { secondSync.dispose(); await second.dispose(); }
+  } finally { applicantSync.dispose(); await first.dispose(); }
+});
+test('distinct explicit response mappings survive confirmation, transaction and a second-client read', { timeout: 30000 }, async () => {
+  const normalizeRoom = value => structuredClone(createRoomStore({ initial: value, clock: { now: () => 1796800000000, isServerAligned: () => true } }).getSnapshot());
+  const mappedRoomId = 'RCEXPLICITIDENTITY02';
+  const mapped = createNormalLotteryRoom();
+  mapped.participants = {
+    'mapped-a': { id: 'mapped-a', name: '応募者 A', grade: 2, canDrive: false, capacity: 0, memo: '', flag: 'none', locked: false, updatedAt: 1796800000000 },
+    'mapped-b': { id: 'mapped-b', name: '応募者 B', grade: 2, canDrive: false, capacity: 0, memo: '', flag: 'none', locked: false, updatedAt: 1796800000000 },
+  };
+  mapped.allocations.car.groups = {}; mapped.allocations.car.placements = {};
+  mapped.allocations.team.groups = {}; mapped.allocations.team.placements = {};
+  mapped.meta.applicationSync.applicants = {
+    response1: { name: '佐藤 太郎', grade: 2, canDrive: false, capacity: 0 },
+    response2: { name: '佐藤　太郎', grade: 2, canDrive: false, capacity: 0 },
+  };
+  mapped.meta.applicationSync.responseCount = 2;
+  mapped.meta.participantSelectionConfirmed = false;
+  mapped.meta.applicantParticipantIds = { response1: 'mapped-a', response2: 'mapped-b' };
+  const canonicalMapped = normalizeRoom(mapped);
+  await seed(mappedRoomId, canonicalMapped);
+  const mappedClient = await client(mappedRoomId, 'mapped-identity');
+  try {
+    const store = mappedClient.store;
+    const room = store.getSnapshot();
+    const rawRemote = store.domain.migrate(await read(mappedRoomId));
+    for (const path of ['meta/applicationSync', 'participants', 'participantTombstones', 'allocations/car', 'allocations/team', 'settlement', 'meta/applicantParticipantIds', 'meta/participantVehicleSelection']) {
+      assert.deepEqual(store.domain.sync.getSyncPathValue(rawRemote, path), store.domain.sync.getSyncPathValue(room, path), `fresh emulator base matches ${path}`);
+    }
+    const candidates = lotteryCandidates(room, store.domain.applicants);
+    assert.equal(candidates.length, 2);
+    assert.ok(candidates.every(candidate => !candidate.ambiguous), 'distinct explicit response IDs resolve identical display names');
+    const intents = []; let outboxAtEnqueue = null;
+    store.subscribeIntents(intent => { intents.push(intent); outboxAtEnqueue = mappedClient.storage.read('outbox'); });
+    store.command('confirmLottery', { conditionsKey: lotteryConditionsKey(room), selectedKeys: candidates.map(candidate => candidate.key), vehicles: {} });
+    assert.equal(store.getSnapshot().meta.participantSelectionConfirmed, true, 'explicit confirmation updates the local room');
+    assert.equal(intents.at(-1).patch['meta/participantSelectionConfirmed'], true, 'the shared entity patch includes the explicit confirmation');
+    assert.equal(outboxAtEnqueue?.patch?.['meta/participantSelectionConfirmed'], true, 'the pending outbox contains the confirmation');
+    assert.ok(outboxAtEnqueue?.precondition?.length, 'the outbox carries the guarded identity snapshot');
+    await mappedClient.sync.flush();
+    assert.equal(mappedClient.sync.getSnapshot().kind, 'connected', mappedClient.sync.getSnapshot().error);
+    assert.equal(mappedClient.sync.getDiagnostics().at(-1)?.kind, 'saved', 'the guarded transaction is recorded as committed');
+    const saved = await read(mappedRoomId);
+    assert.equal(Object.keys(saved.participants).length, 2, 'confirmation retains both explicitly mapped people');
+    assert.deepEqual(saved.meta.applicantParticipantIds, { response1: 'mapped-a', response2: 'mapped-b' });
+    assert.equal(saved.meta.participantSelectionConfirmed, true, JSON.stringify(mappedClient.sync.getDiagnostics()));
+    const reader = await client(mappedRoomId, 'mapped-identity-reader');
+    try {
+      assert.equal(reader.store.getSnapshot().meta.participantSelectionConfirmed, true, 'a second client reads the saved confirmation');
+      assert.deepEqual(reader.store.getSnapshot().meta.applicantParticipantIds, { response1: 'mapped-a', response2: 'mapped-b' });
+      assert.equal(Object.keys(reader.store.getSnapshot().participants).length, 2);
+    } finally { await reader.dispose(); }
+  } finally { await mappedClient.dispose(); }
 });

@@ -164,26 +164,44 @@ test('responses mapped to the same participant are flagged in the roster before 
  await expect(page.getByRole('button', { name: '抽選する', exact: true })).toBeDisabled();
 });
 
-test('same-name applicants with distinct participant IDs are blocked in lottery', async ({ page }, testInfo) => {
+test('same-name applicants with distinct explicit participant IDs are resolved and remain drawable', async ({ page }, testInfo) => {
  if (testInfo.project.name.includes('mobile')) await page.setViewportSize({ width: 390, height: 667 });
  const roomId = 'LOTTERY-DISTINCT-IDS-SAME-NAME';
  const room = createNormalLotteryRoom();
  const firstId = 'mapped-applicant-a';
  const secondId = 'mapped-applicant-b';
- room.participants[firstId] = { id: firstId, name: '応募者 A', grade: 2, canDrive: false, capacity: 0 };
- room.participants[secondId] = { id: secondId, name: '応募者 B', grade: 2, canDrive: false, capacity: 0 };
- room.meta.applicantParticipantIds = { 'driver-1': firstId, 'driver-2': secondId };
- room.meta.applicationSync.applicants['driver-1'].name = '佐藤 太郎';
- room.meta.applicationSync.applicants['driver-2'].name = '佐藤　太郎';
+ room.participants = {
+  [firstId]: { id: firstId, name: '応募者 A', grade: 2, canDrive: false, capacity: 0 },
+  [secondId]: { id: secondId, name: '応募者 B', grade: 2, canDrive: false, capacity: 0 },
+ };
+ room.allocations.car.groups = {}; room.allocations.car.placements = {};
+ room.allocations.team.groups = {}; room.allocations.team.placements = {};
+ room.meta.applicationSync.applicants = {
+  'response-1': { name: '佐藤 太郎', grade: 2, canDrive: false, capacity: 0 },
+  'response-2': { name: '佐藤　太郎', grade: 2, canDrive: false, capacity: 0 },
+ };
+ room.meta.applicationSync.responseCount = 2;
+ room.meta.participantSelectionConfirmed = false;
+ room.meta.applicantParticipantIds = { 'response-1': firstId, 'response-2': secondId };
  const key = `sanpo-react:v1:${roomId}:room`;
  await page.addInitScript(({ key, room }) => localStorage.setItem(key, JSON.stringify(room)), { key, room });
  await page.goto(`/?room=${roomId}&view=participants`);
- await expect(page.getByText('同じ氏名の応募者がいます', { exact: true })).toBeVisible();
+ await expect(page.locator('[role=status]').filter({ hasText: '同じ氏名' })).toHaveCount(0);
  const duplicateRows = page.locator('.participant-row').filter({ hasText: /佐藤\s*太郎/ });
  await expect(duplicateRows).toHaveCount(2);
- await expect(duplicateRows.getByText('同名', { exact: true })).toHaveCount(2);
+ await expect(duplicateRows.getByText('同名', { exact: true })).toHaveCount(0);
  await page.getByRole('button', { name: '参加者を抽選', exact: true }).click();
- await expect(page.getByRole('button', { name: '抽選する', exact: true })).toBeDisabled();
+ await page.getByLabel('参加人数', { exact: true }).fill('2');
+ await expect(page.getByRole('button', { name: '抽選する', exact: true })).toBeEnabled();
+ await page.getByRole('button', { name: '抽選する', exact: true }).click();
+ await page.getByRole('button', { name: 'この2人で確定', exact: true }).click();
+ if (await page.getByRole('dialog', { name: '参加者を確定しますか？', exact: true }).count()) await page.getByRole('dialog').getByRole('button', { name: '確定する', exact: true }).click();
+ await expect(page.getByText('確定済み', { exact: true })).toBeVisible();
+ await expect.poll(() => page.evaluate(key => JSON.parse(localStorage.getItem(key)).meta.participantSelectionConfirmed, key)).toBe(true);
+ const saved = await page.evaluate(key => JSON.parse(localStorage.getItem(key)), key);
+ expect(Object.keys(saved.participants)).toHaveLength(2);
+ expect(saved.meta.applicantParticipantIds).toEqual({ 'response-1': firstId, 'response-2': secondId });
+ expect(saved.meta.participantSelectionConfirmed).toBe(true);
 });
 
 test('duplicate manual participants unrelated to applicants do not create a lottery conflict', async ({ page }, testInfo) => {
@@ -206,7 +224,7 @@ test('duplicate manual participants unrelated to applicants do not create a lott
  const key = `sanpo-react:v1:${roomId}:room`;
  await page.addInitScript(({ key, room }) => localStorage.setItem(key, JSON.stringify(room)), { key, room });
  await page.goto(`/?room=${roomId}&view=participants`);
- await expect.soft(page.getByRole('alert').filter({ hasText: '同じ氏名' })).toHaveCount(0);
+ await expect.soft(page.locator('[role=status]').filter({ hasText: '同じ氏名' })).toHaveCount(0);
  const manualRows = page.locator('.participant-row').filter({ hasText: /手動\s*花子/ });
  await expect(manualRows).toHaveCount(2);
  await expect.soft(manualRows.getByText('同名', { exact: true })).toHaveCount(0);
@@ -271,4 +289,29 @@ test('a known response count remains visible while applicant rows are pending be
  await expect(page.getByRole('heading', { name: /応募者 24人/ })).toBeVisible();
  await expect(page.getByText('応募者を読み込んでいます', { exact: true })).toBeVisible();
  await expect(page.getByText('応募者 0人', { exact: true })).toHaveCount(0);
+});
+test('an explicit unconfirmed same-name response stays separate from a manual participant without read-side writes', async ({ page }, testInfo) => {
+ if (testInfo.project.name.includes('mobile')) await page.setViewportSize({ width: 390, height: 667 });
+ const roomId = 'LOTTERY-UNCONFIRMED-MANUAL-RESPONSE-SAME-NAME';
+ const store = createRoomStore({ initial: {} });
+ store.command('rename', { name: '未確定の同姓企画' });
+ store.command('addParticipants', { people: [{ name: '手動 花子', grade: 2 }] });
+ expect(store.getSnapshot().meta.participantSelectionConfirmed).toBeUndefined();
+ store.receiveApplicationMetadata({ kind: 'formApplicationSync', version: 2, formId: 'unconfirmed-same-name', responseCount: 1, applicants: { response1: { name: '手動 花子', grade: 4, canDrive: true, capacity: 3 } } });
+ const room = structuredClone(store.getSnapshot());
+ expect(room.meta.participantSelectionConfirmed).toBe(false);
+ const before = structuredClone(room);
+ const key = `sanpo-react:v1:${roomId}:room`;
+ await page.addInitScript(({ key, room }) => localStorage.setItem(key, JSON.stringify(room)), { key, room });
+ await page.goto(`/?room=${roomId}&view=participants`);
+ await expect(page.locator('[role=status]').filter({ hasText: '同じ氏名' })).toBeVisible();
+ await expect(page.locator('.participant-row').filter({ hasText: '手動 花子' })).toHaveCount(2);
+ await expect(page.locator('.participant-row').getByText('同名', { exact: true })).toHaveCount(2);
+ await expect.poll(() => page.evaluate(key => JSON.parse(localStorage.getItem(key)), key)).toEqual(before);
+ await page.getByRole('button', { name: '参加者を抽選', exact: true }).click();
+ await expect(page.getByRole('button', { name: '抽選する', exact: true })).toBeDisabled();
+ await expect(page.locator('.lottery-fixed input[type="checkbox"]')).toHaveCount(2);
+ await page.reload();
+ await expect(page.locator('.participant-row').filter({ hasText: '手動 花子' })).toHaveCount(2);
+ await expect.poll(() => page.evaluate(key => JSON.parse(localStorage.getItem(key)), key)).toEqual(before);
 });

@@ -24,7 +24,13 @@ export function classifyApplicantIdentityConflicts(applicants = [], participants
     names.set(nameKey, group);
   }
   for (const [nameKey, group] of names) {
-    if (group.some(row => row.kind === 'applicant')) addConflict('name', group, { nameKey });
+    const applicantRows = group.filter(row => row.kind === 'applicant');
+    const participantRows = group.filter(row => row.kind === 'participant');
+    const explicitlyDistinctApplicants = applicantRows.length > 0
+      && participantRows.length === 0
+      && applicantRows.every(row => row.id)
+      && new Set(applicantRows.map(row => row.id)).size === applicantRows.length;
+    if (applicantRows.length && !explicitlyDistinctApplicants) addConflict('name', group, { nameKey });
   }
   const ids = new Map();
   for (const row of rows) {
@@ -44,6 +50,10 @@ export function applicantIdentity(room, responseKey, applicant, applicants) {
     mappedId,
     deleted: Boolean(room.participantTombstones?.[mappedId]),
   };
+  // A fresh, explicitly unconfirmed selection has not reviewed name matches.
+  // Never let the legacy name fallback merge a response into a hand-entered
+  // person (or mutate that person's details) while merely opening the roster.
+  if (room.meta?.participantSelectionConfirmed === false) return { id: '', mappedId: '', deleted: false };
   const id = applicants.participantIdForApplicant(room, applicant);
   return { id, mappedId: id, deleted: false };
 }

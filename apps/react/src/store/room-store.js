@@ -333,7 +333,20 @@ export function createRoomStore({ initial = {}, clientId = 'local', clock = { no
     notify();
   }
   function receiveApplicationMetadata(value) {
-    liveApplicationMetadata = domain.applicants.validApplicationSync(value) ? clone(value) : null;
+    const valid = domain.applicants.validApplicationSync(value);
+    const alreadyLinked = domain.applicants.validApplicationSync(snapshot.meta?.applicationSync);
+    liveApplicationMetadata = valid ? clone(value) : null;
+    if (valid && !alreadyLinked && snapshot.meta?.participantSelectionConfirmed === undefined) {
+      // Mark a first form link as unconfirmed before applicant reconciliation.
+      // Without this shared marker, the legacy same-name fallback can silently
+      // merge a new response into a hand-entered participant on read.
+      const base = snapshot;
+      const local = clone(snapshot);
+      local.meta ||= {};
+      local.meta.applicationSync = clone(value);
+      local.meta.participantSelectionConfirmed = false;
+      return publish(base, local, { kind: 'application-link' });
+    }
     receiveRemote(snapshot);
   }
   return Object.freeze({

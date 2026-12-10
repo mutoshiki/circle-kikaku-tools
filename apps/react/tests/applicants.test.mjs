@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createRoomStore } from '../src/store/room-store.js';
+import { lotteryCandidates } from '../src/services/participant-lottery.js';
 import { fixture, createReference, plain } from './reference.mjs';
 
 const clock = { now: () => 2000, isServerAligned: () => true };
@@ -111,4 +112,21 @@ test('schema 6 and legacy entity saves preserve React applicant identity metadat
 
   const react = createRoomStore({ initial: saved, clock });
   assert.deepEqual(plain(react.getSnapshot().meta.applicantParticipantIds), { 'fixture-response-a': 'p_legacy_identity' });
+});
+
+test('first form link durably marks an unconfirmed name collision before applicant reconciliation', () => {
+  const store = createRoomStore({ initial: {}, clock });
+  store.command('addParticipants', { people: [{ name: '手動 花子', grade: 2 }] });
+  const before = structuredClone(store.getSnapshot());
+  const intents = [];
+  store.subscribeIntents(intent => intents.push(intent));
+  store.receiveApplicationMetadata({ kind: 'formApplicationSync', version: 2, formId: 'first-link-collision', responseCount: 1, applicants: { response1: { name: '手動 花子', grade: 4, canDrive: true, capacity: 3 } } });
+  assert.equal(store.getSnapshot().meta.participantSelectionConfirmed, false);
+  assert.equal(intents.at(-1).kind, 'application-link');
+  assert.equal(intents.at(-1).patch['meta/participantSelectionConfirmed'], false);
+  store.command('syncApplicantDetails');
+  assert.equal(store.getSnapshot().participants[Object.keys(before.participants)[0]].grade, 2);
+  assert.equal(Object.keys(store.getSnapshot().meta.applicantParticipantIds || {}).length, 0);
+  assert.equal(Object.keys(store.getSnapshot().allocations.car.groups).length, 0);
+  assert.equal(lotteryCandidates(store.getSnapshot(), store.domain.applicants).length, 2);
 });
