@@ -1,4 +1,5 @@
 import { test, expect } from '@playwright/test';
+import { installOrdinaryRoom } from './ordinary-room-fixture.mjs';
 
 test('shared section heading and spacing foundation keep semantic roles', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
@@ -61,12 +62,8 @@ test('mobile tool surface reaches viewport edges and content keeps one shared in
 test('five-screen Carbon consistency at mobile width', async ({ page }) => {
   const roomId = 'VISUAL-CONSISTENCY-RC';
   await page.setViewportSize({ width: 390, height: 844 });
+  await installOrdinaryRoom(page, roomId, 4);
   await page.goto(`/?room=${roomId}&view=participants`);
-  await page.getByRole('button', { name: 'その他の操作' }).click();
-  await page.getByRole('menuitem', { name: 'サンプルデータ', exact: true }).click();
-  const sample = page.getByRole('dialog', { name: 'サンプルデータ' });
-  await sample.getByRole('radio', { name: '通常のサンプル', exact: true }).check({ force: true });
-  await sample.getByRole('button', { name: 'サンプルに置き換える', exact: true }).click();
 
   const tabs = page.getByRole('tablist', { name: '企画のタブ' });
   await expect(tabs.getByRole('tab')).toHaveCount(5);
@@ -131,7 +128,7 @@ test('five-screen Carbon consistency at mobile width', async ({ page }) => {
   await expect(costAction).toHaveAttribute('aria-label', /費用を(?:入力|編集)/);
   await expect(costAction).toBeVisible();
   await costAction.click();
-  const editCost = page.getByRole('dialog', { name: /藤原 拓海車/ });
+  const editCost = page.getByRole('dialog', { name: /車：費用一覧/ });
   await expect(editCost).toBeVisible();
   await editCost.locator('.cds--modal-footer').getByRole('button', { name: '閉じる', exact: true }).click();
   await expect(editCost).toBeHidden();

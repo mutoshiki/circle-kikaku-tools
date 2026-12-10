@@ -1,14 +1,16 @@
 import { test, expect } from '@playwright/test';
+import { readFileSync } from 'node:fs';
+
+const roomFixture = JSON.parse(readFileSync(new URL('../fixtures/legacy-v4.json', import.meta.url)));
 
 test.beforeEach(async ({ page }, testInfo) => {
   const projectId = testInfo.project.name === 'chromium-mobile' ? 'M' : 'D';
   const caseId = testInfo.title.replace(/[^a-z0-9]/gi, '').slice(0, 3).toUpperCase();
   const roomId = `SETVAL${projectId}${caseId}${testInfo.retry}`;
+  await page.addInitScript(({ key, value }) => { if (!localStorage.getItem(key)) localStorage.setItem(key, JSON.stringify(value)); }, {
+    key: `sanpo-react:v1:${roomId}:room`, value: structuredClone(roomFixture),
+  });
   await page.goto(`/?room=${roomId}`);
-  await page.getByRole('button', { name: 'その他の操作' }).click();
-  await page.getByRole('menuitem', { name: 'サンプルデータ' }).click();
-  const samples = page.getByRole('dialog', { name: 'サンプルデータ' });
-  await samples.getByRole('button', { name: 'サンプルに置き換える' }).click();
   await page.getByRole('tab', { name: '精算', exact: true }).click();
   const horizontalOverflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
   expect(horizontalOverflow).toBeLessThanOrEqual(1);
@@ -55,8 +57,7 @@ test('expense editor rejects negative values and a zero-value row preserves sett
   expect(await paymentView(reloadedCar)).toBe(originalBreakdown);
   await openFirstExpenseEditor(page);
   const reloadedDialog = page.getByRole('dialog');
-  const zeroCost = reloadedDialog.getByRole('listitem').filter({ hasText: 'E2Eゼロ円' });
-  await zeroCost.getByRole('button', { name: 'E2Eゼロ円を編集' }).click();
+  await reloadedDialog.getByRole('button', { name: 'E2Eゼロ円を編集' }).click();
   await expect(reloadedDialog.getByRole('textbox', { name: /金額（円）/ })).toHaveValue('0');
   await expect(reloadedDialog.getByLabel('費用名')).toHaveValue('E2Eゼロ円');
 });

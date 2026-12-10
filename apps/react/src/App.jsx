@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import {
-  Button, Column, Grid, Modal, RadioButton, RadioButtonGroup, Select, SelectItem, Theme, Tabs, TabList, Tab,
+  Button, Column, Grid, Modal, Theme, Tabs, TabList, Tab,
   TabPanels, TabPanel, ToastNotification, InlineLoading,
 } from '@carbon/react';
 import AppHeader from './components/AppHeader.jsx';
@@ -10,7 +10,7 @@ import Allocation from './components/Allocation.jsx';
 import Settlement from './components/Settlement.jsx';
 import SettlementSettingsModal from './components/SettlementSettingsModal.jsx';
 import { BugModal, HistoryModal, OverviewModal } from './components/ProjectTools.jsx';
-import { createProjectDomain } from './services/project-domain.js';
+import SampleProjectsModal from './components/SampleProjectsModal.jsx';
 import { beginSettlementEdit } from './components/settlement/edit.js';
 import { ToolManager, ExternalToolWorkspace } from './components/ProjectToolsWorkspace.jsx';
 import { resolveWorkspaceSelection, requestedToolFromView, workspaceTabs } from './services/project-workspace-routing.js';
@@ -125,8 +125,6 @@ export default function App({ runtime }) {
   const [settlementSettingsEdit, setSettlementSettingsEdit] = useState(null);
   const [settlementSettingsLauncher, setSettlementSettingsLauncher] = useState(null);
   const [globalModal, setGlobalModal] = useState('');
-  const [sampleCars, setSampleCars] = useState('3');
-  const [sampleType, setSampleType] = useState('normal');
   useEffect(() => runtime.store.subscribeIntents(intent => {
     const resets = intent.randomizationResets?.filter(change => change.type === 'car' || change.type === 'team') || [];
     if (!resets.length) return;
@@ -145,28 +143,6 @@ export default function App({ runtime }) {
     catch { showNotice('リンクをコピーできませんでした'); }
   }
   function openGlobalModal(name) { setGlobalModal(name); }
-  function seedSample(missing = false) {
-    const project = createProjectDomain({ getRoom: runtime.store.getSnapshot, settlement: runtime.store.domain.settlement });
-    runtime.store.command('restore', { value: project.createSampleAppData({ missing, carCount: Number(sampleCars) }), source: 'sample' });
-    setGlobalModal('');
-    showNotice(missing ? '未入力項目があるサンプルに置き換えました。' : '通常のサンプルに置き換えました。');
-  }
-  function seedFormLinkedSample() {
-    const project = createProjectDomain({ getRoom: runtime.store.getSnapshot, settlement: runtime.store.domain.settlement });
-    runtime.store.command('restore', { value: project.createFormLinkedSampleData(), source: 'sample' });
-    setGlobalModal('');
-    showNotice('フォーム連携のサンプルに置き換えました。');
-  }
-  function seedSelectedSample() {
-    if (sampleType === 'reset') {
-      runtime.store.command('restore', { value: runtime.store.domain.canonical.emptyRoom(), source: 'reset' });
-      setGlobalModal('');
-      showNotice('企画データを空にしました。');
-      return;
-    }
-    if (sampleType === 'form') seedFormLinkedSample();
-    else seedSample(sampleType === 'missing');
-  }
   function changeView(nextToolId) {
     if (typeof nextToolId === 'number') nextToolId = tabs[nextToolId]?.id || 'tools';
     if (nextToolId === 'tools' && selection.tabId !== 'tools') lastProjectToolId.current = selection.tabId;
@@ -256,7 +232,7 @@ export default function App({ runtime }) {
   }
   return <Theme theme={theme} className="application">
     <Theme theme={theme} className="app-header-theme">
-      <AppHeader projectName={room.roomName} theme={theme} onShare={share} onRename={name => runtime.store.command('rename', { name })} onOpenUtility={openGlobalModal} onNavigateToProjects={() => window.location.assign(new URL(import.meta.env.BASE_URL, window.location.href))} debugSample={runtime.debugSample} />
+      <AppHeader projectName={room.roomName} theme={theme} utilityModalOpen={globalModal === 'sample'} onShare={share} onRename={name => runtime.store.command('rename', { name })} onOpenUtility={openGlobalModal} onNavigateToProjects={() => window.location.assign(new URL(import.meta.env.BASE_URL, window.location.href))} debugSample={runtime.debugSample} />
     </Theme>
     <Theme theme={contentTheme} className="main-surface" data-floating-menu-container>
     <main id="main-content" tabIndex={-1} aria-labelledby="project-heading">
@@ -303,9 +279,7 @@ export default function App({ runtime }) {
     </Modal>}
     {globalModal === 'overview' && <OverviewModal runtime={runtime} room={room} onNotice={showNotice} onClose={() => setGlobalModal('')} />}
     {globalModal === 'history' && <HistoryModal runtime={runtime} onNotice={showNotice} onClose={() => setGlobalModal('')} />}
-    {globalModal === 'sample' && <Modal className="app-modal sample-modal" open size="sm" closeButtonLabel="閉じる" modalHeading={sampleType === 'reset' ? '企画データを空にしますか？' : 'サンプルデータ'} primaryButtonText={sampleType === 'reset' ? '空にする' : 'サンプルに置き換える'} secondaryButtonText="キャンセル" onRequestSubmit={seedSelectedSample} onRequestClose={() => setGlobalModal('')} selectorPrimaryFocus="#sample-normal">
-      <div className="sample-form"><p>{sampleType === 'reset' ? '企画名、参加者、割り当て、精算情報を空にします。フォーム連携情報は保持されます。' : 'この企画の参加者・割り当て・精算データをサンプルに置き換えます。共有している端末にも反映されます。'}</p><RadioButtonGroup legendText="サンプルの種類" name="sample-type" valueSelected={sampleType} onChange={value => setSampleType(String(value))} orientation="vertical"><RadioButton id="sample-normal" labelText="通常のサンプル" value="normal" /><RadioButton id="sample-form" labelText="フォーム連携のサンプル" value="form" /><RadioButton id="sample-missing" labelText="未入力項目があるサンプル" value="missing" /><RadioButton id="sample-reset" labelText="企画データを空にする" value="reset" /></RadioButtonGroup>{(sampleType === 'normal' || sampleType === 'missing') && <Select id="sample-car-count" labelText="車の数" value={sampleCars} onChange={event => setSampleCars(event.target.value)}>{['2', '3', '4', '5'].map(value => <SelectItem key={value} value={value} text={`${value}台`} />)}</Select>}</div>
-    </Modal>}
+    {globalModal === 'sample' && <SampleProjectsModal onClose={() => setGlobalModal('')} />}
     {globalModal === 'bug' && <BugModal runtime={runtime} room={room} onNotice={showNotice} onClose={() => setGlobalModal('')} />}
     {notice && <div className="notification-region"><ToastNotification key={notice} kind={noticeKind(notice)} title={notice} subtitle="" caption="" timeout={noticeTimeout} onClose={() => { setNotice(current => current === notice ? '' : current); return true; }} lowContrast /></div>}
   </Theme>;

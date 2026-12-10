@@ -59,7 +59,7 @@ test('sample team allocation assigns everyone within the editor capacity for eve
   }
 });
 
-test('debug-sample URL forces isolated local-only storage even in production-configured runtime', async () => {
+test('historical debug fixtures stay isolated in the offline QA runtime', async () => {
   const priorWindow = globalThis.window;
   const session = storage();
   globalThis.window = { sessionStorage: session };
@@ -70,7 +70,7 @@ test('debug-sample URL forces isolated local-only storage even in production-con
     history,
     storage: local,
     crypto: globalThis.crypto,
-  }, { VITE_REACT_SYNC_MODE: 'production', VITE_REACT_FIREBASE_CONFIG: '{"projectId":"production"}' });
+  }, { VITE_REACT_SYNC_MODE: 'local' });
   try {
     runtime.start();
     assert.equal(runtime.debugSample, true);
@@ -86,4 +86,15 @@ test('debug-sample URL forces isolated local-only storage even in production-con
     if (priorWindow === undefined) delete globalThis.window;
     else globalThis.window = priorWindow;
   }
+});
+
+test('the production runtime cannot start a historical local-only sample', async () => {
+  const local = storage();
+  await assert.rejects(createRuntime({
+    location: { href: 'https://example.test/?debugSample=all-tools&room=EXISTING' },
+    history: { replaceState() { throw new Error('Unexpected room replacement'); } },
+    storage: local,
+    crypto: globalThis.crypto,
+  }, { VITE_REACT_SYNC_MODE: 'production', VITE_REACT_FIREBASE_CONFIG: '{"projectId":"production"}' }), /approved production project/);
+  assert.equal(local.keys().length, 0);
 });

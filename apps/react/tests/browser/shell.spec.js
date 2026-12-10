@@ -52,11 +52,11 @@ test('independent shell: overflow menu, project navigation, Japanese input, them
   const utilities = page.getByRole('menu', { name: 'その他の操作', exact: true });
   await expect(page.getByRole('button', { name: 'その他の操作', exact: true })).toHaveAttribute('aria-expanded', 'true');
   await expect(utilities.getByRole('menuitem', { name: '使い方', exact: true })).toBeVisible();
-  await expect(utilities.getByRole('menuitem', { name: 'サンプルデータ', exact: true })).toBeVisible();
+  await expect(utilities.getByRole('menuitem', { name: 'サンプル企画', exact: true })).toBeVisible();
   await expect(utilities.getByRole('menuitem', { name: '不具合を報告', exact: true })).toBeVisible();
   await expect(utilities.getByRole('menuitem')).toHaveText([
     '企画一覧へ', '企画名を変更', '使い方', '不具合を報告',
-    'サンプルデータ', '山歩会フォームメーカー（外部ツール）', '学務提出書類作成ツール（外部ツール）',
+    'サンプル企画', '山歩会フォームメーカー（外部ツール）', '学務提出書類作成ツール（外部ツール）',
   ]);
   await expect(utilities.getByRole('separator')).toHaveCount(2);
   await expect(utilities.getByRole('menuitem', { name: /テーマ|表示設定/ })).toHaveCount(0);
@@ -189,22 +189,36 @@ test('long project names wrap at phone widths without horizontal page scrolling'
   }
 });
 
-test('sample menu keeps the legacy form-linked sample action', async ({ page }) => {
-  await page.goto('/?room=REACT-FORM-SAMPLE');
+test('sample menu opens only the two ordinary examples in new tabs', async ({ page, context }) => {
+  const roomId = 'SAMPLE-ENTRY-UNCHANGED';
+  await page.goto(`/?room=${roomId}`);
+  const storageKey = `sanpo-react:v1:${roomId}:room`;
+  const before = await page.evaluate(key => localStorage.getItem(key), storageKey);
   await expect(page.getByRole('button', { name: '企画のリンクをコピー', exact: true })).toBeVisible();
   await page.getByRole('button', { name: 'その他の操作' }).click();
-  await page.getByRole('menuitem', { name: 'サンプルデータ' }).click();
-  const dialog = page.getByRole('dialog', { name: 'サンプルデータ' });
-  await expect(dialog.getByRole('radio', { name: 'フォーム連携のサンプル' })).toBeVisible();
-  await dialog.getByRole('radio', { name: 'フォーム連携のサンプル' }).check({ force: true });
-  await dialog.getByRole('button', { name: 'サンプルに置き換える' }).click();
-  await expect(page.getByText('フォーム連携のサンプルに置き換えました。')).toBeVisible();
-  await expect(page.locator('#project-heading')).toHaveText('フォーム連携テスト企画');
-  await page.getByRole('tab', { name: '参加者', exact: true }).click();
-  await expect(page.getByText(/応募者 5人/)).toBeVisible();
-  await expect(page.getByText('参加者確定後', { exact: true })).toBeVisible();
-  await expect(page.getByRole('button', { name: '発表文を作成', exact: true })).toBeVisible();
-  await expect(page.getByRole('button', { name: '学務書類用CSVを作成', exact: true })).toBeVisible();
+  await page.getByRole('menuitem', { name: 'サンプル企画' }).click();
+  const dialog = page.getByRole('dialog', { name: 'サンプル企画' });
+  await expect(dialog.getByRole('heading', { name: 'フォーム連携', exact: true })).toBeVisible();
+  await expect(dialog.getByRole('heading', { name: '手動登録', exact: true })).toBeVisible();
+  await expect(dialog.getByRole('link', { name: /の見本を開く/ })).toHaveCount(2);
+  await expect(dialog.getByRole('radio')).toHaveCount(0);
+  await expect(dialog.getByText(/架空です/)).toBeVisible();
+  const links = await dialog.getByRole('link', { name: /の見本を開く/ }).evaluateAll(nodes => nodes.map(node => ({ href: node.href, target: node.target, rel: node.rel })));
+  expect(links.map(link => new URL(link.href).searchParams.get('room'))).toEqual(['E2D46028', 'FBC8FADC']);
+  expect(links.every(link => link.target === '_blank' && link.rel.includes('noopener'))).toBe(true);
+  await context.route('https://mutoshiki.github.io/circle-kikaku-tools/**', route => route.fulfill({ status: 200, contentType: 'text/html', body: '<title>Local example navigation fixture</title>' }));
+  const popup = page.waitForEvent('popup');
+  await dialog.getByRole('link', { name: 'フォーム連携の見本を開く（別タブ）' }).click();
+  const opened = await popup;
+  await expect.poll(() => opened.url()).toContain('room=E2D46028');
+  expect(await opened.evaluate(() => document.title)).toBe('Local example navigation fixture');
+  await expect(page).toHaveURL(new RegExp(`room=${roomId}`));
+  expect(await page.evaluate(key => localStorage.getItem(key), storageKey)).toBe(before);
+  await opened.close();
+  await page.keyboard.press('Escape');
+  await expect(dialog).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'その他の操作' })).toBeFocused();
+  expect(await page.evaluate(key => localStorage.getItem(key), storageKey)).toBe(before);
   await page.goto('/?debugSample=all-tools&view=participants&room=DEBUG-SHELL-SAMPLE');
   await expect(page.getByRole('button', { name: '企画のリンクをコピー', exact: true })).toHaveCount(0);
 });

@@ -1,5 +1,6 @@
 import { test, expect } from '@playwright/test';
 import { revealVehicleExpenseActions } from './settlement-smoke-actions.mjs';
+import { createAllocatedNormalLotteryRoom } from '../helpers/normal-lottery-room.mjs';
 function shot(page, testInfo, number, name) {
   const path = testInfo.outputPath(`${String(number).padStart(2, '0')}-${name}.png`);
   return page.mouse.move(1, 1).then(() => page.screenshot({ path }));
@@ -26,22 +27,13 @@ async function cancelDialog(page) {
   if (await cancel.count()) await cancel.click({ force: true });
   else await dialog.getByRole('button', { name: '戻る', exact: true }).click({ force: true });
 }
-async function seedSample(page) {
-  await openMenu(page);
-  await page.getByRole('menuitem', { name: 'サンプルデータ', exact: true }).click();
-  const dialog = page.getByRole('dialog', { name: 'サンプルデータ' });
-  await expect(dialog).toBeVisible();
-  await dialog.getByRole('radio', { name: '通常のサンプル', exact: true }).check({ force: true });
-  await dialog.getByRole('button', { name: 'サンプルに置き換える', exact: true }).click();
-  await expect(page.getByText('通常のサンプルに置き換えました。')).toBeVisible();
-}
-async function seedFormSample(page) {
-  await openMenu(page);
-  await page.getByRole('menuitem', { name: 'サンプルデータ', exact: true }).click();
-  const dialog = page.getByRole('dialog', { name: 'サンプルデータ' });
-  await dialog.getByRole('radio', { name: 'フォーム連携のサンプル', exact: true }).check({ force: true });
-  await dialog.getByRole('button', { name: 'サンプルに置き換える', exact: true }).click();
-  await expect(page.getByText('フォーム連携のサンプルに置き換えました。')).toBeVisible();
+async function seedSample(page, room, cars = 4) {
+  const value = createAllocatedNormalLotteryRoom({ cars });
+  await page.evaluate(({ key, room }) => localStorage.setItem(key, JSON.stringify(room)), {
+    key: `sanpo-react:v1:${room}:room`, room: value,
+  });
+  await page.reload();
+  await expect(page.getByRole('tab', { name: '参加者', exact: true })).toBeVisible();
 }
 async function reopen(page, room) {
   await page.goto(`/?room=${room}`);
@@ -82,19 +74,19 @@ test('capture reachable React UI audit states', async ({ page }, testInfo) => {
     await closeModal(page);
     await page.goto(`/?room=${room}`);
     await openMenu(page);
-    await page.getByRole('menuitem', { name: 'サンプルデータ', exact: true }).click();
-    await shot(page, testInfo, 4, 'sample-data-modal');
-    const sample = page.getByRole('dialog', { name: 'サンプルデータ' });
-    await sample.getByRole('radio', { name: '未入力項目があるサンプル', exact: true }).check({ force: true });
-    await sample.getByRole('button', { name: 'サンプルに置き換える', exact: true }).click();
-    await shot(page, testInfo, 5, 'sample-missing-toast');
+    await page.getByRole('menuitem', { name: 'サンプル企画', exact: true }).click();
+    await shot(page, testInfo, 4, 'sample-projects-modal');
+    const sample = page.getByRole('dialog', { name: 'サンプル企画' });
+    await expect(sample.getByRole('heading', { name: 'フォーム連携', exact: true })).toBeVisible();
+    await expect(sample.getByRole('heading', { name: '手動登録', exact: true })).toBeVisible();
+    await expect(sample.getByRole('radio')).toHaveCount(0);
+    await expect(sample.getByRole('link', { name: /の見本を開く/ })).toHaveCount(2);
     await closeModal(page);
 
-    await reopen(page, room);
+    await seedSample(page, room, 4);
+    await shot(page, testInfo, 5, 'ordinary-four-car-room');
     await page.getByRole('tab', { name: '参加者', exact: true }).click();
-    await shot(page, testInfo, 6, 'participants-missing-sample');
-
-    await seedSample(page);
+    await shot(page, testInfo, 6, 'participants-four-car-room');
     console.log('AUDIT participants normal seeded');
     await page.getByRole('tab', { name: '参加者', exact: true }).click();
     await shot(page, testInfo, 9, 'participants-default');

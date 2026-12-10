@@ -153,7 +153,7 @@ export function createLocalRuntime({ location, history, storage, crypto, transpo
 
 export async function createRuntime(options, env = import.meta.env || {}) {
   const requestedUrl = new URL(options.location.href);
-  if (requestedUrl.searchParams.get('debugSample') === 'all-tools') {
+  if (env.VITE_REACT_SYNC_MODE !== 'production' && requestedUrl.searchParams.get('debugSample') === 'all-tools') {
     const idKey = 'sanpo-debug-sample:all-tools:room:v3';
     let roomId = '';
     try { roomId = options.storage.getItem(idKey) || ''; } catch {}

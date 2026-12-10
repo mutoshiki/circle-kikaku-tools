@@ -11,13 +11,14 @@ const externalTools = [
   { name: '学務提出書類作成ツール（外部ツール）', href: 'https://github.com/mutoshiki/sampokai-submission-builder/releases' },
 ];
 
-export default function AppHeader({ projectName, theme, onShare, onRename, onOpenUtility, onNavigateToProjects, debugSample = false }) {
+export default function AppHeader({ projectName, theme, onShare, onRename, onOpenUtility, onNavigateToProjects, utilityModalOpen = false, debugSample = false }) {
   const [utilityOpen, setUtilityOpen] = useState(false);
   const [renameOpen, setRenameOpen] = useState(false);
   const [draftName, setDraftName] = useState('');
   const [renameError, setRenameError] = useState('');
   const utilityButton = useRef(null);
   const firstMenuItem = useRef(null);
+  const utilityModalWasOpen = useRef(false);
   const composing = useRef(false);
   const isProject = projectName !== undefined;
   const displayName = String(projectName || '').trim() || '企画名未設定';
@@ -83,6 +84,11 @@ export default function AppHeader({ projectName, theme, onShare, onRename, onOpe
     return () => document.removeEventListener('keydown', closeOnEscape, true);
   }, [utilityOpen]);
 
+  useEffect(() => {
+    if (utilityModalWasOpen.current && !utilityModalOpen) requestAnimationFrame(() => utilityButton.current?.focus());
+    utilityModalWasOpen.current = utilityModalOpen;
+  }, [utilityModalOpen]);
+
   return <>
   <Header aria-label={isProject ? `${displayName}のヘッダー` : 'サークル企画ツール'} className="app-header">
     <SkipToContent href="#main-content">メインコンテンツへ移動</SkipToContent>
@@ -100,7 +106,7 @@ export default function AppHeader({ projectName, theme, onShare, onRename, onOpe
             <MenuItemDivider />
             <MenuItem label="使い方" onClick={() => openUtility('guide')} />
             <MenuItem label="不具合を報告" onClick={() => openUtility('bug')} />
-            <MenuItem label="サンプルデータ" onClick={() => openUtility('sample')} />
+            <MenuItem label="サンプル企画" onClick={() => openUtility('sample')} />
             <MenuItemDivider />
             {externalTools.map(tool => <MenuItem key={tool.href} label={tool.name} onClick={() => openExternalTool(tool.href)} />)}
           </Menu>

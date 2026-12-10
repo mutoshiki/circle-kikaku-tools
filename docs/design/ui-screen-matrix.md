@@ -1,5 +1,13 @@
 # Integrated project screen and state matrix
 
+### 2026-12-10 ordinary sample projects
+
+The sample entry now contains only two prepared ordinary rooms: a form-linked example and a manually registered example. Each opens in a separate tab; the current project remains unchanged. The entry identifies names/costs as fictional, says edits are shared, and explains the new-tab behavior. It no longer injects local sample data into the current room.
+
+Evidence: `sample-projects.spec.js` passed 4/4 in Chromium/WebKit desktop/mobile. It verifies the two destinations, `_blank`/`noopener`/`noreferrer`, unchanged source room URL and local snapshot, Escape/focus return, keyboard activation, and no horizontal overflow. The sample dialog was checked at 390×667 and 1280×900, light/dark; Carbon heading/body computed styles matched 14px/600/~18px and 14px/400/20px respectively. Physical devices, manual zoom, and screen-reader behavior were not tested.
+
+The form-linked production room `E2D46028` contains 25 real form answers and 20 confirmed people across 4 full cars. The manual room `FBC8FADC` contains 25 people across 5 full cars. The `sample-projects.spec.js` interception returns title-only HTML: it checks link destinations, separate tabs, and that the source room remains unchanged. It does not test either room's load or shared saves; those are separate Emulator and final production side-browser checks. No production writes occur in the automated test suite.
+
 ### 2026-12-10 organizer answers and role
 
 Owners: Portal package `OrganizerAnswerFields.jsx` / `FormMakerWorkspace.jsx`, Circle `Participants.jsx` / `ParticipantLottery.jsx`. Form creation adds one optional checkbox; normal participant answers and vehicle fields appear only when requested. A normal Google Form response is stored before first sync. Organizer tags accompany names, alongside the driver tag when applicable. Organizers remain mandatory independently of selected vehicles. Partial/unknown organizer registration is named in the current-form panel; uncertain submissions are not replayed. Existing count/roster/vehicle impact dialogs are retained; no new modal.
