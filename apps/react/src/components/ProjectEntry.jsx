@@ -111,10 +111,16 @@ export default function ProjectEntry({ storage = window.localStorage, crypto = w
       const roomId = crypto.randomUUID().replaceAll('-', '').slice(0, 8).toUpperCase();
       const workspace = createTemplateWorkspace({ templateId, customTools });
       const intentKey = creationIntentKey(roomId);
-      const initialAction = quickStart?.initialAction;
+      const requestedToolId = TOOL_REGISTRY.find(tool => tool.view === quickStart?.view)?.id;
+      const requestedToolAvailable = requestedToolId && workspace.tools[requestedToolId]?.enabled && workspace.tools[requestedToolId]?.pinned;
+      const startingToolId = requestedToolAvailable ? requestedToolId : resolveInitialTool(workspace);
+      const initialActionToolId = quickStart?.initialAction === 'register' ? 'participants' : quickStart?.initialAction === 'count-only' ? 'settlement' : null;
+      const initialAction = initialActionToolId && workspace.tools[initialActionToolId]?.enabled && workspace.tools[initialActionToolId]?.pinned
+        ? quickStart.initialAction
+        : undefined;
       storage.setItem(intentKey, JSON.stringify({ roomId, roomName: roomName.trim(), workspace, ...(initialAction ? { initialAction } : {}) }));
       const url = projectUrl(roomId);
-      url.searchParams.set('view', quickStart?.view || viewForTool.get(resolveInitialTool(workspace)) || 'tools');
+      url.searchParams.set('view', viewForTool.get(startingToolId) || 'tools');
       window.location.assign(url);
     } catch {
       setError('企画を作成できませんでした。ブラウザーの保存設定を確認してください。');
@@ -131,7 +137,7 @@ export default function ProjectEntry({ storage = window.localStorage, crypto = w
         <Column sm={4} md={8} lg={{ span: 12, start: 3 }} xlg={{ span: 12, start: 3 }} max={{ span: 12, start: 3 }}>
           {mode === 'create' ? <section className="project-entry-panel" aria-labelledby="project-entry-heading">
             <SectionHeading as="h1" className="project-entry-heading" id="project-entry-heading" title="新しい企画" actions={<Button kind="ghost" size="sm" onClick={() => window.location.assign(new URL(import.meta.env.BASE_URL, window.location.href))}>企画一覧へ戻る</Button>} />
-            {quickStart && <div className="project-entry-quick-start-note"><strong>{quickStart.label}</strong><p>{quickStart.description}企画名は後から変更できます。</p></div>}
+            {quickStart && <div className="project-entry-quick-start-note"><strong>{templateId === quickStart.templateId ? quickStart.label : TEMPLATE_REGISTRY[templateId]?.label || quickStart.label}</strong><p>{templateId === quickStart.templateId ? quickStart.description : '選択したテンプレートのタブから開始します。'}企画名は後から変更できます。</p></div>}
             <form className="project-create-form" onSubmit={createProject}>
               <TextInput id="new-project-name" labelText="企画名（任意）" helperText={templateId === 'circle-event'
                 ? '設定した企画名は応募フォームに引き継がれます。未設定でもフォーム作成時に入力できます。'

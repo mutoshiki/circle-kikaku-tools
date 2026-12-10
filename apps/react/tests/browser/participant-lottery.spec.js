@@ -105,16 +105,19 @@ test('zero-person confirmation has its own empty state',async({page})=>{
  await expect(page.getByText('参加者は0人で確定しています。「参加者を抽選」から変更できます。',{exact:true})).toBeVisible();
 });
 
-test('duplicate applicant names remain separate and are flagged for review', async ({ page }) => {
+test('duplicate applicant names remain separate and are flagged for review', async ({ page }, testInfo) => {
+ if (testInfo.project.name.includes('mobile')) await page.setViewportSize({ width: 390, height: 667 });
  const roomId = 'LOTTERY-DUPLICATE-NAMES';
  const room = createNormalLotteryRoom();
- room.meta.applicationSync.applicants['driver-2'].name = room.meta.applicationSync.applicants['driver-1'].name;
+ room.meta.applicationSync.applicants['driver-1'].name = '佐藤 太郎';
+ room.meta.applicationSync.applicants['driver-2'].name = '佐藤  太郎';
  const key = `sanpo-react:v1:${roomId}:room`;
  await page.addInitScript(({ key, room }) => localStorage.setItem(key, JSON.stringify(room)), { key, room });
  await page.goto(`/?room=${roomId}&view=participants`);
  await expect(page.getByText('同じ氏名の応募者がいます', { exact: true })).toBeVisible();
  const duplicateRows = page.locator('.participant-row').filter({ hasText: '佐藤 太郎' });
  await expect(duplicateRows).toHaveCount(2);
+ await expect(duplicateRows.getByText('同名', { exact: true })).toHaveCount(2);
  await page.getByRole('button', { name: '参加者を抽選', exact: true }).click();
  await expect(page.locator('.lottery-settings')).toHaveCount(1);
  await expect(page.getByText('同名の回答と参加者の対応を確認してください。フォームの表示名を区別してからやり直してください。', { exact: true })).toBeVisible();
@@ -132,4 +135,50 @@ test('an unknown linked-form response count does not claim that there are no app
  await page.goto(`/?room=${roomId}&view=participants`);
  await expect(page.getByRole('heading', { name: '応募者数を確認できません', exact: true })).toBeVisible();
  await expect(page.getByRole('heading', { name: '応募フォームへの回答はまだありません', exact: true })).toHaveCount(0);
+});
+
+test('an unknown linked-form count stays unknown when a manual participant is present', async ({ page }, testInfo) => {
+ if (testInfo.project.name.includes('mobile')) await page.setViewportSize({ width: 390, height: 667 });
+ const roomId = 'LOTTERY-UNKNOWN-COUNT-WITH-MANUAL';
+ const store = createRoomStore({ initial: {} });
+ store.command('rename', { name: '応募数未確認の手入力企画' });
+ store.command('addParticipants', { people: [{ name: '手入力参加者 一郎' }] });
+ store.receiveApplicationMetadata({ kind: 'formApplicationSync', version: 2, formId: 'unknown-with-manual', formUrl: 'https://docs.google.com/forms/d/unknown-count/viewform', applicants: {} });
+ const key = `sanpo-react:v1:${roomId}:room`;
+ await page.addInitScript(({ key, room }) => localStorage.setItem(key, JSON.stringify(room)), { key, room: store.getSnapshot() });
+ await page.goto(`/?room=${roomId}&view=participants`);
+ await expect(page.getByRole('heading', { name: /応募者数未確認/ })).toBeVisible();
+ await expect(page.getByText('応募者 0人', { exact: true })).toHaveCount(0);
+ await expect(page.locator('.section-heading h2')).toContainText('参加者 1人');
+ await expect(page.getByText('手入力参加者 一郎', { exact: true })).toBeVisible();
+});
+
+test('a confirmed zero response count stays distinct from an unknown count with a manual participant', async ({ page }, testInfo) => {
+ if (testInfo.project.name.includes('mobile')) await page.setViewportSize({ width: 390, height: 667 });
+ const roomId = 'LOTTERY-KNOWN-ZERO-WITH-MANUAL';
+ const store = createRoomStore({ initial: {} });
+ store.command('rename', { name: '応募0件の手入力企画' });
+ store.command('addParticipants', { people: [{ name: '手入力参加者 三郎' }] });
+ store.receiveApplicationMetadata({ kind: 'formApplicationSync', version: 2, formId: 'zero-with-manual', formUrl: 'https://docs.google.com/forms/d/zero/viewform', responseCount: 0, applicants: {} });
+ const key = `sanpo-react:v1:${roomId}:room`;
+ await page.addInitScript(({ key, room }) => localStorage.setItem(key, JSON.stringify(room)), { key, room: store.getSnapshot() });
+ await page.goto(`/?room=${roomId}&view=participants`);
+ await expect(page.locator('.section-heading h2')).toContainText('応募者 0人');
+ await expect(page.getByText('応募者数未確認', { exact: true })).toHaveCount(0);
+ await expect(page.getByText('応募者を読み込んでいます', { exact: true })).toHaveCount(0);
+});
+
+test('a known response count remains visible while applicant rows are pending beside a manual participant', async ({ page }, testInfo) => {
+ if (testInfo.project.name.includes('mobile')) await page.setViewportSize({ width: 390, height: 667 });
+ const roomId = 'LOTTERY-KNOWN-COUNT-PENDING-WITH-MANUAL';
+ const store = createRoomStore({ initial: {} });
+ store.command('rename', { name: '応募行読込待ちの手入力企画' });
+ store.command('addParticipants', { people: [{ name: '手入力参加者 二郎' }] });
+ store.receiveApplicationMetadata({ kind: 'formApplicationSync', version: 2, formId: 'pending-with-manual', formUrl: 'https://docs.google.com/forms/d/pending/viewform', responseCount: 24, applicants: {} });
+ const key = `sanpo-react:v1:${roomId}:room`;
+ await page.addInitScript(({ key, room }) => localStorage.setItem(key, JSON.stringify(room)), { key, room: store.getSnapshot() });
+ await page.goto(`/?room=${roomId}&view=participants`);
+ await expect(page.getByRole('heading', { name: /応募者 24人/ })).toBeVisible();
+ await expect(page.getByText('応募者を読み込んでいます', { exact: true })).toBeVisible();
+ await expect(page.getByText('応募者 0人', { exact: true })).toHaveCount(0);
 });

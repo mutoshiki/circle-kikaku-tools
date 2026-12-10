@@ -123,6 +123,7 @@ export default function App({ runtime }) {
   const countOnlySettlementRequestId = useRef(initialCountOnlyRequest || 0);
   const [participantRegistrationRequest, setParticipantRegistrationRequest] = useState(initialRegistrationRequest);
   const participantRegistrationRequestId = useRef(initialRegistrationRequest || 0);
+  const participantRosterFocusPending = useRef(false);
   const participantStartRef = useRef(null);
   const [settlementSettingsEdit, setSettlementSettingsEdit] = useState(null);
   const [settlementSettingsLauncher, setSettlementSettingsLauncher] = useState(null);
@@ -154,11 +155,22 @@ export default function App({ runtime }) {
     setVisitedToolIds(current => current.has(nextToolId) ? current : new Set([...current, nextToolId]));
     const url = new URL(location.href);
     url.searchParams.delete('allocation');
-    const requested = tabs.find(tool => tool.id === nextToolId) || (workspaceSnapshot.workspace.tools[nextToolId]?.enabled ? { view: nextToolId } : null);
+    const requested = TOOL_REGISTRY.find(tool => tool.id === nextToolId);
     url.searchParams.set('view', requested?.view || (nextToolId === 'tools' ? 'tools' : 'seisan'));
     const editorNavigation = nextToolId === 'tools' || activeToolId === 'tools';
     history[editorNavigation ? 'pushState' : 'replaceState'](history.state, '', `${url.pathname}${url.search}${url.hash}`);
   }
+  function openApplicants() {
+    participantRosterFocusPending.current = true;
+    changeView('participants');
+  }
+  useEffect(() => {
+    if (!participantRosterFocusPending.current || activeToolId !== 'participants') return;
+    const heading = document.getElementById('participants-heading');
+    if (!heading || !heading.getClientRects().length) return;
+    participantRosterFocusPending.current = false;
+    window.requestAnimationFrame(() => heading.isConnected && heading.focus());
+  }, [activeToolId, selection.tabId, selection.hiddenToolId]);
   function openSettlementSettings({ standalone = false, launcherButtonRef = null } = {}) {
     setSettlementSettingsLauncher(launcherButtonRef);
     setSettlementSettingsEdit(beginSettlementEdit(runtime.store, { standalone }));
@@ -259,12 +271,12 @@ export default function App({ runtime }) {
           <ToolManager workspaceSnapshot={workspaceSnapshot} workspaceSync={runtime.workspace} highlightedToolId={selection.hiddenToolId} onReturnToProject={returnFromTabEditor} />
           {selection.hiddenToolId === 'participants' && <div className="project-tool-panel">{renderParticipants()}</div>}
           {optionalTools.filter(item => visitedToolIds.has(item.id) && workspaceSnapshot.workspace.tools[item.id]?.pinned !== true).map(item => <div className="project-tool-panel" key={item.id} hidden={selection.hiddenToolId !== item.id}>
-            <ExternalToolWorkspace toolId={item.id} runtime={runtime} room={room} onNotice={showNotice} onViewApplicants={() => changeView('participants')} active={false} />
+            <ExternalToolWorkspace toolId={item.id} runtime={runtime} room={room} onNotice={showNotice} onViewApplicants={openApplicants} onRegisterParticipants={openParticipantRegistration} active={false} />
           </div>)}
         </div>) : tool.id === 'participants' ? renderParticipants()
                 : tool.id === 'car' || tool.id === 'team' ? <Allocation runtime={runtime} room={room} type={tool.id} onNotice={showNotice} onParticipants={openParticipantRegistration} roomStatus={syncStatus} />
                 : tool.id === 'settlement' ? <Settlement runtime={runtime} room={room} onNotice={showNotice} onOpenParticipantRegistration={openParticipantRegistration} onOpenSettings={openSettlementSettings} onOpenCarSetup={() => changeView('car')} carTabEnabled={tabs.some(item => item.id === 'car')} participantStartRef={participantStartRef} openSettingsRequestId={countOnlySettlementRequest} onSettingsRequestHandled={consumeCountOnlySettlementRequest} roomStatus={syncStatus} />
-                : <ExternalToolWorkspace toolId={tool.id} runtime={runtime} room={room} onNotice={showNotice} onViewApplicants={() => changeView('participants')} active={tool.id === activeToolId} />}
+                : <ExternalToolWorkspace toolId={tool.id} runtime={runtime} room={room} onNotice={showNotice} onViewApplicants={openApplicants} onRegisterParticipants={openParticipantRegistration} active={tool.id === activeToolId} />}
                 </>}
               </TabPanel>)}
             </TabPanels>

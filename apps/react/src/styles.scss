@@ -453,6 +453,9 @@ body { margin: 0; font-family: 'IBM Plex Sans JP', 'IBM Plex Sans', sans-serif; 
 .project-tools-panel [hidden] { display: none !important; }
 .project-tool-panel > .cds--btn,
 .external-tool-workspace > .cds--btn { justify-self: start; }
+.form-maker-manual-registration { display: grid; justify-items: start; gap: var(--cds-spacing-03, .5rem); border-block-start: 1px solid var(--cds-border-subtle); padding-block-start: var(--cds-spacing-05, 1rem); }
+.form-maker-manual-registration p { margin: 0; color: var(--cds-text-secondary); }
+.form-maker-manual-registration .cds--btn { min-block-size: var(--sanpo-ui-touch-target, 2.75rem); }
 @media (max-width: 671px) {
   .project-tool-setting { align-items: center; padding-block: var(--cds-spacing-03, .5rem); }
   .project-tool-setting__actions { justify-content: flex-end; }

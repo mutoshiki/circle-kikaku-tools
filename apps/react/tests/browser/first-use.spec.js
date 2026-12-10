@@ -38,6 +38,32 @@ for (const flow of starts) {
   });
 }
 
+test('application intent follows the selected personal template instead of opening a missing form tab', async ({ page }, testInfo) => {
+  if (testInfo.project.name.includes('mobile')) await page.setViewportSize({ width: 390, height: 667 });
+  await page.goto('/?screen=create&start=application');
+  await page.locator('label[for="template-personal"]').click();
+  await expect(page.locator('.project-entry-quick-start-note strong')).toHaveText('個人利用');
+  await page.getByRole('textbox', { name: '企画名（任意）' }).fill('個人利用の募集意図確認');
+  await page.getByRole('button', { name: '企画を作成', exact: true }).click();
+  await expect(page.getByRole('tab', { name: '参加者', exact: true })).toHaveAttribute('aria-selected', 'true');
+  await expect(page.getByRole('tab', { name: 'タブを編集', exact: true })).toHaveAttribute('aria-selected', 'false');
+  await expect(page.getByRole('tab', { name: '応募フォーム', exact: true })).toHaveCount(0);
+  await expect(page.getByRole('form', { name: '応募フォームの作成' })).toHaveCount(0);
+});
+
+test('application intent with a custom participant-only template opens the selected tool', async ({ page }, testInfo) => {
+  if (testInfo.project.name.includes('mobile')) await page.setViewportSize({ width: 390, height: 667 });
+  await page.goto('/?screen=create&start=application');
+  await page.locator('label[for="template-custom"]').click();
+  await expect(page.locator('.project-entry-quick-start-note strong')).toHaveText('カスタム');
+  await page.getByRole('checkbox', { name: '参加者', exact: true }).check({ force: true });
+  await page.getByRole('textbox', { name: '企画名（任意）' }).fill('カスタム募集意図確認');
+  await page.getByRole('button', { name: '企画を作成', exact: true }).click();
+  await expect(page.getByRole('tab', { name: '参加者', exact: true })).toHaveAttribute('aria-selected', 'true');
+  await expect(page.getByRole('tab', { name: 'タブを編集', exact: true })).toHaveAttribute('aria-selected', 'false');
+  await expect(page.getByRole('tab', { name: '応募フォーム', exact: true })).toHaveCount(0);
+});
+
 test('an existing deep link opens its requested tool without the first-use entry', async ({ page }) => {
   await page.goto('/?room=FIRST-USE-EXISTING&view=car');
   await expect(page.getByRole('tab', { name: '車割', exact: true })).toHaveAttribute('aria-selected', 'true');

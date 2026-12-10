@@ -699,6 +699,59 @@ test('a linked form with responses offers a direct route to the applicant roster
   await expect(page.getByText('応募者 花子', { exact: true })).toBeVisible();
 });
 
+test('opening applicants from a form keeps the roster preview addressable when its tab is hidden', async ({ page }, testInfo) => {
+  if (testInfo.project.name.includes('mobile')) await page.setViewportSize({ width: 390, height: 667 });
+  const roomId = 'PROJECT-HIDDEN-PARTICIPANTS-ROUTE';
+  const room = structuredClone(fixture);
+  room.roomName = '非表示名簿の確認';
+  room.participants = {};
+  room.cars = [];
+  room.waiting = [];
+  room.meta = { ...room.meta, applicationSync: {
+    kind: 'formApplicationSync', version: 2, projectId: roomId,
+    formUrl: 'https://docs.google.com/forms/d/e/HiddenApplicantsForm123/viewform', responseCount: 24,
+    applicants: { response1: { name: '応募者 確認', grade: 2, canDrive: false, capacity: 0 } },
+  } };
+  const roomKey = `sanpo-react:v1:${roomId}:room`;
+  const workspace = createTemplateWorkspace({ templateId: 'custom', customTools: ['application-form'] });
+  await page.addInitScript(({ roomKey, room, workspaceKey, workspace }) => {
+    localStorage.setItem(roomKey, JSON.stringify(room));
+    localStorage.setItem(workspaceKey, JSON.stringify(workspace));
+  }, { roomKey, room, workspaceKey: workspaceCacheKey(roomId), workspace });
+  await page.goto(`/?room=${roomId}&view=application-form`);
+  const currentForm = page.getByRole('region', { name: 'この企画の応募フォーム' });
+  await expect(currentForm.getByRole('button', { name: '応募者を見る', exact: true })).toBeVisible();
+  await currentForm.getByRole('button', { name: '応募者を見る', exact: true }).click();
+  await expect.poll(() => new URL(page.url()).searchParams.get('view')).toBe('participants');
+  await expect(page.getByRole('heading', { name: 'タブを編集', exact: true })).toBeVisible();
+  await expect(page.getByText('応募者 確認', { exact: true })).toBeVisible();
+  await expect(page.locator('#participants-heading')).toBeFocused();
+  await page.reload();
+  await expect(page.getByText('応募者 確認', { exact: true })).toBeVisible();
+});
+
+test('a direct application-form link offers participant registration without creating a form', async ({ page }, testInfo) => {
+  if (testInfo.project.name.includes('mobile')) await page.setViewportSize({ width: 390, height: 667 });
+  const roomId = 'DIRECT-FORM-MANUAL-REGISTER';
+  const room = structuredClone(fixture);
+  room.roomName = '手動登録への直接導線';
+  room.participants = {};
+  room.cars = [];
+  room.waiting = [];
+  delete room.meta.applicationSync;
+  const roomKey = `sanpo-react:v1:${roomId}:room`;
+  await page.addInitScript(({ roomKey, room, workspaceKey, workspace }) => {
+    localStorage.setItem(roomKey, JSON.stringify(room));
+    localStorage.setItem(workspaceKey, JSON.stringify(workspace));
+  }, { roomKey, room, workspaceKey: workspaceCacheKey(roomId), workspace: createTemplateWorkspace({ templateId: 'circle-event' }) });
+  await page.goto(`/?room=${roomId}&view=application-form`);
+  await expect(page.getByRole('form', { name: '応募フォームの作成' })).toBeVisible();
+  await page.getByRole('button', { name: 'フォームを使わず参加者を登録', exact: true }).click();
+  await expect(page.getByRole('tab', { name: '参加者', exact: true })).toHaveAttribute('aria-selected', 'true');
+  await expect(page.getByRole('dialog', { name: '参加者を登録' })).toBeVisible();
+  await expect(page.getByRole('form', { name: '応募フォームの作成' })).toHaveCount(0);
+});
+
 test('offline form maker preview explains that creation is unavailable without implying recovery timing', async ({ page }) => {
   await page.addInitScript(() => {
     window.__REACT_EXTERNAL_ADAPTERS__ = {

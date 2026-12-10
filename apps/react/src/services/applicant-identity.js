@@ -1,3 +1,7 @@
+export function normalizeApplicantName(value) {
+  return String(value || '').normalize('NFKC').replace(/\s/gu, '').toLocaleLowerCase('ja');
+}
+
 export function applicantIdentity(room, responseKey, applicant, applicants) {
   const mappedId = String(room.meta?.applicantParticipantIds?.[responseKey] || '');
   if (mappedId) return {
