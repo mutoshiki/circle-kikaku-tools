@@ -1,6 +1,6 @@
 import ParticipantLottery from './ParticipantLottery.jsx';
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
-import { Button, ContainedList, ContainedListItem, IconButton, Search, Select, SelectItem, Tag, OverflowMenu, OverflowMenuItem, Modal } from '@carbon/react';
+import { Button, ContainedList, ContainedListItem, IconButton, Search, Select, SelectItem, Tag, OverflowMenu, OverflowMenuItem, Modal, InlineNotification } from '@carbon/react';
 import { Add, SettingsAdjust } from '@carbon/icons-react';
 import ParticipantEditor from './ParticipantEditor.jsx';
 import RegistrationModal from './RegistrationModal.jsx';
@@ -62,6 +62,19 @@ export default function Participants({ runtime, room, onNotice, onOpenCountOnlyS
   const participantCount = Object.keys(room.participants).length;
   const initialEmpty = participantCount === 0 && !application;
   const noResponses = Boolean(application && participantCount === 0 && entries.length === 0);
+  const responseCount = Number.isFinite(Number(application?.responseCount)) && application?.responseCount !== null && application?.responseCount !== undefined
+    ? Math.max(0, Number(application.responseCount))
+    : null;
+  const duplicateApplicantNames = (() => {
+    const names = new Map();
+    for (const [, applicant] of entries) {
+      const name = String(applicant?.name || '').trim();
+      const key = name.normalize('NFKC').toLocaleLowerCase('ja');
+      if (!key) continue;
+      names.set(key, { name, count: (names.get(key)?.count || 0) + 1 });
+    }
+    return [...names.values()].filter(item => item.count > 1);
+  })();
   const rows = [
     ...entries.map(([key, applicant]) => {
       const id = runtime.store.participantIdForApplicant(key, applicant);
@@ -143,7 +156,7 @@ export default function Participants({ runtime, room, onNotice, onOpenCountOnlyS
   if (lotteryOpen && application) return <ParticipantLottery runtime={runtime} room={room} onNotice={onNotice} onClose={() => { setLotteryOpen(false); window.requestAnimationFrame(() => participantsHeadingRef.current?.focus()); }} />;
   return <section className="participants-page" aria-label="参加者">
     {initialEmpty ? <InitialEmptyState headingId="participants-initial-heading" title="参加者が登録されていません" description={formToolEnabled ? '応募フォームを作成するか、参加者を手動で追加できます。' : '名前を登録すると、車割・班割・精算に使えます。'} primaryAction={formToolEnabled ? { label: '応募フォームを作成', onClick: onOpenApplicationForm } : { label: '参加者を追加', buttonRef: participantStartRef, onClick: event => openRegistration(event.currentTarget) }} alternateAction={formToolEnabled ? { label: '参加者を手動で追加', buttonRef: participantStartRef, onClick: event => openRegistration(event.currentTarget) } : { label: '人数だけで精算', onClick: onOpenCountOnlySettlement }} tertiaryAction={formToolEnabled ? { label: '人数だけで精算', onClick: onOpenCountOnlySettlement } : undefined} roomStatus={roomStatus} />
-      : noResponses ? <InitialEmptyState headingId="participants-initial-heading" title={Number(application.responseCount || 0) > 0 ? '応募者を読み込んでいます' : '応募フォームへの回答はまだありません'} description={Number(application.responseCount || 0) > 0 ? 'フォームの回答を参加者タブに反映しています。' : publicFormUrl ? '応募リンクを共有すると、届いた回答をここで確認できます。' : '応募フォームは連携済みですが、応募リンクを確認できません。'} primaryAction={publicFormUrl ? { label: '応募リンクをコピー', onClick: onCopyApplicationLink } : { label: '参加者を追加', buttonRef: participantStartRef, onClick: event => openRegistration(event.currentTarget) }} alternateAction={publicFormUrl ? { label: '参加者を追加', buttonRef: participantStartRef, onClick: event => openRegistration(event.currentTarget) } : undefined} roomStatus={roomStatus} /> : <>
+      : noResponses ? <InitialEmptyState headingId="participants-initial-heading" title={responseCount === null ? '応募者数を確認できません' : responseCount > 0 ? '応募者を読み込んでいます' : '応募フォームへの回答はまだありません'} description={responseCount === null ? '回答状況は未確認です。フォーム連携の状態を確認してください。' : responseCount > 0 ? 'フォームの回答を参加者タブに反映しています。' : publicFormUrl ? '応募リンクを共有すると、届いた回答をここで確認できます。' : '応募フォームは連携済みですが、応募リンクを確認できません。'} primaryAction={publicFormUrl ? { label: '応募リンクをコピー', onClick: onCopyApplicationLink } : { label: '参加者を追加', buttonRef: participantStartRef, onClick: event => openRegistration(event.currentTarget) }} alternateAction={publicFormUrl ? { label: '参加者を追加', buttonRef: participantStartRef, onClick: event => openRegistration(event.currentTarget) } : undefined} roomStatus={roomStatus} /> : <>
     <SectionHeading className="section-heading" id="participants-heading" ref={participantsHeadingRef} titleTabIndex={-1}
       title={application ? <>応募者 {entries.length}人　参加者 <span>{participantCount}人</span></> : <>参加者 {participantCount}人</>}
       actions={<div className="inline-actions participant-heading-actions">
@@ -156,6 +169,7 @@ export default function Participants({ runtime, room, onNotice, onOpenCountOnlyS
       </div>
       {activeFilters.length > 0 && <div className="participant-filter-summary"><span>絞り込み中: {activeFilters.join('、')}</span><Button kind="ghost" size="sm" onClick={clearFilters}>絞り込みを解除</Button></div>}
       <p className="participant-results-status" role="status" aria-live="polite" aria-atomic="true">{resultAnnouncement}</p>
+      {duplicateApplicantNames.length > 0 && <InlineNotification kind="warning" lowContrast hideCloseButton title="同じ氏名の応募者がいます" subtitle={`${duplicateApplicantNames.map(item => `${item.name}（${item.count}件）`).join('、')}。同じ名前でも応募は別々に表示されます。応募内容を確認してください。`} />}
       <div id="participant-filter-panel" className="form-grid filter-panel" hidden={!filtersOpen}>{[ ['grade', '学年', [['all', 'すべて'], ...[1, 2, 3, 4].map(n => [String(n), `${n}年`])]], ['driver', hasApplicantRows ? '車出し' : '運転手', [['all', 'すべて'], ['driver', hasApplicantRows ? 'あり' : '運転手'], ['no-driver', hasApplicantRows ? 'なし' : '運転手以外']]]].map(([key, label, options]) => <Select key={key} id={`participant-filter-${key}`} labelText={label} value={filter[key]} onChange={event => { setFilter(current => ({ ...current, [key]: event.target.value })); setResultRevision(value => value + 1); }}>{options.map(([value, text]) => <SelectItem key={value} value={value} text={text} />)}</Select>)}
         {hasApplicantRows && filter.driver !== 'all' && <p className="participant-filter-help">応募者は車出しの回答、手入力の参加者は運転手設定で絞り込みます。</p>}
       </div>

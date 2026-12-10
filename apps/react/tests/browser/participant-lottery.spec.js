@@ -104,3 +104,32 @@ test('zero-person confirmation has its own empty state',async({page})=>{
  await page.getByRole('dialog').getByRole('button',{name:'確定する',exact:true}).click();
  await expect(page.getByText('参加者は0人で確定しています。「参加者を抽選」から変更できます。',{exact:true})).toBeVisible();
 });
+
+test('duplicate applicant names remain separate and are flagged for review', async ({ page }) => {
+ const roomId = 'LOTTERY-DUPLICATE-NAMES';
+ const room = createNormalLotteryRoom();
+ room.meta.applicationSync.applicants['driver-2'].name = room.meta.applicationSync.applicants['driver-1'].name;
+ const key = `sanpo-react:v1:${roomId}:room`;
+ await page.addInitScript(({ key, room }) => localStorage.setItem(key, JSON.stringify(room)), { key, room });
+ await page.goto(`/?room=${roomId}&view=participants`);
+ await expect(page.getByText('同じ氏名の応募者がいます', { exact: true })).toBeVisible();
+ const duplicateRows = page.locator('.participant-row').filter({ hasText: '佐藤 太郎' });
+ await expect(duplicateRows).toHaveCount(2);
+ await page.getByRole('button', { name: '参加者を抽選', exact: true }).click();
+ await expect(page.locator('.lottery-settings')).toHaveCount(1);
+ await expect(page.getByText('同名の回答と参加者の対応を確認してください。フォームの表示名を区別してからやり直してください。', { exact: true })).toBeVisible();
+ await expect(page.getByRole('button', { name: '抽選する', exact: true })).toBeDisabled();
+});
+
+test('an unknown linked-form response count does not claim that there are no applicants', async ({ page }) => {
+ const roomId = 'LOTTERY-UNKNOWN-RESPONSE-COUNT';
+ const store = createRoomStore({ initial: {} });
+ store.command('rename', { name: '回答数未確認の企画' });
+ store.receiveApplicationMetadata({ kind: 'formApplicationSync', version: 2, formId: 'unknown-count-form', formUrl: 'https://docs.google.com/forms/d/unknown-count/viewform', applicants: {} });
+ const room = store.getSnapshot();
+ const key = `sanpo-react:v1:${roomId}:room`;
+ await page.addInitScript(({ key, room }) => localStorage.setItem(key, JSON.stringify(room)), { key, room });
+ await page.goto(`/?room=${roomId}&view=participants`);
+ await expect(page.getByRole('heading', { name: '応募者数を確認できません', exact: true })).toBeVisible();
+ await expect(page.getByRole('heading', { name: '応募フォームへの回答はまだありません', exact: true })).toHaveCount(0);
+});
