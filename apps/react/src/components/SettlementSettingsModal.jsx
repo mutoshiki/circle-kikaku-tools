@@ -79,8 +79,8 @@ export default function SettlementSettingsModal({ runtime, edit, launcherButtonR
         <RadioButton id="settlement-mode-standalone" value="standalone" labelText="人数だけで精算" />
       </RadioButtonGroup>
       {state.standalone.enabled && <div className="form-grid">
-        <NumberInput id="settlement-driver-count" label="運転手の人数" min={0} max={99} allowEmpty invalid={invalidDriverCount} invalidText="人数は0以上で入力してください。" value={state.standalone.driverCount} onChange={(_, { value }) => updateStandalone({ driverCount: String(value) })} />
-        <NumberInput id="settlement-member-count" label="同乗者の人数（運転手を除く）" min={0} max={99} allowEmpty invalid={invalidMemberCount} invalidText="人数は0以上で入力してください。" value={state.standalone.memberCount} onChange={(_, { value }) => updateStandalone({ memberCount: String(value) })} />
+        <NumberInput id="settlement-driver-count" label="運転手の人数" min={0} max={99} allowEmpty translateWithId={messageId => messageId === 'increment.number' ? '運転手の人数を増やす' : '運転手の人数を減らす'} invalid={invalidDriverCount} invalidText="人数は0以上で入力してください。" value={state.standalone.driverCount} onChange={(_, { value }) => updateStandalone({ driverCount: String(value) })} />
+        <NumberInput id="settlement-member-count" label="同乗者の人数（運転手を除く）" min={0} max={99} allowEmpty translateWithId={messageId => messageId === 'increment.number' ? '同乗者の人数を増やす' : '同乗者の人数を減らす'} invalid={invalidMemberCount} invalidText="人数は0以上で入力してください。" value={state.standalone.memberCount} onChange={(_, { value }) => updateStandalone({ memberCount: String(value) })} />
       </div>}
       <RadioButtonGroup legendText="1人あたりの集金額の切り上げ単位" name="settlement-rounding" valueSelected={state.rounding} onChange={value => update({ rounding: String(value) })} orientation="vertical">{['1', '10', '100'].map(value => <RadioButton key={value} id={`settlement-rounding-${value}`} value={value} labelText={`${value}円単位`} />)}</RadioButtonGroup></section>}
       {step === 1 && <section className="settlement-settings-step" aria-labelledby="settlement-reward-title"><h3 id="settlement-reward-title" tabIndex="-1">車出し協力代</h3><div className="form-grid">

@@ -77,6 +77,10 @@ test('count-only setup starts at zero without driver names and keeps vehicle-nam
   const passengers = settings.getByRole('spinbutton', { name: '同乗者の人数' });
   await expect(drivers).toHaveValue('0');
   await expect(passengers).toHaveValue('0');
+  await expect(settings.getByRole('button', { name: '運転手の人数を増やす', exact: true })).toBeVisible();
+  await expect(settings.getByRole('button', { name: '運転手の人数を減らす', exact: true })).toBeVisible();
+  await expect(settings.getByRole('button', { name: '同乗者の人数を増やす', exact: true })).toBeVisible();
+  await expect(settings.getByRole('button', { name: '同乗者の人数を減らす', exact: true })).toBeVisible();
   await expect(settings.getByRole('textbox', { name: /運転手\d+の名前/ })).toHaveCount(0);
   await settings.getByRole('button', { name: '次へ', exact: true }).click();
   await expect(settings.getByText('運転手または同乗者の人数を入力してください。', { exact: true })).toBeVisible();
