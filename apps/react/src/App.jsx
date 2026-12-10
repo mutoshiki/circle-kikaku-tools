@@ -124,6 +124,7 @@ export default function App({ runtime }) {
   const [participantRegistrationRequest, setParticipantRegistrationRequest] = useState(initialRegistrationRequest);
   const participantRegistrationRequestId = useRef(initialRegistrationRequest || 0);
   const participantRosterFocusPending = useRef(false);
+  const [participantNavigationRequestId, setParticipantNavigationRequestId] = useState(0);
   const participantStartRef = useRef(null);
   const [settlementSettingsEdit, setSettlementSettingsEdit] = useState(null);
   const [settlementSettingsLauncher, setSettlementSettingsLauncher] = useState(null);
@@ -162,15 +163,27 @@ export default function App({ runtime }) {
   }
   function openApplicants() {
     participantRosterFocusPending.current = true;
+    setParticipantNavigationRequestId(current => current + 1);
     changeView('participants');
   }
   useEffect(() => {
     if (!participantRosterFocusPending.current || activeToolId !== 'participants') return;
-    const heading = document.getElementById('participants-heading');
-    if (!heading || !heading.getClientRects().length) return;
-    participantRosterFocusPending.current = false;
-    window.requestAnimationFrame(() => heading.isConnected && heading.focus());
-  }, [activeToolId, selection.tabId, selection.hiddenToolId]);
+    let frame = 0;
+    let attempts = 0;
+    const focusVisibleHeading = () => {
+      const heading = ['participants-heading', 'participants-initial-heading']
+        .map(id => document.getElementById(id))
+        .find(node => node && node.getClientRects().length);
+      if (heading) {
+        participantRosterFocusPending.current = false;
+        heading.focus();
+        return;
+      }
+      if (++attempts < 12) frame = window.requestAnimationFrame(focusVisibleHeading);
+    };
+    frame = window.requestAnimationFrame(focusVisibleHeading);
+    return () => window.cancelAnimationFrame(frame);
+  }, [activeToolId, selection.tabId, selection.hiddenToolId, participantNavigationRequestId]);
   function openSettlementSettings({ standalone = false, launcherButtonRef = null } = {}) {
     setSettlementSettingsLauncher(launcherButtonRef);
     setSettlementSettingsEdit(beginSettlementEdit(runtime.store, { standalone }));
@@ -242,7 +255,7 @@ export default function App({ runtime }) {
     changeView(target);
   }
   function renderParticipants() {
-    return <Participants runtime={runtime} room={room} onNotice={showNotice} onOpenCountOnlySettlement={openCountOnlySettlement} onOpenApplicationForm={() => changeView('application-form')} onCopyApplicationLink={copyApplicationLink} formToolEnabled={workspaceSnapshot.workspace.tools['application-form']?.enabled === true} openRegistrationRequestId={participantRegistrationRequest} onRegistrationRequestHandled={consumeParticipantRegistrationRequest} participantStartRef={participantStartRef} roomStatus={syncStatus} />;
+    return <Participants runtime={runtime} room={room} onNotice={showNotice} onOpenCountOnlySettlement={openCountOnlySettlement} onOpenApplicationForm={() => changeView('application-form')} onCopyApplicationLink={copyApplicationLink} formToolEnabled={workspaceSnapshot.workspace.tools['application-form']?.enabled === true} openRegistrationRequestId={participantRegistrationRequest} onRegistrationRequestHandled={consumeParticipantRegistrationRequest} participantNavigationRequestId={participantNavigationRequestId} participantStartRef={participantStartRef} roomStatus={syncStatus} />;
   }
   return <Theme theme={theme} className="application">
     <Theme theme={theme} className="app-header-theme">

@@ -730,6 +730,74 @@ test('opening applicants from a form keeps the roster preview addressable when i
   await expect(page.getByText('応募者 確認', { exact: true })).toBeVisible();
 });
 
+for (const route of [
+  { suffix: 'VISIBLE', workspace: () => createTemplateWorkspace({ templateId: 'circle-event' }) },
+  { suffix: 'HIDDEN', workspace: () => createTemplateWorkspace({ templateId: 'custom', customTools: ['application-form'] }) },
+]) test(`opening unreflected applicants focuses the loading state and survives reload with ${route.suffix.toLowerCase()} participant tab`, async ({ page }, testInfo) => {
+  if (testInfo.project.name.includes('mobile')) await page.setViewportSize({ width: 390, height: 667 });
+  const roomId = `PROJECT-UNREFLECTED-APPLICANTS-FOCUS-${route.suffix}`;
+  const room = structuredClone(fixture);
+  room.roomName = '応募行読込待ちの企画';
+  room.participants = {};
+  room.cars = [];
+  room.waiting = [];
+  room.meta = { ...room.meta, applicationSync: {
+    kind: 'formApplicationSync', version: 2, projectId: roomId,
+    formUrl: 'https://docs.google.com/forms/d/e/UnreflectedApplicantsForm123/viewform', responseCount: 24,
+    applicants: {},
+  } };
+  const roomKey = `sanpo-react:v1:${roomId}:room`;
+  const workspace = route.workspace();
+  await page.addInitScript(({ roomKey, room, workspaceKey, workspace }) => {
+    localStorage.setItem(roomKey, JSON.stringify(room));
+    localStorage.setItem(workspaceKey, JSON.stringify(workspace));
+  }, { roomKey, room, workspaceKey: workspaceCacheKey(roomId), workspace });
+  await page.goto(`/?room=${roomId}&view=application-form`);
+  const form = page.getByRole('region', { name: 'この企画の応募フォーム' });
+  await expect(form.getByRole('button', { name: '応募者を見る', exact: true })).toBeVisible();
+  await form.getByRole('button', { name: '応募者を見る', exact: true }).click();
+  await expect.poll(() => new URL(page.url()).searchParams.get('view')).toBe('participants');
+  await expect(page.getByRole('heading', { name: '応募者を読み込んでいます', exact: true })).toBeVisible();
+  await expect(page.locator('#participants-initial-heading')).toHaveAttribute('tabindex', '-1');
+  await expect(page.locator('#participants-initial-heading')).toBeFocused();
+  await page.reload();
+  await expect.poll(() => new URL(page.url()).searchParams.get('view')).toBe('participants');
+  await expect(page.getByRole('heading', { name: '応募者を読み込んでいます', exact: true })).toBeVisible();
+  if (route.suffix === 'HIDDEN') await expect(page.getByRole('heading', { name: 'タブを編集', exact: true })).toBeVisible();
+  else await expect(page.getByRole('tab', { name: '参加者', exact: true })).toHaveAttribute('aria-selected', 'true');
+});
+
+test('opening applicants from the form closes a stale lottery draft before focusing the roster', async ({ page }, testInfo) => {
+  if (testInfo.project.name.includes('mobile')) await page.setViewportSize({ width: 390, height: 667 });
+  const roomId = 'PROJECT-APPLICANTS-CLOSE-LOTTERY';
+  const room = structuredClone(fixture);
+  room.roomName = '抽選中から応募者へ戻る企画';
+  room.participants = {};
+  room.cars = [];
+  room.waiting = [];
+  room.meta = { ...room.meta, applicationSync: {
+    kind: 'formApplicationSync', version: 2, projectId: roomId,
+    formUrl: 'https://docs.google.com/forms/d/e/CloseLotteryForm123/viewform', responseCount: 1,
+    applicants: { response1: { name: '応募者 花子', grade: 2, canDrive: false, capacity: 0 } },
+  } };
+  const roomKey = `sanpo-react:v1:${roomId}:room`;
+  await page.addInitScript(({ roomKey, room, workspaceKey, workspace }) => {
+    localStorage.setItem(roomKey, JSON.stringify(room));
+    localStorage.setItem(workspaceKey, JSON.stringify(workspace));
+  }, { roomKey, room, workspaceKey: workspaceCacheKey(roomId), workspace: createTemplateWorkspace({ templateId: 'circle-event' }) });
+  await page.goto(`/?room=${roomId}&view=participants`);
+  await page.getByRole('button', { name: '参加者を抽選', exact: true }).click();
+  await expect(page.locator('#participant-lottery-heading')).toBeVisible();
+  await page.getByRole('tab', { name: '応募フォーム' }).click();
+  const form = page.getByRole('region', { name: 'この企画の応募フォーム' });
+  await expect(form.getByRole('button', { name: '応募者を見る', exact: true })).toBeVisible();
+  await form.getByRole('button', { name: '応募者を見る', exact: true }).click();
+  await expect.poll(() => new URL(page.url()).searchParams.get('view')).toBe('participants');
+  await expect(page.locator('#participant-lottery-heading')).toHaveCount(0);
+  await expect(page.getByRole('heading', { name: /応募者 \d+人/ })).toBeVisible();
+  await expect(page.locator('#participants-heading')).toBeFocused();
+});
+
 test('a direct application-form link offers participant registration without creating a form', async ({ page }, testInfo) => {
   if (testInfo.project.name.includes('mobile')) await page.setViewportSize({ width: 390, height: 667 });
   const roomId = 'DIRECT-FORM-MANUAL-REGISTER';

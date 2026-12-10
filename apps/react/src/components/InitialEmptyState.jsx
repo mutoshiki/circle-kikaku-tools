@@ -12,7 +12,7 @@ export default function InitialEmptyState({ headingId, title, description, prima
     </section>;
   }
   return <section className="initial-empty-state" aria-labelledby={headingId}>
-    <h2 id={headingId}>{title}</h2>
+    <h2 id={headingId} tabIndex={-1}>{title}</h2>
     <p>{description}</p>
     <div className="initial-empty-state__actions">
       <Button ref={primaryAction.buttonRef} onClick={primaryAction.onClick}>{primaryAction.label}</Button>

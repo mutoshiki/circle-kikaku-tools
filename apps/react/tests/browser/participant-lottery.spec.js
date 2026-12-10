@@ -124,6 +124,28 @@ test('duplicate applicant names remain separate and are flagged for review', asy
  await expect(page.getByRole('button', { name: '抽選する', exact: true })).toBeDisabled();
 });
 
+test('a manual roster name conflicting with a response is warned before opening lottery', async ({ page }, testInfo) => {
+ if (testInfo.project.name.includes('mobile')) await page.setViewportSize({ width: 390, height: 667 });
+ const roomId = 'LOTTERY-MANUAL-RESPONSE-NAME-CONFLICT';
+ const room = createNormalLotteryRoom();
+ room.participants = { manual: { id: 'manual', name: '佐藤太郎', grade: 2, canDrive: false, capacity: 0 } };
+ room.allocations.car.placements = {};
+ room.allocations.team.placements = {};
+ room.meta.applicationSync.applicants = { response1: { name: '佐藤 太郎', grade: 2, canDrive: false, capacity: 0 } };
+ room.meta.applicationSync.responseCount = 1;
+ const key = `sanpo-react:v1:${roomId}:room`;
+ await page.addInitScript(({ key, room }) => localStorage.setItem(key, JSON.stringify(room)), { key, room });
+ await page.goto(`/?room=${roomId}&view=participants`);
+ await expect(page.getByText('同じ氏名の応募者と参加者がいます', { exact: true })).toBeVisible();
+ const conflictRows = page.locator('.participant-row').filter({ hasText: /佐藤\s*太郎/ });
+ await expect(conflictRows).toHaveCount(2);
+ await expect(conflictRows.getByText('同名', { exact: true })).toHaveCount(2);
+ await expect(page.getByRole('button', { name: '参加者を抽選', exact: true })).toBeEnabled();
+ await page.getByRole('button', { name: '参加者を抽選', exact: true }).click();
+ await expect(page.getByText('同名の回答と参加者の対応を確認してください。フォームの表示名を区別してからやり直してください。', { exact: true })).toBeVisible();
+ await expect(page.getByRole('button', { name: '抽選する', exact: true })).toBeDisabled();
+});
+
 test('an unknown linked-form response count does not claim that there are no applicants', async ({ page }) => {
  const roomId = 'LOTTERY-UNKNOWN-RESPONSE-COUNT';
  const store = createRoomStore({ initial: {} });

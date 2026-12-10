@@ -28,7 +28,7 @@ function keepConfirmationTabWithinDialog(event) {
   }
 }
 
-export default function Participants({ runtime, room, onNotice, onOpenCountOnlySettlement, onOpenApplicationForm, onCopyApplicationLink, formToolEnabled = false, openRegistrationRequestId = null, onRegistrationRequestHandled, participantStartRef, roomStatus }) {
+export default function Participants({ runtime, room, onNotice, onOpenCountOnlySettlement, onOpenApplicationForm, onCopyApplicationLink, formToolEnabled = false, openRegistrationRequestId = null, onRegistrationRequestHandled, participantNavigationRequestId = 0, participantStartRef, roomStatus }) {
   const handoffToken = useSyncExternalStore(runtime.handoffCapability?.subscribe || (() => () => {}), () => runtime.handoffCapability?.getSnapshot().token ?? runtime.handoffToken ?? '');
   const isMobile = useMediaQuery('(max-width: 671px)');
   const [search, setSearch] = useState('');
@@ -48,7 +48,17 @@ export default function Participants({ runtime, room, onNotice, onOpenCountOnlyS
   const modalLauncherRef = useRef(null);
   const registrationLauncherRef = useRef(null);
   const lastHandledRegistrationRequest = useRef(0);
+  const lastHandledParticipantNavigation = useRef(0);
   const participantMenuTriggers = useRef(new Map());
+  useEffect(() => {
+    if (!participantNavigationRequestId || lastHandledParticipantNavigation.current === participantNavigationRequestId) return;
+    lastHandledParticipantNavigation.current = participantNavigationRequestId;
+    setLotteryOpen(false);
+    setRegistering(false);
+    setEditor(null);
+    setPendingDelete(null);
+    setToolModal('');
+  }, [participantNavigationRequestId]);
   const resultSnapshot = useRef({ conditions: '', visibleCount: 0, total: 0 });
   const applicants = runtime.store.domain.applicants;
   const application = applicants.validApplicationSync(room.meta?.applicationSync) ? room.meta.applicationSync : null;
@@ -70,13 +80,26 @@ export default function Participants({ runtime, room, onNotice, onOpenCountOnlyS
   const applicantCountToShow = responseCount === null ? entries.length : Math.max(entries.length, responseCount);
   const duplicateApplicantNames = (() => {
     const names = new Map();
-    for (const [, applicant] of entries) {
-      const name = String(applicant?.name || '').trim();
+    const identityRows = [
+      ...entries.map(([responseKey, person]) => ({ key: `a:${responseKey}`, kind: '応募者', person })),
+      ...Object.entries(room.participants || {}).filter(([id]) => !acceptedIds.has(id)).map(([id, person]) => ({ key: `p:${id}`, kind: '参加者', person })),
+    ];
+    for (const row of identityRows) {
+      const name = String(row.person?.name || '').trim();
       const key = normalizeApplicantName(name);
       if (!key) continue;
-      names.set(key, { key, name, count: (names.get(key)?.count || 0) + 1 });
+      const group = names.get(key) || { key, name, count: 0, applicants: 0, participants: 0 };
+      group.count += 1;
+      if (row.kind === '応募者') group.applicants += 1;
+      else group.participants += 1;
+      names.set(key, group);
     }
-    return [...names.values()].filter(item => item.count > 1);
+    return [...names.values()].filter(item => item.count > 1).map(item => ({
+      ...item,
+      crossType: item.applicants > 0 && item.participants > 0,
+      hasApplicants: item.applicants > 0,
+      hasParticipants: item.participants > 0,
+    }));
   })();
   const duplicateApplicantNameKeys = new Set(duplicateApplicantNames.map(item => item.key));
   const rows = [
@@ -84,7 +107,7 @@ export default function Participants({ runtime, room, onNotice, onOpenCountOnlyS
       const id = runtime.store.participantIdForApplicant(key, applicant);
       return { key: `a:${key}`, responseKey: key, id, person: applicant, driver: applicant.canDrive, assignedDriver: !!(room.participants[id] && room.allocations.car.placements[id]?.driver), duplicateName: duplicateApplicantNameKeys.has(normalizeApplicantName(applicant.name)), detail: applicants.applicantMeta(applicant) };
     }),
-    ...Object.entries(room.participants).filter(([id]) => !acceptedIds.has(id)).sort(([, a], [, b]) => a.name.localeCompare(b.name, 'ja')).map(([id, person]) => ({ key: `p:${id}`, id, person, driver: room.allocations.car.placements[id]?.driver, assignedDriver: !!room.allocations.car.placements[id]?.driver, detail: applicants.participantMeta(person) })),
+    ...Object.entries(room.participants).filter(([id]) => !acceptedIds.has(id)).sort(([, a], [, b]) => a.name.localeCompare(b.name, 'ja')).map(([id, person]) => ({ key: `p:${id}`, id, person, driver: room.allocations.car.placements[id]?.driver, assignedDriver: !!room.allocations.car.placements[id]?.driver, duplicateName: duplicateApplicantNameKeys.has(normalizeApplicantName(person.name)), detail: applicants.participantMeta(person) })),
   ];
   const hasLegacyConfirmedApplicant = application
     && room.meta?.participantSelectionConfirmed === undefined
@@ -174,7 +197,7 @@ export default function Participants({ runtime, room, onNotice, onOpenCountOnlyS
       {activeFilters.length > 0 && <div className="participant-filter-summary"><span>絞り込み中: {activeFilters.join('、')}</span><Button kind="ghost" size="sm" onClick={clearFilters}>絞り込みを解除</Button></div>}
       <p className="participant-results-status" role="status" aria-live="polite" aria-atomic="true">{resultAnnouncement}</p>
       {application && responseCount !== null && responseCount > entries.length && <InlineNotification kind="info" lowContrast hideCloseButton title="応募者を読み込んでいます" subtitle={`${responseCount}件の回答があります。名簿への反映を確認してください。`} />}
-      {duplicateApplicantNames.length > 0 && <InlineNotification kind="warning" lowContrast hideCloseButton title="同じ氏名の応募者がいます" subtitle={`${duplicateApplicantNames.map(item => `${item.name}（${item.count}件）`).join('、')}。同じ名前でも応募は別々に表示されます。応募内容を確認してください。`} />}
+      {duplicateApplicantNames.length > 0 && <InlineNotification kind="warning" lowContrast hideCloseButton title={duplicateApplicantNames.some(item => item.crossType) ? '同じ氏名の応募者と参加者がいます' : duplicateApplicantNames.some(item => item.hasApplicants) ? '同じ氏名の応募者がいます' : '同じ氏名の参加者がいます'} subtitle={`${duplicateApplicantNames.map(item => item.crossType ? `${item.name}（応募者${item.applicants}人、参加者${item.participants}人）` : `${item.name}（${item.count}件）`).join('、')}。名前の一致する応募者と参加者の対応を確認してください。`} />}
       <div id="participant-filter-panel" className="form-grid filter-panel" hidden={!filtersOpen}>{[ ['grade', '学年', [['all', 'すべて'], ...[1, 2, 3, 4].map(n => [String(n), `${n}年`])]], ['driver', hasApplicantRows ? '車出し' : '運転手', [['all', 'すべて'], ['driver', hasApplicantRows ? 'あり' : '運転手'], ['no-driver', hasApplicantRows ? 'なし' : '運転手以外']]]].map(([key, label, options]) => <Select key={key} id={`participant-filter-${key}`} labelText={label} value={filter[key]} onChange={event => { setFilter(current => ({ ...current, [key]: event.target.value })); setResultRevision(value => value + 1); }}>{options.map(([value, text]) => <SelectItem key={value} value={value} text={text} />)}</Select>)}
         {hasApplicantRows && filter.driver !== 'all' && <p className="participant-filter-help">応募者は車出しの回答、手入力の参加者は運転手設定で絞り込みます。</p>}
       </div>
