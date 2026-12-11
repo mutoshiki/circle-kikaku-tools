@@ -152,17 +152,18 @@ previewの入口から開き直したときは初期fixtureを表示し、同じ
 
 | 領域 | 結果と証拠 | 制約・未確認 |
 |---|---|---|
-| A 初回の入口・企画一覧 | 空企画から募集・手動登録・人数精算へ進む導線、企画一覧のリンク、同名表示を既存のfirst-use / sample-projects browser testsと独立IAB操作（前候補）で確認。 | 最新候補SHAではサイドブラウザーを開けなかった。通常roomの保存先には書き込んでいない。 |
-| B 応募フォーム・作成結果 | Portal契約・フォームmaker workspaceと全体browser suiteで確認。vendorはCircle同梱の `@sanpokai/form-maker-workspace 1.0.19`。フォーム前半、企画者の必ず参加、締切の掲載範囲、Googleフォーム側で受付を止める説明を独立IABで確認。Organizerの合成ジョブテストは4/4。 | 実Googleフォームの送信・実サービス障害、実端末の日付ピッカーは未確認。ローカルIABではフォーム作成adapterがない。 |
-| C 名簿・抽選・配置・旧版互換 | 最新候補で通常抽選と旧#158形式の名簿確認をack後に確定する。確認待ちは確定表示・発表・CSVを遮断し、競合・永久拒否は共有状態へ戻してやり直せる。handoff v1・tokenなしの旧保存名簿は氏名のみを端末CSVへ出し、学籍番号なしを表示、handoff呼出0。sync service 30/30、RTDB Emulator 18/18、独立Chromium UI 4/4。 | 公開見本や通常企画への書込なし。 |
-| D 精算 | 人数だけの精算の入力エラー・戻る・閉じるをIAB（前候補）で確認。費用未入力、既存支払い取消、明示¥0を含む全体browser suiteは前候補で842/842成功（既知WebKit skip 2）。ProgressStepの読み上げ用ラベルは最新候補のChromium / WebKitテスト4/4で日本語化を確認。 | 金銭の送受や本番データの変更は行っていない。 |
-| E ナビゲーション・失敗回復 | タブ末尾の編集、Home/End、名簿の入力エラー回復、390×667 light/darkと1280pxの横はみ出しなしを独立IAB（前候補）で確認。最新候補では保存待ち・拒否後の戻りを独立Chromium 4/4、関連browser 12/12で確認。 | 最新候補SHAでIABはURLポリシーによりlocalhostを開けず、IAB操作は前候補の結果と区別する。 |
-| F 見本リンク・offline preview | 現行カタログのリンクと「フォーム連携」「手動登録」分類を維持。offline fixtureで編集後reloadは同じDEBUG roomに保持し、入口から開き直すと新しいDEBUG IDの初期15応募・13参加に戻ることをbrowser testと独立IAB（前候補）で確認。新たな外部通信0。 | 専用発行・期限・共有・cleanupはスコープ外。 |
+| A 初回の入口・企画一覧 | 空企画から募集・手動登録・人数精算へ進む導線、企画一覧のリンク、同名表示を既存のfirst-use / sample-projects browser testsと前候補の独立IABで確認。 | 最新候補IABでは既存の合成名簿画面と精算設定を中心に確認し、初回入口3経路は再操作していない。通常roomの保存先には書き込んでいない。 |
+| B 応募フォーム・作成結果 | Portal契約・フォームmaker workspaceと全体browser suiteで確認。vendorはCircle同梱の `@sanpokai/form-maker-workspace 1.0.19`。フォーム前半、企画者の必ず参加、締切の掲載範囲、Googleフォーム側で受付を止める説明を前候補IABで確認。Organizerの合成ジョブテストは4/4。 | 最新候補IABではフォーム作成経路は再操作していない。実Googleフォームの送信・実サービス障害、実端末の日付ピッカーは未確認。 |
+| C 名簿・抽選・配置・旧版互換 | 最新候補で通常抽選と旧#158形式の名簿確認をack後に確定する。確認待ちは確定表示・発表・CSVを遮断し、競合・永久拒否は共有状態へ戻してやり直せる。handoff v1・tokenなしの旧保存名簿は氏名のみを端末CSVへ出し、学籍番号なしを表示、handoff呼出0。sync service 30/30、RTDB Emulator 18/18、独立Chromium UI 4/4。最新IABのoffline名簿fixtureでも確認モーダルから確定操作まで表示・操作でき、ローカル成功表示と発表/CSV導線を確認。 | IABのoffline fixtureは遅延ack・拒否を再現しない。これらは独立Chromiumの合成共有先検証の証拠であり、IABでの実操作ではない。公開見本や通常企画への書込なし。 |
+| D 精算 | 人数だけの精算の入力エラー・戻る・閉じるをIAB（前候補）で確認。費用未入力、既存支払い取消、明示¥0を含む全体browser suiteは前候補で842/842成功（既知WebKit skip 2）。ProgressStepの読み上げ用ラベルは最新候補のChromium / WebKitテスト4/4で日本語化を確認。最新IABでは精算設定の3段階（精算方法・車出し協力代・集金ルール）を開き、項目・案内を確認後キャンセル。 | 設定保存や金銭の送受、本番データの変更は行っていない。 |
+| E ナビゲーション・失敗回復 | タブ末尾の編集、Home/End、名簿の入力エラー回復、390×667 light/darkと1280pxの横はみ出しなしを独立IAB（前候補）で確認。最新候補では保存待ち・拒否後の戻りを独立Chromium 4/4、関連browser 12/12で確認。最新IABのローカルプレビューはCodex `open_in_codex` で受付後、表示と画面操作を実確認。 | 最新IABで共有遅延・拒否後の戻りは未確認。合成同期テスト結果と区別する。 |
+| F 見本リンク・offline preview | 現行カタログのリンクと「フォーム連携」「手動登録」分類を維持。offline fixtureで編集後reloadは同じDEBUG roomに保持し、入口から開き直すと新しいDEBUG IDの初期15応募・13参加に戻ることをbrowser testと独立IAB（前候補）で確認。今回も最終候補のoffline画面をIABに表示し、名簿確定を実操作。新たな外部通信0。 | 専用発行・期限・共有・cleanupはスコープ外。 |
 
 ### SHA別の検証記録
 
 - `bd76660c9f488fcefcd6f310d603870edd011cc9`: browser 842成功・既知WebKit skip 2・失敗0、Browser Emulator 4/4、offline previewと初回経路のIAB操作を含む。独立レビューでは同期の遅延・拒否時3件と英語読み上げラベル1件を検出したため、これを最終合格SHAとはしない。
 - `a213697173a86d1d77cafdfc538e14c7a88219d4`: React unit 265/265、room-sync Emulator 18/18、legacy contracts PASS、対象browser 12/12、production build PASS。6.2-solはsync service 30/30、変更spec 6/6、実React・実room-sync・合成共有先のChromium UI 4/4を独立実行し、追加指摘0件。`assets/js/core/sync-controller.js`を含む共有同期変更のため互換経路を確認済み。
-- 2026-12-11に公開manifestを再取得。最新 `sourceSha=d907e3f8d58f105d5b85ff87a4363bb9ceede3bb`、`assetDigest=68f221681fb0f44739048c745762cf7bb7d65ff4e0193300ccb944c03b5ff148`。このSHAは取得時の `origin/main` と一致した。local-only `build:preview` / `check:preview` を `http://127.0.0.1:4174/` で実行し、HEAD `06ded414706507edf105ec947d3b2a3901993af6`、8 asset一致を確認。
-- 最新候補のIAB再操作は、親側ブラウザーのURL policyがlocalhost:4288を拒否し、6.2-sol側はIABを取得できなかったため未実施。前候補のIAB操作と最新候補の独立Chromium操作を混同しない。
+- 2026-12-11に公開manifestを再取得。最新 `sourceSha=d907e3f8d58f105d5b85ff87a4363bb9ceede3bb`、`assetDigest=68f221681fb0f44739048c745762cf7bb7d65ff4e0193300ccb944c03b5ff148`。このSHAは取得時の `origin/main` と一致した。local-only `build:preview` / `check:preview` を `http://127.0.0.1:4174/` で実行。更新後の最終HEAD `028a86ea8ebffc33b1a949c582e88c0424dd60fe` に対しても再実行し、indexと8 bundled assetsが一致。
+- Codex `open_in_codex` の右側配置で最終候補の `http://127.0.0.1:4174/?debugSample=all-tools&view=participants&room=DEBUG-33BF3A93D7AE49E6` を開き、IABの表示とDOMを確認。参加者タブで旧形式の確認モーダルを開き、名簿確定してローカル成功表示・発表と端末CSVの導線を確認。次に精算タブの設定wizardを3段階開き、確認後にキャンセル。通常roomやFirebaseへの書込みなし。
+- このoffline previewは共有ackの遅延や `PERMISSION_DENIED` を再現しない。保存待ち・拒否後のロールバックは最新実装候補の独立Chromium合成transport/UI試験4/4と関連browser 12/12を根拠とし、IABで実操作したとは扱わない。以前4288で発生したURL policy拒否は、4174を正規の `open_in_codex` で開けた今回の確認とは切り分ける。
 - 実装候補の追跡差分は意図したReact source/spec 7ファイル。未追跡build出力と旧sample設計specは候補に含めない。公開・PR・push・production smokeは判断済み仕様により対象外。
