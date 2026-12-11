@@ -1,4 +1,5 @@
 import ParticipantLottery from './ParticipantLottery.jsx';
+import { participantIsOrganizer } from '../services/participant-lottery.js';
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { Button, ContainedList, ContainedListItem, IconButton, Search, Select, SelectItem, Tag, OverflowMenu, OverflowMenuItem, Modal, InlineNotification } from '@carbon/react';
 import { Add, SettingsAdjust } from '@carbon/icons-react';
@@ -179,7 +180,13 @@ export default function Participants({ runtime, room, onNotice, onOpenCountOnlyS
     setResultRevision(value => value + 1);
     window.requestAnimationFrame(() => (returnToSearch ? searchRef : filterTriggerRef).current?.focus());
   }
-  function edit(id, launcher) { modalLauncherRef.current = launcher || participantMenuTriggers.current.get(id); setEditor(runtime.store.beginEdit({ kind: 'participant-edit', participantId: id })); }
+  function edit(id, launcher) {
+    modalLauncherRef.current = launcher || participantMenuTriggers.current.get(id);
+    const session = runtime.store.beginEdit({ kind: 'participant-edit', participantId: id });
+    const row = rows.find(item => item.id === id);
+    session.draft.participants[id].isOrganizer = participantIsOrganizer(room, id, row?.person);
+    setEditor(session);
+  }
   function remove() {
     try { modalLauncherRef.current = participantsHeadingRef.current; runtime.store.command('deleteParticipant', { id: pendingDelete.id }); onNotice('参加者を削除しました。'); closeDeleteConfirmation(); }
     catch (error) { onNotice(error.message); }
@@ -209,7 +216,7 @@ export default function Participants({ runtime, room, onNotice, onOpenCountOnlyS
         {hasApplicantRows && filter.driver !== 'all' && <p className="participant-filter-help">応募者は車出しの回答、手入力の参加者は運転手設定で絞り込みます。</p>}
       </div>
       {!!rows.length && <ContainedList className="participant-list" label="参加者一覧" size="lg">{visible.map(row => <ContainedListItem className="participant-row" key={row.key} action={row.id ? <div className="participant-row-actions"><OverflowMenu ref={node => { if (node) participantMenuTriggers.current.set(row.id, node); }} ariaLabel={`${row.person.name}の操作`} iconDescription={`${row.person.name}の操作`} size={isMobile ? 'lg' : 'sm'} flipped><OverflowMenuItem itemText="編集" onClick={event => edit(row.id, participantMenuTriggers.current.get(row.id), event)} /><OverflowMenuItem hasDivider itemText="削除" isDelete onClick={() => { modalLauncherRef.current = participantMenuTriggers.current.get(row.id); setPendingDelete({ id: row.id, name: row.person.name, confirmationText: `${row.person.name}を参加者から削除します。車割・班割の配置と、この人に紐づく精算情報が変わります.${['car', 'team'].flatMap(type => { const projection = runtime.store.domain.canonical.projectAllocation(room, type); return Object.values(room.allocations[type].groups).filter(group => group.ownerId === row.id).map(group => { const groupName = projection.cars.find(car => car.groupId === group.id)?.groupDisplayName || (type === 'car' ? '車' : '班'); const count = Object.values(room.allocations[type].placements).filter(placement => placement.kind === 'member' && placement.groupId === group.id).length; return ` ${groupName}も削除され、同じ${type === 'car' ? '車' : '班'}の${count}人は未割り当てに戻ります。`; }); }).join('')}` }); }} /></OverflowMenu></div> : null}>
-        <div className="participant-row-copy"><div className="participant-row-title"><span>{row.person.name}</span>{row.identityConflictTags?.map(label => <Tag key={label} type="red" size="sm">{label}</Tag>)}{row.person.isOrganizer === true && <Tag type="gray" size="sm">企画者</Tag>}{row.assignedDriver && <Tag type="gray" size="sm">運転手</Tag>}</div><span className="row-detail">{row.detail}</span></div>
+        <div className="participant-row-copy"><div className="participant-row-title"><span>{row.person.name}</span>{row.identityConflictTags?.map(label => <Tag key={label} type="red" size="sm">{label}</Tag>)}{participantIsOrganizer(room, row.id, row.person) && <Tag type="gray" size="sm">企画者</Tag>}{row.assignedDriver && <Tag type="gray" size="sm">運転手</Tag>}</div><span className="row-detail">{row.detail}</span></div>
       </ContainedListItem>)}</ContainedList>}
       {!rows.length && <div className="participants-empty-state">
         <p className="empty-state">参加者はまだ登録されていません。</p>
@@ -217,9 +224,10 @@ export default function Participants({ runtime, room, onNotice, onOpenCountOnlyS
       </div>}
       {!!rows.length && !visible.length && <p className="empty-state">{search.trim() ? `「${search.trim()}」に一致する人はいません。` : activeFilters.length ? '絞り込み条件に一致する人はいません。' : confirmed ? '参加者は0人で確定しています。「参加者を抽選」から変更できます。' : '参加者候補はいません。'}</p>}
     {application && confirmed && <section className="participants-post-confirm" aria-labelledby="participants-post-confirm-title">
-      <h2 id="participants-post-confirm-title">参加者確定後</h2>
+      <h2 id="participants-post-confirm-title">名簿を出力</h2>
       <div className="participants-post-confirm__actions">
-        <div className="participants-post-confirm__item"><div><h3>参加者発表</h3></div><Button kind="ghost" onClick={() => setToolModal('guidance')}>発表文を作成</Button></div>
+        <div className="participants-post-confirm__item"><div><h3>参加者を変更</h3><p>応募者からもう一度参加者を選びます。</p></div><Button kind="ghost" onClick={() => setLotteryOpen(true)}>もう一度抽選</Button></div>
+        <div className="participants-post-confirm__item"><div><h3>参加者への案内</h3><p>確定した参加者へ送る発表文を作成します。</p></div><Button kind="ghost" onClick={() => setToolModal('guidance')}>発表文を作成</Button></div>
         {room.meta?.participantSelectionMode === 'saved-roster'
           ? <div className="participants-post-confirm__item"><div><h3>手元の名簿をCSVで保存</h3><p>保存済みの参加者を、この端末に学籍番号なしで保存します。</p></div><Button kind="ghost" onClick={() => setToolModal('export')}>手元の名簿をCSVで保存</Button></div>
           : <div className="participants-post-confirm__item"><div><h3>学務書類用CSV</h3><p>確定した参加者をCSVで出力します。</p>{!handoffToken && <p className="participants-post-confirm__reason">フォームメーカーの作成結果から「企画ツールを開く」を選んでください。</p>}</div><Button kind="ghost" disabled={!handoffToken} onClick={() => setToolModal('export')}>学務書類用CSVを作成</Button></div>}

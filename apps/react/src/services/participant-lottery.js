@@ -1,9 +1,24 @@
 import { applicantIdentity, classifyApplicantIdentityConflicts } from './applicant-identity.js';
 
+export function participantIsOrganizer(room, id, fallbackPerson = null, { includeOverride = true } = {}) {
+  const overrides = room.meta?.participantOrganizerOverrides || {};
+  if (includeOverride && id && Object.hasOwn(overrides, id)) return overrides[id] === true;
+  if (id) {
+    const linkedResponseKeys = Object.entries(room.meta?.applicantParticipantIds || {})
+      .filter(([, participantId]) => participantId === id)
+      .map(([responseKey]) => responseKey);
+    if (linkedResponseKeys.length) {
+      return linkedResponseKeys.some(key => room.meta?.applicationSync?.applicants?.[key]?.isOrganizer === true);
+    }
+  }
+  return room.participants?.[id]?.isOrganizer === true || fallbackPerson?.isOrganizer === true;
+}
+
 // Draft identity deliberately excludes clocks/revisions changed by unrelated saves.
 export function lotteryConditionsKey(room) {
   return JSON.stringify([room.resetGeneration, room.meta?.applicationSync || null, room.participants,
-    room.participantTombstones, room.meta?.applicantParticipantIds || {}, room.meta?.participantVehicleSelection || {}, room.allocations?.car, room.allocations?.team, room.settlement]);
+    room.participantTombstones, room.meta?.applicantParticipantIds || {}, room.meta?.participantVehicleSelection || {},
+    room.meta?.participantOrganizerOverrides || {}, room.allocations?.car, room.allocations?.team, room.settlement]);
 }
 export function lotteryCandidates(room, applicants) {
   const entries = applicants.applicantEntries(room.meta?.applicationSync);
@@ -25,7 +40,7 @@ export function lotteryCandidates(room, applicants) {
   return candidates.map(item => {
     const group = Object.values(room.allocations?.car?.groups || {}).find(g => g.ownerId === item.id);
     const policy = room.meta?.participantVehicleSelection?.[item.id];
-    return { ...item, organizer: item.person.isOrganizer === true, ambiguous: item.ambiguous || identityConflicts.conflictingRowKeys.has(item.key),
+    return { ...item, organizer: participantIsOrganizer(room, item.id, item.person), ambiguous: item.ambiguous || identityConflicts.conflictingRowKeys.has(item.key),
       vehicle: Boolean(group || item.person.canDrive || policy),
       enabled: policy?.enabled ?? true,
       capacity: group?.capacity ?? policy?.capacity ?? (Number.isInteger(Number(item.person.capacity)) && Number(item.person.capacity) > 0 && item.person.capacity !== '' && item.person.capacity != null ? Number(item.person.capacity) : '') };

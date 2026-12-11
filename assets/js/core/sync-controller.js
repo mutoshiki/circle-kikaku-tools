@@ -430,6 +430,7 @@ function buildEntityPatch(baseRaw = {}, localRaw = {}, { forceCanonical = false 
             setPatchValue(patch, `meta/participantVehicleSelection/${id}`, local.meta?.participantVehicleSelection?.[id] ?? null);
         }
     }
+    diffEntityMap(patch, 'meta/participantOrganizerOverrides', base.meta?.participantOrganizerOverrides, local.meta?.participantOrganizerOverrides);
     if (!syncValuesEqual(base.meta?.participantSelectionConfirmed, local.meta?.participantSelectionConfirmed)) {
         setPatchValue(patch, 'meta/participantSelectionConfirmed', local.meta?.participantSelectionConfirmed ?? null);
     }

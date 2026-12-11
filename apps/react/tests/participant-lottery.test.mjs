@@ -29,6 +29,45 @@ test('organizer stays mandatory when their car is unused, and a same-named diffe
  assert.equal(candidates.find(c=>c.responseKey==='b').organizer,false);
  assert.ok(validateLottery(candidates,{vehicles:{'a:a':{enabled:false,capacity:2}},fixed:[],count:1}).required.includes('a:a'));
 });
+test('a manually edited organizer role persists as an override and controls the draw required set',()=>{
+ const store=setup();
+ store.command('addParticipants',{people:[{name:'手入力企画者'}]});
+ const id=Object.keys(store.getSnapshot().participants).find(key=>store.getSnapshot().participants[key].name==='手入力企画者');
+ const base=store.getSnapshot();
+ const session=store.beginEdit({kind:'participant-edit',participantId:id});
+ session.draft.meta.participantOrganizerOverrides={...(session.draft.meta.participantOrganizerOverrides||{}),[id]:true};
+ const intent=store.commitEdit(session);
+ assert.equal(intent.patch[`meta/participantOrganizerOverrides/${id}`],true);
+ const remote=createRoomStore({initial:store.domain.sync.applyEntityPatchToObject(base,intent.patch)});
+ const candidate=lotteryCandidates(remote.getSnapshot(),remote.domain.applicants).find(item=>item.key===`p:${id}`);
+ assert.equal(candidate.organizer,true);
+ assert.ok(validateLottery(lotteryCandidates(remote.getSnapshot(),remote.domain.applicants),{vehicles:{},fixed:[],count:1}).required.includes(`p:${id}`));
+ const remove=remote.beginEdit({kind:'participant-edit',participantId:id});
+ remove.draft.meta.participantOrganizerOverrides[id]=false;
+ const removed=remote.commitEdit(remove);
+ const updated=createRoomStore({initial:remote.domain.sync.applyEntityPatchToObject(remote.getSnapshot(),removed.patch)});
+ const updatedCandidates=lotteryCandidates(updated.getSnapshot(),updated.domain.applicants);
+ assert.equal(updatedCandidates.find(item=>item.key===`p:${id}`).organizer,false);
+ assert.ok(!validateLottery(updatedCandidates,{vehicles:{},fixed:[],count:1}).required.includes(`p:${id}`));
+ updated.command('deleteParticipant',{id});
+ assert.deepEqual(updated.getSnapshot().meta.participantOrganizerOverrides,{});
+});
+test('a saved participant can turn off an organizer role supplied by their application response',()=>{
+ const initial=structuredClone(setup().getSnapshot());
+ initial.meta.applicationSync.applicants.c.isOrganizer=true;
+ const store=createRoomStore({initial});
+ store.command('confirmLottery',{conditionsKey:lotteryConditionsKey(store.getSnapshot()),selectedKeys:['a:c'],vehicles:{}});
+ const id=store.getSnapshot().meta.applicantParticipantIds.c;
+ assert.equal(lotteryCandidates(store.getSnapshot(),store.domain.applicants).find(item=>item.responseKey==='c').organizer,true);
+ const session=store.beginEdit({kind:'participant-edit',participantId:id});
+ session.draft.meta.participantOrganizerOverrides={};
+ session.draft.meta.participantOrganizerOverrides[id]=false;
+ store.commitEdit(session);
+ const reloaded=createRoomStore({initial:structuredClone(store.getSnapshot())});
+ const candidates=lotteryCandidates(reloaded.getSnapshot(),reloaded.domain.applicants);
+ assert.equal(candidates.find(item=>item.responseKey==='c').organizer,false);
+ assert.ok(!validateLottery(candidates,{vehicles:{},fixed:[],count:1}).required.includes('a:c'));
+});
 test('draw fixes drivers, samples without replacement, and validates count boundaries',()=>{
  assert.deepEqual(drawParticipants({keys:['a','b','c','d'],fixed:['a'],count:3},()=>0),['a','c','d']);
  for(const count of [-1,0,1.5,5]) assert.throws(()=>drawParticipants({keys:['a','b','c','d'],fixed:['a'],count},()=>0));
