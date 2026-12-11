@@ -43,17 +43,19 @@ for(const partial of [false,true]) test(`optional organizer input stays collapse
    window.__REACT_EXTERNAL_ADAPTERS__={prepareApplicationForm:async()=>({roomId,jobId:'a'.repeat(32),token:'h_'+'b'.repeat(64)}),formMakerSession:{prepare:async()=>({accepting:true}),listJobs:async()=>[],getJob:async()=>null,enqueue:async(input,options)=>{window.__organizerJob={input,options};return{...options,state:partial?'partial':'queued',...(partial?{result:{formId:'TestForm',formUrl:'https://docs.google.com/forms/d/e/TestForm/viewform',stepResults:{form:'completed',organizer:'unknown'}}}:{})};},getHandoffToken:()=>''}};
  },{roomId,room,workspace,workspaceKey:workspaceCacheKey(roomId),partial});
  await page.goto(`/?room=${roomId}&view=application-form`);
- const optIn=page.getByRole('checkbox',{name:'自分の参加情報も入力する（任意）',exact:true});
+ const optIn=page.getByRole('checkbox',{name:'企画者として自分も参加する',exact:true});
  await expect(optIn).not.toBeChecked();await expect(page.locator('#organizer-name')).toHaveCount(0);
  if(partial) await optIn.press('Space');else await page.locator('label[for="include-organizer"]').click();await expect(optIn).toBeChecked();
+ await page.getByRole('button',{name:'編集',exact:true}).click();
  for(const [field,value]of Object.entries({name:normalHostName,studentId:'TEST-0001',department:'架空学部',lineName:'やまもと'})) await page.locator(`#organizer-${field}`).fill(value);
  await page.locator('#organizer-grade').selectOption('3年');
  await page.locator('label[for="organizer-drive"]').click();await expect(page.getByRole('checkbox',{name:'車を出せる',exact:true})).toBeChecked();
  await page.locator('#organizer-carModel').fill('架空のテスト車');await page.locator('#organizer-capacity').fill('4');
  await expect(page.locator('#organizer-notes')).toBeHidden();
  if(partial) {await page.getByText('補足を入力（任意）',{exact:true}).click();await page.locator('#organizer-notes').fill('集合場所は駅前です。');await page.getByText('補足を入力（任意）',{exact:true}).click();await expect(page.locator('#organizer-notes')).toBeHidden();}
- await page.reload();await expect(page.locator('#organizer-name')).toHaveValue(normalHostName);await expect(page.locator('#organizer-capacity')).toHaveValue('4');
- const eventDate=page.getByLabel('実施日（任意）',{exact:true});const deadline=page.getByLabel('応募締切日（任意）',{exact:true});
+ await page.reload();await expect(page.locator('.form-maker-organizer__summary')).toContainText(normalHostName);await page.getByRole('button',{name:'編集',exact:true}).click();await expect(page.locator('#organizer-name')).toHaveValue(normalHostName);await expect(page.locator('#organizer-capacity')).toHaveValue('4');
+ await page.getByText('日程・募集案内を追加（任意）',{exact:true}).click();
+ const eventDate=page.getByLabel('実施日',{exact:true});const deadline=page.getByLabel('応募締切日',{exact:true});
  await expect(eventDate).toHaveAttribute('type','date');await expect(deadline).toHaveAttribute('type','date');
  await eventDate.fill('2026-10-20');await deadline.fill('2026-10-21');
  await expect(page.getByText('応募締切日は実施日以前の日付にしてください。',{exact:true})).toBeVisible();
@@ -65,7 +67,7 @@ for(const partial of [false,true]) test(`optional organizer input stays collapse
   expect(fontSize).toBeGreaterThanOrEqual(page.viewportSize().width<672?16:14);
   expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
  }
- await page.getByLabel('フォーム編集者のGoogleアカウントのメールアドレス（必須）',{exact:true}).fill('editor@example.invalid');
+ await page.getByLabel('編集者のメールアドレス',{exact:true}).fill('editor@example.invalid');
  await page.getByRole('button',{name:'応募フォームを作成',exact:true}).click();
  await expect.poll(()=>page.evaluate(()=>window.__organizerJob)).toMatchObject({input:{eventDate:'2026-10-20',deadline:'2026-10-20',organizer:{name:normalHostName,studentId:'TEST-0001',grade:'3年',canDrive:true,capacity:'4'}}});
  if(partial) await expect(page.getByText('企画者の回答登録が完了していません。',{exact:true})).toBeVisible();

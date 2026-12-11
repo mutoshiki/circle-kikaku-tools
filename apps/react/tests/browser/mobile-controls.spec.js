@@ -58,7 +58,7 @@ test('mobile controls keep readable type and touch targets across integrated too
   expect(await height(disclosure)).toBeGreaterThanOrEqual(44);
 
   await page.getByRole('tab', { name: '応募フォーム', exact: true }).click();
-  const formName = page.getByRole('textbox', { name: '企画名（必須）' });
+  const formName = page.getByRole('textbox', { name: '企画名' });
   await expect(formName).toBeVisible();
   expect(await height(formName)).toBeGreaterThanOrEqual(48);
   expect(Number.parseFloat(await formName.evaluate(el => getComputedStyle(el).fontSize))).toBeGreaterThanOrEqual(16);
