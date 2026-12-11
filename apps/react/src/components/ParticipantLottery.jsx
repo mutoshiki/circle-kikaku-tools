@@ -11,6 +11,7 @@ export default function ParticipantLottery({ runtime, room, onClose, onNotice })
   const [countOverride, setCountOverride] = useState(null);
   const [selected, setSelected] = useState(null);
   const [confirming, setConfirming] = useState(false);
+  const [saving, setSaving] = useState(false);
   const [adjusting, setAdjusting] = useState(false);
   const [detailsOpen, setDetailsOpen] = useState(() => candidates.some(c => c.vehicle && c.enabled && c.capacity === ''));
   const [error, setError] = useState('');
@@ -46,11 +47,18 @@ export default function ParticipantLottery({ runtime, room, onClose, onNotice })
     try { setSelected(drawParticipants({ keys: candidates.map(c => c.key), fixed: validation.required, count: Number(count) })); setAdjusting(false); setError(''); focusResult(); }
     catch (e) { setError(e.message); }
   }
-  function confirm() {
+  async function confirm() {
+    if (saving) return;
+    setSaving(true);
+    setError('');
     try {
-      runtime.store.command('confirmLottery', { conditionsKey: basis, selectedKeys: selected, vehicles });
-      onNotice('参加者を確定しています。'); onClose();
+      const intent = runtime.store.command('confirmLottery', { conditionsKey: basis, selectedKeys: selected, vehicles });
+      const accepted = intent ? await runtime.sync.waitForIntent?.(intent.sequence) : false;
+      if (!accepted) throw new Error('参加者の確定を共有できませんでした。通信状態を確認して、最新の名簿からやり直してください。');
+      onNotice('参加者を確定しました。');
+      onClose();
     } catch (e) { setError(e.message); setConfirming(false); }
+    finally { setSaving(false); }
   }
   return <section className="participant-lottery" aria-labelledby="participant-lottery-heading">
     <SectionHeading ref={heading} id="participant-lottery-heading" title="参加者を抽選" titleTabIndex={-1} actions={<Button kind="ghost" onClick={onClose}>名簿へ戻る</Button>} />
@@ -98,10 +106,10 @@ export default function ParticipantLottery({ runtime, room, onClose, onNotice })
         </ContainedListItem>)}
       </ContainedList>
       {!ready && <p role="status">{selected.length}人を選択中です。参加人数の{count}人に合わせてください。</p>}
-      <div className="lottery-result-actions"><Button ref={launcher} disabled={stale || Boolean(validation.error) || !ready} onClick={() => { if (removed.length || unusedCars.length || restored.length || validation.overCapacity) setConfirming(true); else confirm(); }}>この{selected.length}人で確定</Button></div>
+      <div className="lottery-result-actions"><Button ref={launcher} disabled={stale || Boolean(validation.error) || !ready || saving} onClick={() => { if (removed.length || unusedCars.length || restored.length || validation.overCapacity) setConfirming(true); else void confirm(); }}>{saving ? '保存中…' : `この${selected.length}人で確定`}</Button></div>
     </section>}
     {error && <InlineNotification kind="error" title={error} hideCloseButton />}
-    {confirming && <Modal className="app-modal" open size="sm" danger={removed.length > 0 || unusedCars.length > 0} modalHeading="参加者を確定しますか？" primaryButtonText="確定する" secondaryButtonText="キャンセル" closeButtonLabel="閉じる" launcherButtonRef={launcher} onRequestSubmit={confirm} onRequestClose={closeConfirmation}>
+    {confirming && <Modal className="app-modal" open size="sm" danger={removed.length > 0 || unusedCars.length > 0} modalHeading="参加者を確定しますか？" primaryButtonText={saving ? '保存中…' : '確定する'} primaryButtonDisabled={saving} secondaryButtonText="キャンセル" closeButtonLabel="閉じる" launcherButtonRef={launcher} onRequestSubmit={() => void confirm()} onRequestClose={closeConfirmation}>
       <div className="form-stack"><p>参加者 {selected.length}人で確定します。</p>
       {validation.overCapacity && <p>車の乗車可能人数を超えています。ほかの移動手段を確保してください。</p>}
       {!!removed.length && <p>参加者から外す人：{removed.map(c => c.person.name).join('、')}。車割・班割の配置と紐づく精算情報が更新されます。</p>}

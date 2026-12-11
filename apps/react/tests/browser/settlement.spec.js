@@ -591,8 +591,8 @@ test('count-only settlement can record collections with blank movement costs', a
   await page.getByRole('button', { name: '精算設定' }).click();
   const settings = page.getByRole('dialog', { name: '精算設定を編集' });
   await settings.getByText('人数だけで精算', { exact: true }).click();
-  await settings.getByLabel('運転手の人数').fill('1');
-  await settings.getByLabel('同乗者の人数').fill('2');
+  await settings.locator('#settlement-driver-count').fill('1');
+  await settings.locator('#settlement-member-count').fill('2');
   await expect(settings.getByRole('textbox', { name: /運転手\d+の名前/ })).toHaveCount(0);
   await settings.getByRole('button', { name: '次へ' }).click();
   await settings.getByRole('button', { name: '次へ' }).click();
@@ -1156,8 +1156,8 @@ test('人数だけで精算するdraft survives save and reload', async ({ page 
   await page.getByRole('button', { name: '精算設定' }).click();
   const modal = page.getByRole('dialog', { name: '精算設定を編集' });
   await modal.getByText('人数だけで精算', { exact: true }).click();
-  await modal.getByLabel('運転手の人数').fill('2');
-  await modal.getByLabel('同乗者の人数').fill('4');
+  await modal.locator('#settlement-driver-count').fill('2');
+  await modal.locator('#settlement-member-count').fill('4');
   await expect(modal.getByRole('textbox', { name: /運転手\d+の名前/ })).toHaveCount(0);
   await modal.getByRole('button', { name: '次へ' }).click();
   await modal.getByRole('button', { name: '次へ' }).click();
@@ -1177,7 +1177,7 @@ test('人数だけで精算するdraft survives save and reload', async ({ page 
   await expect(page.getByRole('tab')).toHaveText(['精算', 'タブを編集']);
   await page.getByRole('button', { name: '精算設定', exact: true }).click();
   const reloadedSettings = page.getByRole('dialog', { name: '精算設定を編集' });
-  await expect(reloadedSettings.getByLabel('運転手の人数')).toHaveValue('2');
+  await expect(reloadedSettings.locator('#settlement-driver-count')).toHaveValue('2');
   await page.getByRole('button', { name: 'キャンセル' }).click();
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   expect(pageErrors.get(page)).toEqual([]);

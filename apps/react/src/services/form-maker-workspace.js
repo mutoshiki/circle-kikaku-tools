@@ -13,7 +13,7 @@ function subtractDays(value, days) {
   return date.toISOString().slice(0, 10);
 }
 
-export function createFormMakerWorkspaceProps({ runtime, room, active = true, onNotice = () => {} }) {
+export function createFormMakerWorkspaceProps({ runtime, room, active = true, onNotice = () => {}, onViewApplicants = () => {} }) {
   const debugSample = runtime.debugSample === true;
   const eventDate = String(room?.meta?.eventDate || room?.meta?.applicationSync?.eventDate || room?.eventDate || '');
   const linked = room?.meta?.applicationSync;
@@ -41,12 +41,13 @@ export function createFormMakerWorkspaceProps({ runtime, room, active = true, on
   return {
     project,
     applicationSnapshot: !debugSample && linked?.kind === 'formApplicationSync' && Number(linked.version) === 2 && (!linked.projectId || linked.projectId === runtime.roomId)
-      ? { linked: true, formUrl: parsedFormUrl, responseCount: Math.max(0, Number(linked.responseCount) || 0) }
+      ? { linked: true, formUrl: parsedFormUrl, responseCount: linked.responseCount !== undefined && linked.responseCount !== null && Number.isFinite(Number(linked.responseCount)) ? Math.max(0, Number(linked.responseCount)) : null }
       : null,
     sampleMode: debugSample,
     session: runtime.external.formMakerSession || offlineFormMakerSession,
     active,
     onNotice,
+    onViewApplicants,
     createProjectLink: () => runtime.external.prepareApplicationForm({ room }),
     onHandoffReady: result => runtime.external.acceptApplicationFormHandoff(result),
     onProjectNameChange: name => runtime.store.command('rename', { name }),

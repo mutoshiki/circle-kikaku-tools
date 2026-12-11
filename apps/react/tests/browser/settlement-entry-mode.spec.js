@@ -1,6 +1,68 @@
 import { test, expect } from '@playwright/test';
 import { fixture } from '../reference.mjs';
 
+test('saving unchanged settlement settings preserves existing inputs and the calculated amount', async ({ page }) => {
+  const roomId = 'SETTLEMENT-DEFAULTS-EXISTING-CALCULATION';
+  const room = structuredClone(fixture);
+  await page.addInitScript(({ id, value }) => localStorage.setItem(`sanpo-react:v1:${id}:room`, JSON.stringify(value)), { id: roomId, value: room });
+  await page.goto(`/?room=${roomId}&view=seisan`);
+  const amount = page.locator('.settlement-collection-summary__amount');
+  const beforeAmount = await amount.textContent();
+  const key = `sanpo-react:v1:${roomId}:room`;
+  const beforeSettlement = await page.evaluate(storageKey => JSON.parse(localStorage.getItem(storageKey)).settlement, key);
+
+  await page.getByRole('button', { name: '精算設定', exact: true }).click();
+  const settings = page.getByRole('dialog', { name: '精算設定を編集', exact: true });
+  await expect(settings.getByRole('radio', { name: '100円単位', exact: true })).toBeChecked();
+  await settings.getByRole('button', { name: '次へ', exact: true }).click();
+  await expect(settings.getByLabel('1台あたりの協力代（円）')).toHaveValue('500');
+  await expect(settings.getByRole('radio', { name: '参加者で割勘', exact: true })).toBeChecked();
+  await settings.getByRole('button', { name: '次へ', exact: true }).click();
+  await expect(settings.getByRole('radio', { name: '車への支払額から差し引く', exact: true })).toBeChecked();
+  await expect(settings.getByRole('combobox', { name: '企画者', exact: true })).toHaveValue('仮参加者B');
+  await expect(settings.getByRole('group', { name: '企画者から集金するか', exact: true }).getByRole('radio', { name: '集金する', exact: true })).toBeChecked();
+  await settings.getByRole('button', { name: '保存', exact: true }).click();
+
+  await expect(amount).toHaveText(beforeAmount.trim());
+  const afterSettlement = await page.evaluate(storageKey => JSON.parse(localStorage.getItem(storageKey)).settlement, key);
+  for (const field of ['rounding', 'organizerFree', 'organizerName', 'driverCollectionOffset', 'driverCollectionFree', 'driverReward', 'driverRewardType']) {
+    expect(afterSettlement[field]).toEqual(beforeSettlement[field]);
+  }
+  await page.reload();
+  await page.getByRole('tab', { name: '精算', exact: true }).click();
+  await expect(page.locator('.settlement-collection-summary__amount')).toHaveText(beforeAmount.trim());
+});
+
+test('count-only first use retains the current rounding and expense defaults for the selected counts', async ({ page }) => {
+  const roomId = 'SETTLEMENT-DEFAULTS-COUNT-ONLY';
+  await page.goto(`/?room=${roomId}&view=participants`);
+  await page.getByRole('button', { name: '人数だけで精算', exact: true }).click();
+  const settings = page.getByRole('dialog', { name: '精算設定を編集', exact: true });
+  await settings.getByRole('spinbutton', { name: '運転手の人数' }).fill('1');
+  await settings.getByRole('spinbutton', { name: '同乗者の人数' }).fill('2');
+  await expect(settings.getByRole('radio', { name: '100円単位', exact: true })).toBeChecked();
+  await settings.getByRole('button', { name: '次へ', exact: true }).click();
+  await expect(settings.getByLabel('1台あたりの協力代（円）')).toHaveValue('0');
+  await expect(settings.getByRole('radio', { name: '参加者で割勘', exact: true })).toBeChecked();
+  await settings.getByRole('button', { name: '次へ', exact: true }).click();
+  await expect(settings.getByRole('radio', { name: '集金する', exact: true })).toBeChecked();
+  await settings.getByRole('button', { name: '保存', exact: true }).click();
+
+  await expect(page.locator('.settlement-collection-summary__amount')).toHaveText('¥0');
+  await page.reload();
+  await page.getByRole('tab', { name: '精算', exact: true }).click();
+  await expect(page.locator('.settlement-collection-summary__amount')).toHaveText('¥0');
+  await page.getByRole('button', { name: '精算設定', exact: true }).click();
+  const reloadedSettings = page.getByRole('dialog', { name: '精算設定を編集', exact: true });
+  await expect(reloadedSettings.getByRole('radio', { name: '100円単位', exact: true })).toBeChecked();
+  await reloadedSettings.getByRole('button', { name: '次へ', exact: true }).click();
+  await expect(reloadedSettings.getByLabel('1台あたりの協力代（円）')).toHaveValue('0');
+  await expect(reloadedSettings.getByRole('radio', { name: '参加者で割勘', exact: true })).toBeChecked();
+  await reloadedSettings.getByRole('button', { name: '次へ', exact: true }).click();
+  await expect(reloadedSettings.getByRole('radio', { name: '集金する', exact: true })).toBeChecked();
+  await reloadedSettings.getByRole('button', { name: 'キャンセル', exact: true }).click();
+});
+
 test('count-only settlement hides unrelated tools, retains Tools, survives reload, and restores participant workflow', async ({ page }) => {
   const roomId = 'SETTLEMENT-ENTRY-MODE-ROUNDTRIP';
   const room = structuredClone(fixture);
@@ -77,6 +139,10 @@ test('count-only setup starts at zero without driver names and keeps vehicle-nam
   const passengers = settings.getByRole('spinbutton', { name: '同乗者の人数' });
   await expect(drivers).toHaveValue('0');
   await expect(passengers).toHaveValue('0');
+  await expect(settings.getByRole('button', { name: '運転手の人数を増やす', exact: true })).toBeVisible();
+  await expect(settings.getByRole('button', { name: '運転手の人数を減らす', exact: true })).toBeVisible();
+  await expect(settings.getByRole('button', { name: '同乗者の人数を増やす', exact: true })).toBeVisible();
+  await expect(settings.getByRole('button', { name: '同乗者の人数を減らす', exact: true })).toBeVisible();
   await expect(settings.getByRole('textbox', { name: /運転手\d+の名前/ })).toHaveCount(0);
   await settings.getByRole('button', { name: '次へ', exact: true }).click();
   await expect(settings.getByText('運転手または同乗者の人数を入力してください。', { exact: true })).toBeVisible();

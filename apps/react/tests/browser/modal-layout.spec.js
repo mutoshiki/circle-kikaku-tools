@@ -85,7 +85,7 @@ test('settlement settings use a medium progress dialog and disable back on the f
   await page.getByRole('button', { name: '精算設定' }).click();
   const standaloneDialog = page.getByRole('dialog', { name: '精算設定を編集' });
   await standaloneDialog.locator('label[for="settlement-mode-standalone"]').click();
-  await standaloneDialog.getByLabel('運転手の人数').fill('1');
+  await standaloneDialog.locator('#settlement-driver-count').fill('1');
   await standaloneDialog.getByRole('button', { name: '次へ' }).click();
   await standaloneDialog.getByRole('button', { name: '次へ' }).click();
   await expect(standaloneDialog.getByRole('button', { name: '保存' })).toBeVisible();
@@ -170,6 +170,9 @@ test('primary dialogs retain viewport margins and usable actions', async ({ page
   } else {
     await expect(dialog.locator('.cds--progress-label')).toHaveText(['精算方法', '車出し協力代', '集金ルール']);
     await expect(dialog.locator('.cds--progress')).not.toHaveClass(/cds--progress--vertical/);
+    const progressStatusLabels = await dialog.locator('.cds--progress-step .cds--assistive-text').allTextContents();
+    expect(progressStatusLabels).toEqual(['現在の手順', '未完了', '未完了']);
+    expect(progressStatusLabels.join(' ')).not.toMatch(/Current|Incomplete/);
   }
   await expect(dialog.locator('.cds--modal-footer button')).toHaveText(['キャンセル', '戻る', '次へ']);
   await expect(dialog.getByRole('radio', { name: '参加者を登録して精算' })).toBeChecked();

@@ -88,3 +88,11 @@ test('case and whitespace variants cannot silently merge lottery candidates',()=
  const candidates=lotteryCandidates(store.getSnapshot(),store.domain.applicants);
  assert.ok(validateLottery(candidates,{vehicles:{},fixed:[],count:2}).error);
 });
+test('duplicate applicant identity normalization matches full-width and repeated whitespace before lottery',()=>{
+ const store=setup();const app=structuredClone(store.getSnapshot().meta.applicationSync);
+ app.applicants.a.name='佐藤 太郎';app.applicants.b.name='佐藤　　太郎';store.receiveApplicationMetadata(app);
+ const candidates=lotteryCandidates(store.getSnapshot(),store.domain.applicants);
+ assert.equal(candidates.find(item=>item.responseKey==='a').ambiguous,true);
+ assert.equal(candidates.find(item=>item.responseKey==='b').ambiguous,true);
+ assert.match(validateLottery(candidates,{vehicles:{},fixed:[],count:2}).error,/同名/);
+});

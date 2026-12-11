@@ -117,10 +117,14 @@ export default function App({ runtime }) {
     setNoticeTimeout(2600);
     setNotice(message);
   }
-  const [countOnlySettlementRequest, setCountOnlySettlementRequest] = useState(null);
-  const countOnlySettlementRequestId = useRef(0);
-  const [participantRegistrationRequest, setParticipantRegistrationRequest] = useState(null);
-  const participantRegistrationRequestId = useRef(0);
+  const initialCountOnlyRequest = runtime.initialAction === 'count-only' ? 1 : null;
+  const initialRegistrationRequest = runtime.initialAction === 'register' ? 1 : null;
+  const [countOnlySettlementRequest, setCountOnlySettlementRequest] = useState(initialCountOnlyRequest);
+  const countOnlySettlementRequestId = useRef(initialCountOnlyRequest || 0);
+  const [participantRegistrationRequest, setParticipantRegistrationRequest] = useState(initialRegistrationRequest);
+  const participantRegistrationRequestId = useRef(initialRegistrationRequest || 0);
+  const participantRosterFocusPending = useRef(false);
+  const [participantNavigationRequestId, setParticipantNavigationRequestId] = useState(0);
   const participantStartRef = useRef(null);
   const [settlementSettingsEdit, setSettlementSettingsEdit] = useState(null);
   const [settlementSettingsLauncher, setSettlementSettingsLauncher] = useState(null);
@@ -152,11 +156,34 @@ export default function App({ runtime }) {
     setVisitedToolIds(current => current.has(nextToolId) ? current : new Set([...current, nextToolId]));
     const url = new URL(location.href);
     url.searchParams.delete('allocation');
-    const requested = tabs.find(tool => tool.id === nextToolId) || (workspaceSnapshot.workspace.tools[nextToolId]?.enabled ? { view: nextToolId } : null);
+    const requested = TOOL_REGISTRY.find(tool => tool.id === nextToolId);
     url.searchParams.set('view', requested?.view || (nextToolId === 'tools' ? 'tools' : 'seisan'));
     const editorNavigation = nextToolId === 'tools' || activeToolId === 'tools';
     history[editorNavigation ? 'pushState' : 'replaceState'](history.state, '', `${url.pathname}${url.search}${url.hash}`);
   }
+  function openApplicants() {
+    participantRosterFocusPending.current = true;
+    setParticipantNavigationRequestId(current => current + 1);
+    changeView('participants');
+  }
+  useEffect(() => {
+    if (!participantRosterFocusPending.current || activeToolId !== 'participants') return;
+    let frame = 0;
+    let attempts = 0;
+    const focusVisibleHeading = () => {
+      const heading = ['participants-heading', 'participants-initial-heading']
+        .map(id => document.getElementById(id))
+        .find(node => node && node.getClientRects().length);
+      if (heading) {
+        participantRosterFocusPending.current = false;
+        heading.focus();
+        return;
+      }
+      if (++attempts < 12) frame = window.requestAnimationFrame(focusVisibleHeading);
+    };
+    frame = window.requestAnimationFrame(focusVisibleHeading);
+    return () => window.cancelAnimationFrame(frame);
+  }, [activeToolId, selection.tabId, selection.hiddenToolId, participantNavigationRequestId]);
   function openSettlementSettings({ standalone = false, launcherButtonRef = null } = {}) {
     setSettlementSettingsLauncher(launcherButtonRef);
     setSettlementSettingsEdit(beginSettlementEdit(runtime.store, { standalone }));
@@ -228,7 +255,7 @@ export default function App({ runtime }) {
     changeView(target);
   }
   function renderParticipants() {
-    return <Participants runtime={runtime} room={room} onNotice={showNotice} onOpenCountOnlySettlement={openCountOnlySettlement} onOpenApplicationForm={() => changeView('application-form')} onCopyApplicationLink={copyApplicationLink} formToolEnabled={workspaceSnapshot.workspace.tools['application-form']?.enabled === true} openRegistrationRequestId={participantRegistrationRequest} onRegistrationRequestHandled={consumeParticipantRegistrationRequest} participantStartRef={participantStartRef} roomStatus={syncStatus} />;
+    return <Participants runtime={runtime} room={room} onNotice={showNotice} onOpenCountOnlySettlement={openCountOnlySettlement} onOpenApplicationForm={() => changeView('application-form')} onCopyApplicationLink={copyApplicationLink} formToolEnabled={workspaceSnapshot.workspace.tools['application-form']?.enabled === true} openRegistrationRequestId={participantRegistrationRequest} onRegistrationRequestHandled={consumeParticipantRegistrationRequest} participantNavigationRequestId={participantNavigationRequestId} participantStartRef={participantStartRef} roomStatus={syncStatus} />;
   }
   return <Theme theme={theme} className="application">
     <Theme theme={theme} className="app-header-theme">
@@ -257,12 +284,12 @@ export default function App({ runtime }) {
           <ToolManager workspaceSnapshot={workspaceSnapshot} workspaceSync={runtime.workspace} highlightedToolId={selection.hiddenToolId} onReturnToProject={returnFromTabEditor} />
           {selection.hiddenToolId === 'participants' && <div className="project-tool-panel">{renderParticipants()}</div>}
           {optionalTools.filter(item => visitedToolIds.has(item.id) && workspaceSnapshot.workspace.tools[item.id]?.pinned !== true).map(item => <div className="project-tool-panel" key={item.id} hidden={selection.hiddenToolId !== item.id}>
-            <ExternalToolWorkspace toolId={item.id} runtime={runtime} room={room} onNotice={showNotice} active={false} />
+            <ExternalToolWorkspace toolId={item.id} runtime={runtime} room={room} onNotice={showNotice} onViewApplicants={openApplicants} onRegisterParticipants={openParticipantRegistration} active={false} />
           </div>)}
         </div>) : tool.id === 'participants' ? renderParticipants()
                 : tool.id === 'car' || tool.id === 'team' ? <Allocation runtime={runtime} room={room} type={tool.id} onNotice={showNotice} onParticipants={openParticipantRegistration} roomStatus={syncStatus} />
                 : tool.id === 'settlement' ? <Settlement runtime={runtime} room={room} onNotice={showNotice} onOpenParticipantRegistration={openParticipantRegistration} onOpenSettings={openSettlementSettings} onOpenCarSetup={() => changeView('car')} carTabEnabled={tabs.some(item => item.id === 'car')} participantStartRef={participantStartRef} openSettingsRequestId={countOnlySettlementRequest} onSettingsRequestHandled={consumeCountOnlySettlementRequest} roomStatus={syncStatus} />
-                : <ExternalToolWorkspace toolId={tool.id} runtime={runtime} room={room} onNotice={showNotice} active={tool.id === activeToolId} />}
+                : <ExternalToolWorkspace toolId={tool.id} runtime={runtime} room={room} onNotice={showNotice} onViewApplicants={openApplicants} onRegisterParticipants={openParticipantRegistration} active={tool.id === activeToolId} />}
                 </>}
               </TabPanel>)}
             </TabPanels>

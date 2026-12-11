@@ -18,7 +18,15 @@ function setup(server, clientId, options = {}) {
   const sync = createRoomSync({ store, storage, transport, clientId, clock, legacyLoadWrites: false, ...syncOptions });
   return { store, storage, transport, sync };
 }
-const canonical = () => createRoomStore({ initial: fixture, clock }).getSnapshot();
+const canonical = () => {
+ const room = structuredClone(createRoomStore({ initial: fixture, clock }).getSnapshot());
+ // This fixture represents an already allocated historical roster. Keep its
+ // confirmation and the known response identity explicit for guarded edits.
+ room.meta.participantSelectionConfirmed = true;
+ const participantId = Object.entries(room.participants).find(([, participant]) => participant.name === '仮参加者A')?.[0];
+ room.meta.applicantParticipantIds = { 'fixture-response-a': participantId };
+ return createRoomStore({ initial: room, clock }).getSnapshot();
+};
 async function drain(...clients) {
   await Promise.resolve();
   await Promise.all(clients.map(client => client.sync.flush()));
@@ -46,6 +54,267 @@ test('start/dispose/restart owns one listener and has no duplicated command writ
   assert.equal(server.writes(), 2);
   assert.equal(server.get().roomName, '変更2');
   a.sync.dispose();
+});
+
+test('saved-roster confirmation exposes no accepted acknowledgment before a guarded transaction succeeds', async () => {
+  async function scenario({ conflict }) {
+    const source = createRoomStore({ initial: {}, clock });
+    source.command('addParticipants', { people: [{ name: '保存確認 花子', grade: 2 }] });
+    const initial = structuredClone(source.getSnapshot());
+    initial.meta.applicationSync = { kind: 'formApplicationSync', version: 2, formId: 'saved-roster-ack', responseCount: 0, applicants: {} };
+    initial.meta.participantSelectionConfirmed = false;
+    const server = createFixtureServer(initial);
+    let holdNext = false;
+    let release;
+    let entered;
+    const gate = new Promise(resolve => { release = resolve; });
+    const transactionEntered = new Promise(resolve => { entered = resolve; });
+    const heldServer = { connect(options) {
+      const transport = server.connect(options);
+      return { ...transport, async transaction(updater) {
+        if (holdNext) { holdNext = false; entered(); await gate; }
+        return transport.transaction(updater);
+      } };
+    } };
+    const client = setup(heldServer, `saved-roster-${conflict ? 'conflict' : 'success'}`, { initial });
+    try {
+      client.sync.start();
+      await drain(client);
+      holdNext = true;
+      const intent = client.store.command('confirmSavedRoster');
+      const accepted = client.sync.waitForIntent(intent.sequence);
+      await transactionEntered;
+      assert.equal(client.sync.getSnapshot().pendingParticipantConfirmation, true, 'the outbox marks confirmation pending');
+      assert.equal(server.get().meta.participantSelectionConfirmed, false, 'the server remains unconfirmed while its guarded transaction is held');
+      let settled = false;
+      accepted.then(() => { settled = true; });
+      await new Promise(resolve => setTimeout(resolve, 0));
+      assert.equal(settled, false, 'the UI acknowledgment remains pending until transaction completion');
+      if (conflict) {
+        const changedRemote = structuredClone(server.get());
+        changedRemote.meta.participantVehicleSelection = { concurrent: { enabled: false, capacity: 0 } };
+        server.replace(changedRemote);
+      }
+      release();
+      assert.equal(await accepted, !conflict);
+      assert.equal(server.get().meta.participantSelectionConfirmed, !conflict);
+      if (conflict) {
+        assert.equal(client.store.getSnapshot().meta.participantSelectionConfirmed, false, 'a guarded conflict rolls the optimistic marker back');
+        assert.equal(client.sync.getSnapshot().kind, 'error');
+      } else assert.equal(client.sync.getSnapshot().pendingParticipantConfirmation, false);
+    } finally {
+      release();
+      client.sync.dispose();
+    }
+  }
+  await scenario({ conflict: false });
+  await scenario({ conflict: true });
+});
+
+test('lottery confirmation waits for its guarded transaction and rejects conflicts', async () => {
+  async function scenario({ conflict }) {
+    const initial = structuredClone(createNormalLotteryRoom({ cars: 4 }));
+    initial.meta.participantSelectionConfirmed = false;
+    const store = createRoomStore({ initial, clock });
+    const candidates = lotteryCandidates(store.getSnapshot(), store.domain.applicants);
+    const command = {
+      conditionsKey: lotteryConditionsKey(store.getSnapshot()),
+      selectedKeys: candidates.map(candidate => candidate.key),
+      vehicles: Object.fromEntries(candidates.filter(candidate => candidate.vehicle).map(candidate => [candidate.key, { enabled: candidate.enabled, capacity: candidate.capacity }])),
+    };
+    const server = createFixtureServer(initial);
+    let holdNext = false;
+    let release;
+    let entered;
+    const gate = new Promise(resolve => { release = resolve; });
+    const transactionEntered = new Promise(resolve => { entered = resolve; });
+    const heldServer = { connect(options) {
+      const transport = server.connect(options);
+      return { ...transport, async transaction(updater) {
+        if (holdNext) { holdNext = false; entered(); await gate; }
+        return transport.transaction(updater);
+      } };
+    } };
+    const client = setup(heldServer, `lottery-ack-${conflict ? 'conflict' : 'success'}`, { initial });
+    try {
+      client.sync.start();
+      await drain(client);
+      holdNext = true;
+      const intent = client.store.command('confirmLottery', command);
+      const accepted = client.sync.waitForIntent(intent.sequence);
+      await transactionEntered;
+      const beforeAck = await Promise.race([accepted, new Promise(resolve => setTimeout(() => resolve('still-pending'), 20))]);
+      assert.equal(beforeAck, 'still-pending', 'lottery UI acknowledgment cannot settle before the guarded transaction');
+      assert.equal(server.get().meta.participantSelectionConfirmed, false);
+      if (conflict) {
+        const changedRemote = structuredClone(server.get());
+        changedRemote.meta.participantVehicleSelection = { conflicting: { enabled: false, capacity: 0 } };
+        server.replace(changedRemote);
+      }
+      release();
+      assert.equal(await accepted, !conflict);
+      assert.equal(server.get().meta.participantSelectionConfirmed, !conflict);
+      if (conflict) assert.equal(client.store.getSnapshot().meta.participantSelectionConfirmed, false);
+    } finally {
+      release();
+      client.sync.dispose();
+    }
+  }
+  await scenario({ conflict: false });
+  await scenario({ conflict: true });
+});
+
+test('a reset that discards queued saved-roster confirmation settles that intent as rejected', async () => {
+  const initial = structuredClone(createRoomStore({ initial: {}, clock }).getSnapshot());
+  initial.meta.applicationSync = { kind: 'formApplicationSync', version: 2, formId: 'saved-roster-reset-queue', responseCount: 0, applicants: {} };
+  initial.meta.participantSelectionConfirmed = false;
+  const server = createFixtureServer(initial);
+  let holdNext = false;
+  let release;
+  let entered;
+  const gate = new Promise(resolve => { release = resolve; });
+  const transactionEntered = new Promise(resolve => { entered = resolve; });
+  const heldServer = { connect(options) {
+    const transport = server.connect(options);
+    return { ...transport, async transaction(updater) {
+      if (holdNext) { holdNext = false; entered(); await gate; }
+      return transport.transaction(updater);
+    } };
+  } };
+  const client = setup(heldServer, 'saved-roster-reset-queue', { initial });
+  try {
+    client.sync.start();
+    await drain(client);
+    holdNext = true;
+    client.store.command('rename', { name: '先行中の更新' });
+    await transactionEntered;
+    const intent = client.store.command('confirmSavedRoster');
+    const accepted = client.sync.waitForIntent(intent.sequence);
+    assert.ok(client.storage.read('outbox').queue?.some(entry => entry.kind === 'confirmSavedRoster'));
+
+    const reset = structuredClone(server.get());
+    reset.resetGeneration += 1;
+    server.replace(reset);
+    const outcome = await Promise.race([accepted, new Promise(resolve => setTimeout(() => resolve('still-pending'), 30))]);
+    assert.equal(outcome, false, 'discarding the queued confirmation resolves its completion as rejected');
+    assert.equal(client.storage.read('outbox'), null);
+    assert.equal(client.sync.getSnapshot().pendingParticipantConfirmation, false);
+    assert.equal(client.store.getSnapshot().meta.participantSelectionConfirmed, false, 'discarding the queue restores the remote unconfirmed marker');
+  } finally {
+    release();
+    client.sync.dispose();
+  }
+});
+
+test('an expired saved-roster confirmation settles false and restores the shared room', async () => {
+  let expired = false;
+  const expiringClock = { now: () => expired ? 1000 + 24 * 60 * 60 * 1000 + 1 : 1000, isServerAligned: () => true };
+  const backingStorage = memoryStorage();
+  const storage = {
+    read: backingStorage.read,
+    write(key, value) { backingStorage.write(key, value); if (key === 'outbox') expired = true; },
+    remove: backingStorage.remove,
+  };
+  const source = createRoomStore({ initial: {}, clock: expiringClock });
+  source.command('addParticipants', { people: [{ name: '期限確認 花子', grade: 2 }] });
+  const initial = structuredClone(source.getSnapshot());
+  initial.meta.applicationSync = { kind: 'formApplicationSync', version: 2, formId: 'saved-roster-expired', responseCount: 0, applicants: {} };
+  initial.meta.participantSelectionConfirmed = false;
+  const server = createFixtureServer(initial);
+  const store = createRoomStore({ initial, clientId: 'saved-roster-expired', clock: expiringClock });
+  const transport = server.connect();
+  const sync = createRoomSync({ store, storage, transport, clientId: 'saved-roster-expired', clock: expiringClock, legacyLoadWrites: false });
+  try {
+    sync.start();
+    await Promise.resolve();
+    await sync.flush();
+    const intent = store.command('confirmSavedRoster');
+    const outcome = await Promise.race([sync.waitForIntent(intent.sequence), new Promise(resolve => setTimeout(() => resolve('still-pending'), 30))]);
+    assert.equal(outcome, false, 'expiry terminates the UI acknowledgment');
+    assert.equal(storage.read('outbox'), null);
+    assert.equal(sync.getSnapshot().pendingParticipantConfirmation, false);
+    assert.equal(store.getSnapshot().meta.participantSelectionConfirmed, false);
+    assert.equal(server.get().meta.participantSelectionConfirmed, false);
+  } finally { sync.dispose(); }
+});
+
+test('retry exhaustion rejects the current UI acknowledgment but keeps the outbox for later recovery', async () => {
+  const source = createRoomStore({ initial: {}, clock });
+  source.command('addParticipants', { people: [{ name: '再送確認 花子', grade: 2 }] });
+  const initial = structuredClone(source.getSnapshot());
+  initial.meta.applicationSync = { kind: 'formApplicationSync', version: 2, formId: 'saved-roster-retry', responseCount: 0, applicants: {} };
+  initial.meta.participantSelectionConfirmed = false;
+  const server = createFixtureServer(initial);
+  let attempts = 0;
+  const fastRetryTimers = {
+    setTimeout(callback) { queueMicrotask(callback); return callback; },
+    clearTimeout() {},
+  };
+  const countedServer = { connect(options) {
+    const transport = server.connect(options);
+    return { ...transport, async transaction(updater) { attempts++; return transport.transaction(updater); } };
+  } };
+  const client = setup(countedServer, 'saved-roster-retry', { initial, timers: fastRetryTimers });
+  try {
+    client.sync.start();
+    await drain(client);
+    client.transport.setOnline(false);
+    const intent = client.store.command('confirmSavedRoster');
+    const accepted = client.sync.waitForIntent(intent.sequence);
+    const outcome = await Promise.race([accepted, new Promise(resolve => setTimeout(() => resolve('still-pending'), 30))]);
+    assert.equal(outcome, false, 'exhausting the current attempt resolves the UI acknowledgment as rejected');
+    assert.equal(attempts, 3);
+    assert.ok(client.storage.read('outbox'), 'transient failure retains the durable outbox');
+    assert.equal(client.sync.getSnapshot().kind, 'error');
+    assert.equal(client.sync.getSnapshot().pendingParticipantConfirmation, true, 'outputs remain gated while a retryable confirmation is pending');
+    assert.equal(server.get().meta.participantSelectionConfirmed, false);
+
+    client.transport.setOnline(true);
+    for (let attempt = 0; attempt < 20 && client.storage.read('outbox'); attempt++) await new Promise(resolve => setTimeout(resolve, 0));
+    assert.equal(client.storage.read('outbox'), null, 'the existing outbox retries after connectivity returns');
+    assert.equal(server.get().meta.participantSelectionConfirmed, true, 'a later accepted transaction saves the confirmation');
+    assert.equal(client.sync.getSnapshot().pendingParticipantConfirmation, false);
+    assert.equal(await accepted, false, 'the original UI attempt stays rejected after background recovery');
+  } finally { client.sync.dispose(); }
+});
+
+test('permanent denial of saved-roster or lottery confirmation restores the latest shared room', async () => {
+  async function scenario(kind) {
+    const initial = kind === 'confirmLottery'
+      ? structuredClone(createNormalLotteryRoom({ cars: 4 }))
+      : structuredClone(createRoomStore({ initial: {}, clock }).getSnapshot());
+    if (kind === 'confirmSavedRoster') {
+      initial.participants = { manual: { id: 'manual', name: '手動 確認', grade: 2, canDrive: false, capacity: 0 } };
+      initial.meta.applicationSync = { kind: 'formApplicationSync', version: 2, formId: 'saved-roster-denied', responseCount: 0, applicants: {} };
+    }
+    initial.meta.participantSelectionConfirmed = false;
+    const server = createFixtureServer(initial);
+    const client = setup(server, `confirmation-denied-${kind}`, { initial });
+    try {
+      client.sync.start();
+      await drain(client);
+      client.transport.failOnce(new Error('PERMISSION_DENIED'));
+      let intent;
+      if (kind === 'confirmSavedRoster') intent = client.store.command(kind);
+      else {
+        const candidates = lotteryCandidates(client.store.getSnapshot(), client.store.domain.applicants);
+        intent = client.store.command(kind, {
+          conditionsKey: lotteryConditionsKey(client.store.getSnapshot()),
+          selectedKeys: candidates.map(candidate => candidate.key),
+          vehicles: Object.fromEntries(candidates.filter(candidate => candidate.vehicle).map(candidate => [candidate.key, { enabled: candidate.enabled, capacity: candidate.capacity }])),
+        });
+      }
+      assert.equal(await client.sync.waitForIntent(intent.sequence), false);
+      assert.equal(client.storage.read('outbox'), null);
+      assert.equal(client.sync.getSnapshot().kind, 'error');
+      assert.equal(client.sync.getSnapshot().pendingParticipantConfirmation, false);
+      assert.equal(client.store.getSnapshot().meta.participantSelectionConfirmed, false, 'permanent denial rolls the optimistic confirmation back to the latest shared state');
+      assert.equal(client.store.getSnapshot().meta.participantSelectionMode, undefined);
+      assert.equal(server.get().meta.participantSelectionConfirmed, false);
+    } finally { client.sync.dispose(); }
+  }
+  await scenario('confirmSavedRoster');
+  await scenario('confirmLottery');
 });
 
 test('room hydration is false until a room callback and stays true after a later listener error', async () => {

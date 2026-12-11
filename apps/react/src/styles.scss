@@ -21,6 +21,22 @@ body { margin: 0; font-family: 'IBM Plex Sans JP', 'IBM Plex Sans', sans-serif; 
 .project-entry-heading h1 { @include carbon-type.type-style('heading-04'); min-inline-size: 0; margin: 0; }
 .project-entry-heading .cds--btn { max-inline-size: 100%; white-space: normal; }
 .project-entry-local-label { @include carbon-type.type-style('label-01'); margin: 0; color: var(--cds-text-secondary); }
+.project-entry-shared-link { display: grid; gap: layout.$spacing-03; padding-block-end: layout.$spacing-05; border-block-end: 1px solid var(--cds-border-subtle-01); }
+.project-entry-shared-link h2 { @include carbon-type.type-style('heading-compact-02'); margin: 0; }
+.project-entry-shared-link p { @include carbon-type.type-style('body-compact-01'); margin: 0; color: var(--cds-text-secondary); }
+.project-entry-shared-link .cds--btn { justify-self: start; }
+.project-entry-quick-start { display: grid; gap: layout.$spacing-03; padding-block: layout.$spacing-05; border-block: 1px solid var(--cds-border-subtle-01); }
+.project-entry-quick-start h2 { @include carbon-type.type-style('heading-compact-02'); margin: 0; }
+.project-entry-quick-start > p { @include carbon-type.type-style('body-compact-01'); margin: 0; color: var(--cds-text-secondary); }
+.project-entry-quick-start-actions { display: grid; gap: layout.$spacing-03; margin-block-start: layout.$spacing-02; }
+.project-entry-quick-start-card { display: flex; align-items: center; justify-content: space-between; gap: layout.$spacing-05; padding: layout.$spacing-04; background: var(--cds-layer); }
+.project-entry-quick-start-card > div { min-inline-size: 0; }
+.project-entry-quick-start-card strong { @include carbon-type.type-style('body-compact-01'); display: block; }
+.project-entry-quick-start-card p { @include carbon-type.type-style('body-compact-01'); margin: layout.$spacing-02 0 0; color: var(--cds-text-secondary); }
+.project-entry-quick-start-card .cds--btn { flex: 0 0 auto; }
+.project-entry-quick-start-note { display: grid; gap: layout.$spacing-02; padding: layout.$spacing-04; background: var(--cds-layer); }
+.project-entry-quick-start-note strong { @include carbon-type.type-style('body-compact-01'); }
+.project-entry-quick-start-note p { @include carbon-type.type-style('body-compact-01'); margin: 0; color: var(--cds-text-secondary); }
 .project-list-empty { display: grid; justify-items: start; gap: layout.$spacing-03; padding-block: layout.$spacing-06; }
 .project-list-empty h2 { @include carbon-type.type-style('heading-compact-02'); margin: 0; }
 .project-list-empty p { @include carbon-type.type-style('body-compact-01'); margin: 0; color: var(--cds-text-secondary); }
@@ -437,6 +453,9 @@ body { margin: 0; font-family: 'IBM Plex Sans JP', 'IBM Plex Sans', sans-serif; 
 .project-tools-panel [hidden] { display: none !important; }
 .project-tool-panel > .cds--btn,
 .external-tool-workspace > .cds--btn { justify-self: start; }
+.form-maker-manual-registration { display: grid; justify-items: start; gap: var(--cds-spacing-03, .5rem); border-block-start: 1px solid var(--cds-border-subtle); padding-block-start: var(--cds-spacing-05, 1rem); }
+.form-maker-manual-registration p { margin: 0; color: var(--cds-text-secondary); }
+.form-maker-manual-registration .cds--btn { min-block-size: var(--sanpo-ui-touch-target, 2.75rem); }
 @media (max-width: 671px) {
   .project-tool-setting { align-items: center; padding-block: var(--cds-spacing-03, .5rem); }
   .project-tool-setting__actions { justify-content: flex-end; }

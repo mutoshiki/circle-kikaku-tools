@@ -16,7 +16,7 @@ export async function prepareApplicationFormContext({ roomId, room = {}, transpo
   const id = String(roomId || '').trim();
   if (!ROOM_ID.test(id) || !room || typeof room !== 'object') throw new Error('企画を確認できません。企画画面を開き直してください。');
   if (room.meta?.applicationSync) throw new Error('この企画には応募フォームが連携済みです。');
-  if (typeof transport?.reserveApplicationFormLink !== 'function') throw new Error('企画データに接続できません。通信状態を確認して、もう一度お試しください。');
+  if (typeof transport?.markParticipantSelectionUnconfirmed !== 'function' || typeof transport?.reserveApplicationFormLink !== 'function') throw new Error('企画データに接続できません。通信状態を確認して、もう一度お試しください。');
   if (typeof cryptoApi?.randomUUID !== 'function' || typeof cryptoApi?.subtle?.digest !== 'function') throw new Error('このブラウザーでは応募フォームとの連携を開始できません。ブラウザーを更新して、もう一度お試しください。');
 
   const currentTime = Number(now());
@@ -33,6 +33,9 @@ export async function prepareApplicationFormContext({ roomId, room = {}, transpo
   const projectName = rawName;
   const context = { version: 1, roomId: id, jobId, token, projectName, eventDate: validDate(room.eventDate || room.meta?.eventDate || room.meta?.applicationSync?.eventDate) };
   if (!reusable && storage?.write) storage.write('applicationFormReservation', { ...context, tokenHash, requestedAt, expiresAt: reservation.expiresAt });
+  // The organizer explicitly started first-form creation. Persist this intent
+  // before the external worker can publish applicationSync metadata.
+  await transport.markParticipantSelectionUnconfirmed(id);
   await transport.reserveApplicationFormLink(id, reservation);
   return context;
 }

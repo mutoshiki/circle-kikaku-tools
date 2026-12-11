@@ -29,10 +29,10 @@ export function createLocalRuntime({ location, history, storage, crypto, transpo
   store.domain.sync = withRoutePlaceCatalogMerge(store.domain.sync);
   const localStatus = Object.freeze({ kind: 'local', message: 'ローカル保存', error: null, hasLoadedRoom: true });
   const sync = transport ? createRoomSync({ store, storage: roomStorage, transport, clientId, clock: transport.clock, legacyLoadWrites })
-    : { start() {}, dispose() {}, getSnapshot: () => localStatus, subscribe: () => () => {}, flush: async () => null };
+    : { start() {}, dispose() {}, getSnapshot: () => localStatus, subscribe: () => () => {}, flush: async () => null, waitForIntent: sequence => externalAdapters.waitForIntent?.(sequence) ?? Promise.resolve(true) };
   let unsubscribe;
   let unsubscribePortal;
-  const applicantSync = createApplicantSync({ store, transport });
+  const applicantSync = createApplicantSync({ store, transport, roomSync: sync });
   const roomHistory = createHistoryService({ storage, roomId, clock: transport?.clock });
   const overviewDraft = createOverviewDraftStorage(storage, roomId);
   const workerHandoff = createHandoffClient({ transport, crypto, storage: roomStorage });
@@ -147,22 +147,20 @@ export function createLocalRuntime({ location, history, storage, crypto, transpo
     }
   }
   async function dispose() { unsubscribe?.(); unsubscribe = null; unsubscribePortal?.(); unsubscribePortal = null; applicantSync.dispose(); sync.dispose(); workspace.dispose(); await transport?.dispose(); }
-  const runtime = { roomId, debugSample, initialView: launch.initialView, initialToolId: launch.initialToolId, isNewProject: Boolean(pendingCreate), get handoffToken() { return handoffCapability.getSnapshot().token; }, handoffCapability, store, storage: roomStorage, preferenceStorage: storage, sync, workspace, projectSetup: { getSnapshot: () => projectSetup, subscribe(listener) { setupListeners.add(listener); return () => setupListeners.delete(listener); } }, history: roomHistory, overviewDraft, external, createShareUrl: () => createShareUrl(new URL(location.href, launch.href).href), start, dispose };
+  const runtime = { roomId, debugSample, initialView: launch.initialView, initialToolId: launch.initialToolId, initialAction: pendingCreate?.initialAction || null, isNewProject: Boolean(pendingCreate), get handoffToken() { return handoffCapability.getSnapshot().token; }, handoffCapability, store, storage: roomStorage, preferenceStorage: storage, sync, workspace, projectSetup: { getSnapshot: () => projectSetup, subscribe(listener) { setupListeners.add(listener); return () => setupListeners.delete(listener); } }, history: roomHistory, overviewDraft, external, createShareUrl: () => createShareUrl(new URL(location.href, launch.href).href), start, dispose };
   return runtime;
 }
 
 export async function createRuntime(options, env = import.meta.env || {}) {
   const requestedUrl = new URL(options.location.href);
   if (env.VITE_REACT_SYNC_MODE !== 'production' && requestedUrl.searchParams.get('debugSample') === 'all-tools') {
-    const idKey = 'sanpo-debug-sample:all-tools:room:v3';
-    let roomId = '';
-    try { roomId = options.storage.getItem(idKey) || ''; } catch {}
+    const state = options.history.state && typeof options.history.state === 'object' ? options.history.state : {};
+    let roomId = state.debugSampleAllToolsEntry === true ? requestedUrl.searchParams.get('room') || '' : '';
     if (!/^[A-Z0-9_-]{12,80}$/.test(roomId)) {
       roomId = `DEBUG-${options.crypto.randomUUID().replaceAll('-', '').slice(0, 16).toUpperCase()}`;
-      try { options.storage.setItem(idKey, roomId); } catch {}
     }
     requestedUrl.searchParams.set('room', roomId);
-    options.history.replaceState(options.history.state || null, '', requestedUrl);
+    options.history.replaceState({ ...state, debugSampleAllToolsEntry: true }, '', requestedUrl);
     const namespace = `sanpo-debug-sample:all-tools:v2:${roomId}:`;
     const isolatedStorage = {
       getItem(key) { try { return window.sessionStorage.getItem(namespace + key); } catch { return null; } },

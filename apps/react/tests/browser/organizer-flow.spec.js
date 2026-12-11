@@ -5,7 +5,12 @@ import { createTemplateWorkspace, workspaceCacheKey } from '../../src/services/p
 for (const cars of [4,5]) test(`organizer remains fixed and badged in an ordinary full ${cars}-car room`,async({page})=>{
  const roomId=`ORGANIZER-${cars}-CARS`;const room=createNormalLotteryRoom({cars});
  const organizerName=cars===4 ? normalHostName : normalDriverNames[0];
- if(cars===4) room.meta.applicationSync.applicants.organizer={name:normalHostName,grade:3,canDrive:false,capacity:0,isOrganizer:true};
+ if(cars===4) {
+  room.meta.participantSelectionConfirmed=true;
+  room.meta.applicationSync.applicants.organizer={name:normalHostName,grade:3,canDrive:false,capacity:0,isOrganizer:true};
+  const organizerId=Object.entries(room.participants).find(([,person])=>person.name===normalHostName)?.[0];
+  room.meta.applicantParticipantIds={...(room.meta.applicantParticipantIds||{}),organizer:organizerId};
+ }
  else room.meta.applicationSync.applicants['driver-1'].isOrganizer=true;
  await page.addInitScript(({roomId,room})=>{const key=`sanpo-react:v1:${roomId}:room`;if(!localStorage.getItem(key))localStorage.setItem(key,JSON.stringify(room));},{roomId,room});
  await page.goto(`/?room=${roomId}&view=participants`);
@@ -48,15 +53,21 @@ for(const partial of [false,true]) test(`optional organizer input stays collapse
  await expect(page.locator('#organizer-notes')).toBeHidden();
  if(partial) {await page.getByText('補足を入力（任意）',{exact:true}).click();await page.locator('#organizer-notes').fill('集合場所は駅前です。');await page.getByText('補足を入力（任意）',{exact:true}).click();await expect(page.locator('#organizer-notes')).toBeHidden();}
  await page.reload();await expect(page.locator('#organizer-name')).toHaveValue(normalHostName);await expect(page.locator('#organizer-capacity')).toHaveValue('4');
+ const eventDate=page.getByLabel('実施日（任意）',{exact:true});const deadline=page.getByLabel('応募締切日（任意）',{exact:true});
+ await expect(eventDate).toHaveAttribute('type','date');await expect(deadline).toHaveAttribute('type','date');
+ await eventDate.fill('2026-10-20');await deadline.fill('2026-10-21');
+ await expect(page.getByText('応募締切日は実施日以前の日付にしてください。',{exact:true})).toBeVisible();
+ await deadline.fill('2026-10-20');await expect(page.getByText('応募締切日は実施日以前の日付にしてください。',{exact:true})).toHaveCount(0);
+ await expect(eventDate).toHaveValue('2026-10-20');await expect(deadline).toHaveValue('2026-10-20');
  for(const colorScheme of ['light','dark']) {
   await page.emulateMedia({colorScheme});
   const fontSize=await page.locator('#organizer-name').evaluate(el=>Number.parseFloat(getComputedStyle(el).fontSize));
   expect(fontSize).toBeGreaterThanOrEqual(page.viewportSize().width<672?16:14);
   expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
  }
- await page.getByLabel('フォーム編集者のメールアドレス（必須）').fill('editor@example.invalid');
+ await page.getByLabel('フォーム編集者のGoogleアカウントのメールアドレス（必須）',{exact:true}).fill('editor@example.invalid');
  await page.getByRole('button',{name:'応募フォームを作成',exact:true}).click();
- await expect.poll(()=>page.evaluate(()=>window.__organizerJob)).toMatchObject({input:{organizer:{name:normalHostName,studentId:'TEST-0001',grade:'3年',canDrive:true,capacity:'4'}}});
+ await expect.poll(()=>page.evaluate(()=>window.__organizerJob)).toMatchObject({input:{eventDate:'2026-10-20',deadline:'2026-10-20',organizer:{name:normalHostName,studentId:'TEST-0001',grade:'3年',canDrive:true,capacity:'4'}}});
  if(partial) await expect(page.getByText('企画者の回答登録が完了していません。',{exact:true})).toBeVisible();
  expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
 });

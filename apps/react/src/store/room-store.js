@@ -32,6 +32,14 @@ export function createRoomStore({ initial = {}, clientId = 'local', clock = { no
     if (typeof crypto?.randomUUID !== 'function') throw new Error('ランダム割り当ての記録に必要なIDを作成できません。');
     return crypto.randomUUID();
   };
+  const createDistinctApplicantId = room => {
+    if (typeof crypto?.randomUUID !== 'function') throw new Error('応募者の参加者IDを作成できません。');
+    for (let attempt = 0; attempt < 5; attempt += 1) {
+      const id = `p_${crypto.randomUUID().replaceAll('-', '').slice(0, 20)}`;
+      if (!room.participants[id] && !room.participantTombstones[id]) return id;
+    }
+    throw new Error('応募者の参加者IDを作成できません。もう一度お試しください。');
+  };
   const syncApplicantVehicle = (room, id, applicant) => {
     const now = clock.now();
     if (applicant.canDrive === true || room.meta?.participantVehicleSelection?.[id]?.enabled === true) return domain.applicants.ensureDriver(room, id, applicant, now);
@@ -50,7 +58,7 @@ export function createRoomStore({ initial = {}, clientId = 'local', clock = { no
   function publish(base, local, { patch: explicitPatch, precondition = null, kind = 'edit', randomizationIntent = null } = {}) {
     if (Number(base.resetGeneration) !== Number(snapshot.resetGeneration)) throw new Error('企画がリセットされました。画面を開き直してください。');
     const randomizationResets = [];
-    for (const change of domain.randomization.getRandomizationConditionChanges(base, local)) {
+    for (const change of kind === 'confirmSavedRoster' ? [] : domain.randomization.getRandomizationConditionChanges(base, local)) {
       const beforeStatus = domain.randomization.getRandomizationStatus(base, change.type);
       if (local.allocations?.[change.type]) {
         const conditionsKey = domain.randomization.getRandomizationConditionsKey(local, change.type);
@@ -67,7 +75,9 @@ export function createRoomStore({ initial = {}, clientId = 'local', clock = { no
     for (const [id, participant] of Object.entries(local.participants || {})) {
       if (JSON.stringify(participant) !== JSON.stringify(base.participants?.[id])) participant.updatedAt = clock.now();
     }
-    const patch = explicitPatch || domain.sync.buildEntityPatch(base, local);
+    const patch = explicitPatch || (kind === 'confirmSavedRoster'
+      ? { 'meta/participantSelectionConfirmed': true, 'meta/participantSelectionMode': 'saved-roster' }
+      : domain.sync.buildEntityPatch(base, local));
     for (const type of ['car', 'team']) {
       if (JSON.stringify(base.allocations?.[type]?.randomization) !== JSON.stringify(local.allocations?.[type]?.randomization)) {
         patch[`allocations/${type}/randomization`] = clone(local.allocations?.[type]?.randomization ?? null);
@@ -80,6 +90,9 @@ export function createRoomStore({ initial = {}, clientId = 'local', clock = { no
     }
     if (base.meta?.participantSelectionConfirmed !== local.meta?.participantSelectionConfirmed) {
       patch['meta/participantSelectionConfirmed'] = local.meta?.participantSelectionConfirmed ?? null;
+    }
+    if (base.meta?.participantSelectionMode !== local.meta?.participantSelectionMode) {
+      patch['meta/participantSelectionMode'] = local.meta?.participantSelectionMode ?? null;
     }
     if (!domain.sync.patchHasDomainChanges(patch)) return null;
     // A draft owns only changed paths. Keep unrelated remote fields and merge
@@ -216,17 +229,39 @@ export function createRoomStore({ initial = {}, clientId = 'local', clock = { no
       for (const [key, applicant] of entries) {
         const identity = applicantIdentity(room, key, applicant, domain.applicants);
         if (!selectedApplicants.includes(key) || identity.id || (identity.deleted && !explicitReadd)) continue;
-        const id = domain.canonical.ensureParticipant(room.participants, { name: applicant.name, memo: '', grade: Math.max(0, Math.min(4, parseInt(applicant.grade) || 0)), locked: false, flag: 'none' }, '', room.participantTombstones);
+        const preferredId = createDistinctApplicantId(room);
+        const id = domain.canonical.ensureParticipant(room.participants, { name: applicant.name, memo: '', grade: Math.max(0, Math.min(4, parseInt(applicant.grade) || 0)), locked: false, flag: 'none' }, preferredId, room.participantTombstones);
         if (id) {
           rememberApplicantIdentity(room, key, id);
           syncApplicantVehicle(room, id, applicant);
         }
       }
+      for (const [key, applicant] of entries) {
+        if (!selectedApplicants.includes(key)) continue;
+        const identity = applicantIdentity(room, key, applicant, domain.applicants);
+        const id = identity.id || room.meta?.applicantParticipantIds?.[key];
+        const participant = id && room.participants[id];
+        if (!participant || room.participantTombstones?.[id]) continue;
+        const grade = Math.max(0, Math.min(4, parseInt(applicant.grade) || 0));
+        const name = String(applicant.name || '').trim();
+        if (name) participant.name = name;
+        participant.grade = grade;
+        participant.updatedAt = clock.now();
+        rememberApplicantIdentity(room, key, id);
+        syncApplicantVehicle(room, id, applicant);
+      }
       for (const allocation of Object.values(room.allocations)) domain.canonical.ensureAllParticipantsPlaced(allocation, room.participants);
       if (domain.applicants.validApplicationSync(application)) {
         room.meta ||= {};
         room.meta.participantSelectionConfirmed = true;
+        delete room.meta.participantSelectionMode;
       }
+    },
+    confirmSavedRoster(room) {
+      if (!domain.applicants.validApplicationSync(room.meta?.applicationSync)) throw new Error('応募フォームが連携されている企画で利用できます。');
+      room.meta ||= {};
+      room.meta.participantSelectionConfirmed = true;
+      room.meta.participantSelectionMode = 'saved-roster';
     },
     confirmLottery(room, { conditionsKey, selectedKeys, vehicles }) {
       if (conditionsKey !== lotteryConditionsKey(snapshot)) throw new Error('応募者・参加者・車の条件が変わりました。最新の条件でやり直してください。');
@@ -248,21 +283,7 @@ export function createRoomStore({ initial = {}, clientId = 'local', clock = { no
       }
       domain.canonical.set(room);
     },
-    syncApplicantDetails(room) {
-      const application = room.meta?.applicationSync;
-      if (!domain.applicants.validApplicationSync(application)) return;
-      for (const [key, applicant] of domain.applicants.applicantEntries(application)) {
-        const identity = applicantIdentity(room, key, applicant, domain.applicants);
-        const id = identity.id;
-        if (!id) continue;
-        if (!room.meta?.applicantParticipantIds?.[key]) rememberApplicantIdentity(room, key, id);
-        const grade = Math.max(0, Math.min(4, parseInt(applicant.grade) || 0));
-        const name = String(applicant.name || '').trim();
-        if (name && (room.participants[id].name !== name || room.participants[id].grade !== grade)) Object.assign(room.participants[id], { name, grade, updatedAt: clock.now() });
-        syncApplicantVehicle(room, id, applicant);
-      }
-      for (const allocation of Object.values(room.allocations)) domain.canonical.ensureAllParticipantsPlaced(allocation, room.participants);
-    },
+    syncApplicantDetails() { /* Applicant metadata is a read projection; confirmation applies form fields. */ },
     settlement(room, { state }) {
       room.settlement = domain.canonical.settlementToStorage(domain.settlement.normalizeSettlementState(state), room.participants);
     },
@@ -301,7 +322,7 @@ export function createRoomStore({ initial = {}, clientId = 'local', clock = { no
       migrated.allocations[type].randomization = history;
       randomizationIntent = { type, epochId: history.epochId, conditionsKey, runIds: [runId] };
     }
-    const precondition = name === 'confirmLottery' ? ['meta/applicationSync', 'participants', 'participantTombstones', 'allocations/car', 'allocations/team', 'settlement', 'meta/applicantParticipantIds', 'meta/participantVehicleSelection'].map(path => ({ path, value: clone(domain.sync.getSyncPathValue(base, path)), normalized: true })) : null;
+    const precondition = ['confirmLottery', 'confirmSavedRoster'].includes(name) ? ['meta/applicationSync', 'participants', 'participantTombstones', 'allocations/car', 'allocations/team', 'settlement', 'meta/applicantParticipantIds', 'meta/participantVehicleSelection'].map(path => ({ path, value: clone(domain.sync.getSyncPathValue(base, path)), normalized: true })) : null;
     return publish(base, migrated, { kind: name, randomizationIntent, precondition });
   }
   function beginEdit({ kind, participantId = '', scope = '' } = {}) {
@@ -333,7 +354,11 @@ export function createRoomStore({ initial = {}, clientId = 'local', clock = { no
     notify();
   }
   function receiveApplicationMetadata(value) {
-    liveApplicationMetadata = domain.applicants.validApplicationSync(value) ? clone(value) : null;
+    const valid = domain.applicants.validApplicationSync(value);
+    liveApplicationMetadata = valid ? clone(value) : null;
+    // Metadata delivery is a read path. A separate subscription can arrive
+    // before the canonical room snapshot, so it cannot establish confirmation
+    // intent or overwrite the room's existing marker.
     receiveRemote(snapshot);
   }
   return Object.freeze({

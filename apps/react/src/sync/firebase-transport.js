@@ -138,6 +138,51 @@ export async function createFirebaseTransport({ config, roomId, emulator, stagin
       }
       return value;
     },
+    async markParticipantSelectionUnconfirmed(targetRoomId) {
+      if (disposed || targetRoomId !== roomId) throw new Error('応募フォームを作成する企画を確認できません。企画画面を開き直してください。');
+      if (!(await dbSdk.get(room)).val()) throw new Error('応募フォームを作成する企画が見つかりません。企画画面を開き直してください。');
+      // RTDB transactions may start with an uncached local null even after get().
+      // Keep a live value listener through the transaction so its updater sees
+      // the server room and cannot mistake an existing room for a missing one.
+      let stopWarm;
+      let warmTimer;
+      const roomReady = new Promise((resolve, reject) => {
+        let settled = false;
+        stopWarm = dbSdk.onValue(room, snapshot => {
+          if (settled || !snapshot.val()) return;
+          settled = true;
+          if (warmTimer) clearTimeout(warmTimer);
+          resolve();
+        }, error => {
+          if (settled) return;
+          settled = true;
+          if (warmTimer) clearTimeout(warmTimer);
+          reject(error);
+        });
+        subscriptions.add(stopWarm);
+        warmTimer = setTimeout(() => {
+          if (settled) return;
+          settled = true;
+          reject(new Error('企画データを読み込めませんでした。通信状態を確認してください。'));
+        }, 10000);
+      });
+      let result;
+      try {
+        await roomReady;
+        result = await dbSdk.runTransaction(room, current => {
+          if (!current || current.meta?.applicationSync || current.meta?.participantSelectionConfirmed === false || current.meta?.participantSelectionConfirmed === true) return undefined;
+          return { ...current, meta: { ...(current.meta || {}), participantSelectionConfirmed: false } };
+        }, { applyLocally: false });
+      } finally {
+        if (warmTimer) clearTimeout(warmTimer);
+        if (stopWarm) { stopWarm(); subscriptions.delete(stopWarm); }
+      }
+      const value = result.snapshot.val();
+      if (!value) throw new Error('応募フォームを作成する企画が見つかりません。企画画面を開き直してください。');
+      if (value.meta?.applicationSync) throw new Error('この企画には応募フォームが連携済みです。');
+      if (![false, true].includes(value.meta?.participantSelectionConfirmed)) throw new Error('参加者の確認状態を保存できませんでした。画面を開き直してください。');
+      return { committed: result.committed, value };
+    },
     update: patch => dbSdk.update(room, patch),
     subscribeApplicationMetadata(listener, onError) {
       const stop = dbSdk.onValue(dbSdk.ref(db, `rooms/${roomId}/meta/applicationSync`), snapshot => listener(snapshot.val()), onError);

@@ -104,7 +104,7 @@ test('standalone counts and driver cooperation money reject negatives inline', a
   await page.getByRole('button', { name: '精算設定' }).click();
   const dialog = page.getByRole('dialog', { name: '精算設定を編集' });
   await dialog.getByText('人数だけで精算', { exact: true }).click();
-  const driverCount = dialog.getByLabel('運転手の人数');
+  const driverCount = dialog.locator('#settlement-driver-count');
   await driverCount.fill('-1');
   await expect(driverCount).toHaveAttribute('aria-invalid', 'true');
   await expect(dialog.getByText('人数は0以上で入力してください。')).toBeVisible();

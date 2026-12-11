@@ -433,6 +433,9 @@ function buildEntityPatch(baseRaw = {}, localRaw = {}, { forceCanonical = false 
     if (!syncValuesEqual(base.meta?.participantSelectionConfirmed, local.meta?.participantSelectionConfirmed)) {
         setPatchValue(patch, 'meta/participantSelectionConfirmed', local.meta?.participantSelectionConfirmed ?? null);
     }
+    if (!syncValuesEqual(base.meta?.participantSelectionMode, local.meta?.participantSelectionMode)) {
+        setPatchValue(patch, 'meta/participantSelectionMode', local.meta?.participantSelectionMode ?? null);
+    }
     diffParticipantMap(patch, base.participants, local.participants);
     diffEntityMap(patch, 'participantTombstones', base.participantTombstones, local.participantTombstones);
     diffAllocation(patch, 'car', base.allocations?.car, local.allocations?.car);

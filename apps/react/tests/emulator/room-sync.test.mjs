@@ -5,10 +5,13 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createRoomStore } from '../../src/store/room-store.js';
 import { createRoomSync } from '../../src/sync/room-sync.js';
+import { createApplicantSync } from '../../src/sync/applicant-sync.js';
 import { createFirebaseTransport } from '../../src/sync/firebase-transport.js';
 import { memoryStorage } from '../helpers/fixture-transport.mjs';
 import { fixture, createReference, plain } from '../reference.mjs';
 import { createTemplateWorkspace } from '../../src/services/project-workspace.js';
+import { createProjectDomain } from '../../src/services/project-domain.js';
+import { prepareApplicationFormContext } from '../../src/services/application-form-link.js';
 
 const projectId = 'demo-circle-react';
 const config = { apiKey: 'demo-api-key', projectId, databaseURL: `https://${projectId}-default-rtdb.firebaseio.com` };
@@ -23,6 +26,11 @@ async function seedPath(path, value) {
 }
 async function read(roomId) {
   const response = await fetch(`http://127.0.0.1:9008/rooms/${roomId}.json?ns=${projectId}-default-rtdb`, { headers: { Authorization: 'Bearer owner' } });
+  assert.equal(response.status, 200);
+  return response.json();
+}
+async function readPath(path) {
+  const response = await fetch(`http://127.0.0.1:9008/${path}.json?ns=${projectId}-default-rtdb`, { headers: { Authorization: 'Bearer owner' } });
   assert.equal(response.status, 200);
   return response.json();
 }
@@ -52,6 +60,7 @@ test('real SDK + Auth/RTDB Emulator: current Rules accept React schema6 writes a
   const roomId = 'RCEMULATOR01';
   const reference = createReference();
   const initial = reference.migrateAppData(fixture);
+  initial.meta.participantSelectionConfirmed = true;
   const mappedApplicantId = Object.entries(initial.participants).find(([, participant]) => participant.name === '仮参加者A')?.[0];
   initial.meta.applicantParticipantIds = { 'fixture-response-a': mappedApplicantId };
   await seed(roomId, initial);
@@ -113,6 +122,76 @@ test('real SDK + Auth/RTDB Emulator: form-link reservation is scoped to an exist
   } finally {
     await transport.dispose();
   }
+});
+
+test('explicit form creation persists the unconfirmed marker before reservation, retries safely, and rejects an existing link', { timeout: 30000 }, async () => {
+  const roomId = 'RCFORMMARKER01';
+  const source = createRoomStore({ initial: {}, clock: { now: () => 1796800000000, isServerAligned: () => true } });
+  source.command('addParticipants', { people: [{ name: '手動 花子', grade: 2 }] });
+  const initial = structuredClone(source.getSnapshot());
+  await seed(roomId, structuredClone(createRoomStore({ initial, clock: { now: () => 1796800000000, isServerAligned: () => true } }).getSnapshot()));
+  const before = await read(roomId);
+  const transport = await createFirebaseTransport({ config, roomId, emulator });
+  const storage = memoryStorage();
+  const room = { ...before, roomName: 'フォーム作成検証' };
+  let failReservationOnce = true;
+  const failingTransport = {
+    markParticipantSelectionUnconfirmed: id => transport.markParticipantSelectionUnconfirmed(id),
+    reserveApplicationFormLink: async (...args) => {
+      if (failReservationOnce) { failReservationOnce = false; throw new Error('injected reservation outage'); }
+      return transport.reserveApplicationFormLink(...args);
+    },
+  };
+  try {
+    await assert.rejects(prepareApplicationFormContext({ roomId, room, transport: failingTransport, cryptoApi: crypto, now: () => 1796800000100, storage }), /injected reservation outage/);
+    const afterFailure = await read(roomId);
+    assert.equal(afterFailure.meta.participantSelectionConfirmed, false, 'the explicit create action saved its unconfirmed marker before the failed reservation');
+    assert.deepEqual(afterFailure.participants, before.participants, 'marker creation leaves the existing manual roster unchanged');
+    assert.equal(await readPath(`projectFormLinksV1/${roomId}`), null, 'the injected failure did not create a form job or reservation');
+    const markerReader = await client(roomId, 'form-marker-reader');
+    try {
+      await observe(markerReader.sync, () => markerReader.store.getSnapshot().meta?.participantSelectionConfirmed === false);
+      assert.equal(markerReader.store.getSnapshot().meta.participantSelectionConfirmed, false, 'a second client reads the marker before the external form link appears');
+    } finally { await markerReader.dispose(); }
+    const savedReservation = storage.read('applicationFormReservation');
+    const context = await prepareApplicationFormContext({ roomId, room, transport, cryptoApi: crypto, now: () => 1796800000200, storage });
+    assert.equal(context.jobId, savedReservation.jobId, 'retry reuses the original create attempt');
+    assert.equal((await read(roomId)).meta.participantSelectionConfirmed, false, 'retry leaves the explicit marker in place');
+    assert.equal((await readPath(`projectFormLinksV1/${roomId}`)).jobId, savedReservation.jobId, 'retry reserves the same idempotent job');
+    const metadata = { kind: 'formApplicationSync', version: 2, formId: 'worker-linked-after-create', responseCount: 1, applicants: {} };
+    await seedPath(`rooms/${roomId}/meta/applicationSync`, metadata);
+    const linkedRoom = await read(roomId);
+    await assert.rejects(prepareApplicationFormContext({ roomId, room, transport, cryptoApi: crypto, now: () => 1796800000300, storage }), /応募フォームが連携済みです/);
+    assert.deepEqual(await read(roomId), linkedRoom, 'an existing remote link rejects the create action without changing the room');
+    assert.equal((await readPath(`projectFormLinksV1/${roomId}`)).jobId, savedReservation.jobId, 'existing-link rejection does not replace the original reservation');
+  } finally {
+    await seedPath(`projectFormLinksV1/${roomId}`, null);
+    await transport.dispose();
+  }
+});
+
+test('an explicit true marker survives form creation failure', { timeout: 30000 }, async () => {
+  const roomId = 'RCFORMMARKERTRUE01';
+  const source = createRoomStore({ initial: {}, clock: { now: () => 1796800000000, isServerAligned: true } });
+  source.command('addParticipants', { people: [{ name: '既存確定 太郎', grade: 3 }] });
+  const initial = structuredClone(source.getSnapshot());
+  initial.meta.participantSelectionConfirmed = true;
+  await seed(roomId, structuredClone(createRoomStore({ initial, clock: { now: () => 1796800000000, isServerAligned: true } }).getSnapshot()));
+  const before = await read(roomId);
+  const transport = await createFirebaseTransport({ config, roomId, emulator });
+  const storage = memoryStorage();
+  const failingTransport = {
+    markParticipantSelectionUnconfirmed: id => transport.markParticipantSelectionUnconfirmed(id),
+    reserveApplicationFormLink: async () => { throw new Error('injected reservation outage'); },
+  };
+  try {
+    await assert.rejects(prepareApplicationFormContext({ roomId, room: before, transport: failingTransport, cryptoApi: crypto, now: () => 1796800000100, storage }), /injected reservation outage/);
+    const after = await read(roomId);
+    assert.equal(after.meta.participantSelectionConfirmed, true, 'form creation must not replace a previously shared confirmation');
+    assert.deepEqual(after.participants, before.participants);
+    assert.deepEqual(after.allocations, before.allocations);
+    assert.equal(await readPath(`projectFormLinksV1/${roomId}`), null);
+  } finally { await transport.dispose(); }
 });
 
 test('real SDK + Auth/RTDB Emulator: protocol v2 job must match its one-time project reservation', { timeout: 30000 }, async () => {
@@ -214,6 +293,11 @@ test('workspace sidecar syncs between clients, revisions are preserved, and a mi
 test('lottery confirmation shares vehicle policy with another device and legacy migration', { timeout: 30000 }, async () => {
  const roomId = 'RCLOTTERY01';
  const initial = createReference().migrateAppData(fixture);
+ // The legacy fixture has an already allocated roster, so preserve its
+ // historical confirmation explicitly and retain the known response identity.
+ const legacyApplicantId = Object.entries(initial.participants).find(([, participant]) => participant.name === '仮参加者A')?.[0];
+ initial.meta.participantSelectionConfirmed = true;
+ initial.meta.applicantParticipantIds = { 'fixture-response-a': legacyApplicantId };
  await seed(roomId, initial);
  const clients = [await client(roomId, 'lottery-a'), await client(roomId, 'lottery-b')];
  try {
@@ -239,7 +323,11 @@ test('lottery confirmation shares vehicle policy with another device and legacy 
 for (const cars of [4, 5]) test(`ordinary ${cars}-car room shares and fills its full ${cars*5}-person roster`, { timeout: 30000 }, async () => {
  const roomId = `RCNORMAL${cars}CAR`;
  const initial=createNormalLotteryRoom({cars});
- if(cars===4) initial.meta.applicationSync.applicants.organizer={name:normalHostName,grade:3,canDrive:false,capacity:0,isOrganizer:true};
+ if(cars===4) {
+  initial.meta.applicationSync.applicants.organizer={name:normalHostName,grade:3,canDrive:false,capacity:0,isOrganizer:true};
+  const hostId=Object.entries(initial.participants).find(([,participant])=>participant.name===normalHostName)?.[0];
+  initial.meta.applicantParticipantIds={...(initial.meta.applicantParticipantIds||{}),organizer:hostId};
+ }
  else initial.meta.applicationSync.applicants['driver-1'].isOrganizer=true;
  await seed(roomId, initial);
  const clients = [await client(roomId, `normal-${cars}-a`), await client(roomId, `normal-${cars}-b`)];
@@ -263,4 +351,320 @@ for (const cars of [4, 5]) test(`ordinary ${cars}-car room shares and fills its 
   }
   assert.equal(clients[0].sync.getSnapshot().kind,'connected',clients[0].sync.getSnapshot().error);
  } finally { await Promise.all(clients.map(c=>c.dispose())); }
+});
+
+test('first form link marks a same-name manual roster unconfirmed before read reconciliation and explicit mapping syncs across clients', { timeout: 30000 }, async () => {
+  const normalizeRoom = value => structuredClone(createRoomStore({ initial: value, clock: { now: () => 1796800000000, isServerAligned: () => true } }).getSnapshot());
+  const roomId = 'RCFIRSTFORMIDENTITY01';
+  const initial = createNormalLotteryRoom();
+  initial.participants = { manual: { id: 'manual', name: '手動 花子', grade: 2, canDrive: false, capacity: 0, memo: '', flag: 'none', locked: false, updatedAt: 1796800000000 } };
+  initial.allocations.car.groups = {}; initial.allocations.car.placements = {};
+  initial.allocations.team.groups = {}; initial.allocations.team.placements = {};
+  delete initial.meta.applicationSync;
+  initial.meta.participantSelectionConfirmed = false;
+  initial.meta.applicantParticipantIds = {};
+  const canonicalInitial = normalizeRoom(initial);
+  await seed(roomId, canonicalInitial);
+  const beforeLink = await read(roomId);
+  const first = await client(roomId, 'first-link-owner');
+  const metadata = { kind: 'formApplicationSync', version: 2, formId: 'first-link-unconfirmed', responseCount: 1, applicants: { response1: { name: '手動 花子', grade: 4, canDrive: true, capacity: 3 } } };
+  const applicantSync = createApplicantSync({ store: first.store, transport: first.transport });
+  const intents = [];
+  let outboxAtEnqueue = null;
+  first.store.subscribeIntents(intent => { intents.push(intent); outboxAtEnqueue = first.storage.read('outbox'); });
+  applicantSync.start();
+  try {
+    await seedPath(`rooms/${roomId}/meta/applicationSync`, metadata);
+    await observe(first.store, state => state.meta?.participantSelectionConfirmed === false);
+    assert.equal(intents.length, 0, 'metadata receipt does not infer or emit confirmation intent');
+    assert.equal(outboxAtEnqueue, null, 'metadata receipt does not enqueue a room write');
+    first.store.command('syncApplicantDetails');
+    const local = first.store.getSnapshot();
+    assert.equal(local.participants.manual.grade, 2);
+    assert.equal(Object.keys(local.meta.applicantParticipantIds || {}).length, 0);
+    assert.equal(Object.keys(local.allocations.car.groups).length, 0);
+    assert.equal(first.sync.getSnapshot().kind, 'connected', first.sync.getSnapshot().error);
+    const afterLink = await read(roomId);
+    assert.equal(afterLink.meta.participantSelectionConfirmed, false, 'the explicit pre-link marker remains in RTDB');
+    assert.deepEqual(afterLink.participants, beforeLink.participants, 'the manual person and grade remain unchanged');
+    assert.deepEqual(afterLink.meta.applicantParticipantIds || {}, {});
+    assert.equal(Object.keys(afterLink.allocations.car.groups || {}).length, 0);
+
+    const second = await client(roomId, 'first-link-reader');
+    const secondSync = createApplicantSync({ store: second.store, transport: second.transport });
+    secondSync.start();
+    try {
+      await observe(second.store, state => state.meta?.applicationSync?.applicants?.response1?.name === '手動 花子');
+      const candidates = lotteryCandidates(second.store.getSnapshot(), second.store.domain.applicants);
+      assert.equal(candidates.length, 2, 'the new response and same-name manual person remain separate');
+      assert.ok(candidates.every(candidate => candidate.ambiguous), 'the unresolved identity blocks lottery');
+      second.store.command('syncApplicantDetails');
+      await second.sync.flush();
+      assert.deepEqual(await read(roomId), afterLink, 'the second client also reads without modifying person or allocation data');
+    } finally { secondSync.dispose(); await second.dispose(); }
+  } finally { applicantSync.dispose(); await first.dispose(); }
+});
+
+test('cold startup of an already linked room without a confirmation marker does not merge a same-name manual participant', { timeout: 30000 }, async () => {
+  const roomId = 'RCCOLDLINKIDENTITY01';
+  const metadata = { kind: 'formApplicationSync', version: 2, formId: 'cold-linked-form', responseCount: 1, applicants: { response1: { name: '手動 花子', grade: 4, canDrive: true, capacity: 3 } } };
+  const source = createRoomStore({ initial: {}, clock: { now: () => 1796800000000, isServerAligned: () => true } });
+  source.command('addParticipants', { people: [{ name: '手動 花子', grade: 2 }] });
+  const initial = structuredClone(source.getSnapshot());
+  initial.meta.applicationSync = metadata;
+  delete initial.meta.participantSelectionConfirmed;
+  initial.meta.applicantParticipantIds = {};
+  const normalizeRoom = value => structuredClone(createRoomStore({ initial: value, clock: { now: () => 1796800000000, isServerAligned: () => true } }).getSnapshot());
+  await seed(roomId, normalizeRoom(initial));
+  const before = await read(roomId);
+  const cold = await client(roomId, 'cold-linked-reader');
+  const applicantSync = createApplicantSync({ store: cold.store, transport: cold.transport });
+  try {
+    await observe(cold.sync, state => cold.store.getSnapshot().meta?.applicationSync?.formId === metadata.formId
+      && cold.store.getSnapshot().participants[Object.keys(before.participants)[0]]?.grade === 2);
+    assert.equal(Object.keys(cold.store.getSnapshot().participants).length, 1, 'the cold room starts with one manual participant');
+    assert.equal(cold.store.domain.applicants.validApplicationSync(cold.store.getSnapshot().meta.applicationSync), true);
+    applicantSync.start();
+    await new Promise(resolve => setTimeout(resolve, 100));
+    assert.deepEqual(cold.store.getSnapshot().meta.applicantParticipantIds || {}, {}, 'the cold client must not infer an identity mapping');
+    assert.equal(cold.store.getSnapshot().participants[Object.keys(before.participants)[0]].grade, 2, 'the cold local roster remains unchanged');
+    const after = await read(roomId);
+    assert.deepEqual(after.participants, before.participants, 'cold metadata must not overwrite the manual person or grade');
+    assert.deepEqual(after.allocations, before.allocations, 'cold metadata must not create a driver group or change placements');
+    assert.deepEqual(after.meta.applicantParticipantIds || {}, before.meta.applicantParticipantIds || {}, 'cold metadata must not infer an identity mapping');
+    assert.equal(after.meta.participantSelectionConfirmed, undefined, 'an already linked historical room without an authoritative intent keeps its missing marker');
+    assert.equal(cold.store.getSnapshot().participants[Object.keys(before.participants)[0]].grade, 2);
+  } finally { applicantSync.dispose(); await cold.dispose(); }
+});
+
+test('opening a confirmed mapped room does not apply changed applicant grade or vehicle data', { timeout: 30000 }, async () => {
+  const roomId = 'RCCONFIRMEDREADONLY01';
+  const source = createRoomStore({ initial: {}, clock: { now: () => 1796800000000, isServerAligned: () => true } });
+  source.command('addParticipants', { people: [{ name: '確定済み 花子', grade: 2 }] });
+  const initial = structuredClone(source.getSnapshot());
+  const participantId = Object.keys(initial.participants)[0];
+  initial.meta.applicationSync = { kind: 'formApplicationSync', version: 2, formId: 'confirmed-readonly', responseCount: 1, applicants: { response1: { name: '確定済み 花子', grade: 4, canDrive: true, capacity: 3 } } };
+  initial.meta.participantSelectionConfirmed = true;
+  initial.meta.applicantParticipantIds = { response1: participantId };
+  const canonical = structuredClone(createRoomStore({ initial, clock: { now: () => 1796800000000, isServerAligned: () => true } }).getSnapshot());
+  await seed(roomId, canonical);
+  const before = await read(roomId);
+  const beforeMetadata = await readPath(`rooms/${roomId}/meta/applicationSync`);
+  const opened = await client(roomId, 'confirmed-readonly');
+  const applicantSync = createApplicantSync({ store: opened.store, transport: opened.transport, roomSync: opened.sync });
+  try {
+    applicantSync.start();
+    await new Promise(resolve => setTimeout(resolve, 100));
+    await opened.sync.flush();
+    assert.deepEqual(await read(roomId), before, 'opening a confirmed roster must not overwrite the saved participant grade or add a car group');
+    assert.deepEqual(await readPath(`rooms/${roomId}/meta/applicationSync`), beforeMetadata);
+    assert.equal(opened.store.getSnapshot().participants[participantId].grade, 2);
+    assert.equal(Object.keys(opened.store.getSnapshot().allocations.car.groups).length, 0);
+  } finally { applicantSync.dispose(); await opened.dispose(); }
+});
+
+test('an old form child delivered around a new canonical root cannot restore stale applicants or mutate the roster', { timeout: 30000 }, async () => {
+  const roomId = 'RCSTALEFORMCHILD01';
+  const source = createRoomStore({ initial: {}, clock: { now: () => 1796800000000, isServerAligned: () => true } });
+  source.command('addParticipants', { people: [{ name: '手動 花子', grade: 2 }] });
+  const initial = structuredClone(source.getSnapshot());
+  const participantId = Object.keys(initial.participants)[0];
+  initial.meta.applicationSync = { kind: 'formApplicationSync', version: 2, formId: 'old-form', responseCount: 1, applicants: { oldResponse: { name: '手動 花子', grade: 4, canDrive: true, capacity: 3 } } };
+  initial.meta.participantSelectionConfirmed = true;
+  initial.meta.applicantParticipantIds = { oldResponse: participantId };
+  await seed(roomId, initial);
+
+  const opened = await client(roomId, 'stale-form-child');
+  let childListener;
+  const stagedTransport = { subscribeApplicationMetadata(listener) { childListener = listener; return () => {}; } };
+  const applicantSync = createApplicantSync({ store: opened.store, transport: stagedTransport, roomSync: opened.sync });
+  const staleChild = initial.meta.applicationSync;
+  const newRootStore = createRoomStore({ initial: initial, clock: { now: () => 1796800000000, isServerAligned: () => true } });
+  const newRoot = structuredClone(newRootStore.getSnapshot());
+  newRoot.meta.applicationSync = { kind: 'formApplicationSync', version: 2, formId: 'new-form', responseCount: 0, applicants: {} };
+  newRoot.meta.participantSelectionConfirmed = false;
+  newRoot.meta.applicantParticipantIds = {};
+  const newChild = newRoot.meta.applicationSync;
+  try {
+    await observe(opened.sync, state => state.hasLoadedRoom && opened.store.getSnapshot().meta?.applicationSync?.formId === 'old-form');
+    applicantSync.start();
+    childListener(staleChild); // Old child was already in flight before the form changed.
+    await seed(roomId, newRoot);
+    await observe(opened.sync, state => opened.store.getSnapshot().meta?.applicationSync?.formId === 'new-form');
+    const afterNewRoot = await read(roomId);
+    childListener(staleChild); // An old child callback races after the new canonical root.
+    childListener(newChild);
+    await new Promise(resolve => setTimeout(resolve, 100));
+    await opened.sync.flush();
+    assert.deepEqual(await read(roomId), afterNewRoot, 'stale child callbacks must not commit old response identity, grade, or vehicle changes');
+    assert.equal(opened.store.getSnapshot().meta.applicationSync.formId, 'new-form');
+    assert.deepEqual(opened.store.getSnapshot().meta.applicationSync.applicants || {}, {});
+    assert.equal(opened.store.getSnapshot().participants[participantId].grade, 2);
+    assert.equal(Object.values(opened.store.getSnapshot().allocations.car.groups).some(group => group.ownerId === participantId), false);
+  } finally { applicantSync.dispose(); await opened.dispose(); }
+});
+
+test('an organizer explicitly confirms a legacy saved roster and a second client reads only the confirmation metadata', { timeout: 30000 }, async () => {
+  const roomId = 'RCLEGACYSAVEDROSTER01';
+  const source = createRoomStore({ initial: {}, clock: { now: () => 1796800000000, isServerAligned: () => true } });
+  source.command('addParticipants', { people: [{ name: '手動 花子', grade: 2 }] });
+  const initial = structuredClone(source.getSnapshot());
+  const participantId = Object.keys(initial.participants)[0];
+  initial.meta.applicationSync = { kind: 'formApplicationSync', version: 2, formId: 'legacy-158', responseCount: 1, applicants: { response1: { name: '手動 花子', grade: 4, canDrive: true, capacity: 3 } } };
+  initial.meta.applicantParticipantIds = { response1: participantId };
+  delete initial.meta.participantSelectionConfirmed;
+  delete initial.meta.participantVehicleSelection;
+  for (const type of ['car', 'team']) {
+    const conditionsKey = source.domain.randomization.getRandomizationConditionsKey(initial, type);
+    initial.allocations[type].randomization = source.domain.randomization.createRandomizationHistory(conditionsKey, `legacy-${type}`);
+    initial.allocations[type].randomization.runs = { [`saved-${type}-run`]: true };
+  }
+  const canonical = structuredClone(createRoomStore({ initial, clock: { now: () => 1796800000000, isServerAligned: () => true } }).getSnapshot());
+  await seed(roomId, canonical);
+  const persistedBeforeOpen = await read(roomId);
+  const clients = [await client(roomId, 'legacy-confirm-a'), await client(roomId, 'legacy-confirm-b')];
+  const applicantSyncs = clients.map(item => createApplicantSync({ store: item.store, transport: item.transport, roomSync: item.sync }));
+  try {
+    applicantSyncs.forEach(service => service.start());
+    await Promise.all(clients.map(item => observe(item.sync, state => state.hasLoadedRoom)));
+    const before = persistedBeforeOpen;
+    await new Promise(resolve => setTimeout(resolve, 100));
+    assert.deepEqual(await read(roomId), before, 'opening either client does not infer confirmation or update participant details');
+    const beforeLocalAllocations = structuredClone(clients[0].store.getSnapshot().allocations);
+    clients[0].store.command('confirmSavedRoster');
+    assert.deepEqual(clients[0].store.getSnapshot().allocations, beforeLocalAllocations, 'the explicit confirmation command leaves allocations unchanged locally');
+    await clients[0].sync.flush();
+    const afterFirstClientWrite = await read(roomId);
+    assert.deepEqual(afterFirstClientWrite.allocations, before.allocations, 'the first explicit confirmation write does not change allocations');
+    await observe(clients[1].sync, () => clients[1].store.getSnapshot().meta?.participantSelectionMode === 'saved-roster');
+    const after = await read(roomId);
+    assert.equal(after.meta.participantSelectionConfirmed, true);
+    assert.equal(after.meta.participantSelectionMode, 'saved-roster');
+    assert.deepEqual(after.participants, before.participants);
+    assert.deepEqual(after.allocations, before.allocations);
+    assert.deepEqual(after.settlement, before.settlement);
+    assert.deepEqual(after.meta.applicationSync, before.meta.applicationSync);
+    assert.deepEqual(after.meta.applicantParticipantIds, before.meta.applicantParticipantIds);
+    assert.deepEqual(await readPath(`rooms/${roomId}/meta/applicationSync`), before.meta.applicationSync);
+    assert.equal(clients[1].store.getSnapshot().participants[participantId].grade, before.participants[participantId].grade);
+  } finally { applicantSyncs.forEach(service => service.dispose()); await Promise.all(clients.map(item => item.dispose())); }
+});
+
+test('metadata arrival order is read-only for confirmed, markerless legacy and unconfirmed rooms', { timeout: 60000 }, async () => {
+  const metadataFor = (formId, grade, canDrive) => ({ kind: 'formApplicationSync', version: 2, formId, responseCount: 1, applicants: { response1: { name: '手動 花子', grade, canDrive, capacity: canDrive ? 3 : 0 } } });
+  const cases = [
+    { name: 'explicitly confirmed', marker: true, grade: 2, canDrive: false },
+    { name: 'legacy confirmed without marker, explicit mapping and saved lottery evidence', marker: undefined, mapped: true, legacyEvidence: true, grade: 2, canDrive: false },
+    { name: 'first-link unconfirmed', marker: false, grade: 4, canDrive: true },
+  ];
+  for (const scenario of cases) for (const order of ['room-first', 'metadata-first']) {
+    const roomId = `RCORDER${scenario.marker === true ? 'TRUE' : scenario.marker === false ? 'FALSE' : 'LEGACY'}${order === 'room-first' ? 'ROOT' : 'META'}01`;
+    const metadata = metadataFor(roomId, scenario.grade, scenario.canDrive);
+    const source = createRoomStore({ initial: {}, clock: { now: () => 1796800000000, isServerAligned: () => true } });
+    source.command('addParticipants', { people: [{ name: '手動 花子', grade: 2 }] });
+    const initial = structuredClone(source.getSnapshot());
+    initial.meta.applicationSync = metadata;
+    if (scenario.marker === undefined) delete initial.meta.participantSelectionConfirmed;
+    else initial.meta.participantSelectionConfirmed = scenario.marker;
+    const manualId = Object.keys(initial.participants)[0];
+    initial.meta.applicantParticipantIds = scenario.mapped ? { response1: manualId } : {};
+    if (scenario.legacyEvidence) initial.meta.participantVehicleSelection = { [manualId]: { enabled: false, capacity: 0 } };
+    const canonical = structuredClone(createRoomStore({ initial, clock: { now: () => 1796800000000, isServerAligned: () => true } }).getSnapshot());
+    await seed(roomId, canonical);
+    const before = await read(roomId);
+    const beforeMetadata = await readPath(`rooms/${roomId}/meta/applicationSync`);
+    const transport = await createFirebaseTransport({ config, roomId, emulator });
+    const store = createRoomStore({ clock: transport.clock });
+    const sync = createRoomSync({ store, storage: memoryStorage(), transport, clientId: `order-${order}`, clock: transport.clock, legacyLoadWrites: false });
+    let observedMetadata;
+    let resolveMetadata;
+    const metadataSeen = new Promise(resolve => { resolveMetadata = resolve; });
+    const applicantTransport = {
+      subscribeApplicationMetadata(listener, onError) {
+        return transport.subscribeApplicationMetadata(value => { observedMetadata = value; listener(value); resolveMetadata(value); }, onError);
+      },
+    };
+    const applicantSync = createApplicantSync({ store, transport: applicantTransport, roomSync: sync });
+    try {
+      if (order === 'metadata-first') {
+        applicantSync.start();
+        await metadataSeen;
+        assert.equal(sync.getSnapshot().hasLoadedRoom, false, 'metadata arrived before canonical room hydration');
+        sync.start();
+      } else {
+        sync.start();
+        await observe(sync, state => state.hasLoadedRoom && store.getSnapshot().meta?.applicationSync?.formId === roomId);
+        applicantSync.start();
+        await metadataSeen;
+      }
+      await observe(sync, state => state.hasLoadedRoom && store.getSnapshot().meta?.applicationSync?.formId === roomId);
+      await new Promise(resolve => setTimeout(resolve, 50));
+      assert.deepEqual(observedMetadata, beforeMetadata, `${scenario.name}/${order} receives the independent metadata snapshot`);
+      assert.equal(store.getSnapshot().meta.participantSelectionConfirmed, scenario.marker, `${scenario.name}/${order} keeps its marker`);
+      const resolvedId = store.participantIdForApplicant('response1', metadata.applicants.response1);
+      assert.equal(resolvedId, scenario.marker === true || scenario.legacyEvidence ? manualId : '', `${scenario.name}/${order} trusts only explicit selection evidence`);
+      const projectedOutputs = room => {
+        const project = createProjectDomain({ getRoom: () => room, settlement: store.domain.settlement });
+        const announced = project.committedParticipants();
+        return { announced, exportSelection: project.committedExportSelection(), csv: project.buildParticipantCsv(announced) };
+      };
+      const after = await read(roomId);
+      assert.deepEqual(after, before, `${scenario.name}/${order} leaves the complete room body byte-stable`);
+      assert.deepEqual(await readPath(`rooms/${roomId}/meta/applicationSync`), beforeMetadata, `${scenario.name}/${order} leaves the application metadata path byte-stable`);
+      assert.deepEqual(projectedOutputs(store.domain.migrate(after)), projectedOutputs(store.domain.migrate(before)), `${scenario.name}/${order} preserves announcement and CSV projections`);
+    } finally { applicantSync.dispose(); sync.dispose(); await transport.dispose(); }
+  }
+});
+
+test('distinct explicit response mappings survive confirmation, transaction and a second-client read', { timeout: 30000 }, async () => {
+  const normalizeRoom = value => structuredClone(createRoomStore({ initial: value, clock: { now: () => 1796800000000, isServerAligned: () => true } }).getSnapshot());
+  const mappedRoomId = 'RCEXPLICITIDENTITY02';
+  const mapped = createNormalLotteryRoom();
+  mapped.participants = {
+    'mapped-a': { id: 'mapped-a', name: '応募者 A', grade: 2, canDrive: false, capacity: 0, memo: '', flag: 'none', locked: false, updatedAt: 1796800000000 },
+    'mapped-b': { id: 'mapped-b', name: '応募者 B', grade: 2, canDrive: false, capacity: 0, memo: '', flag: 'none', locked: false, updatedAt: 1796800000000 },
+  };
+  mapped.allocations.car.groups = {}; mapped.allocations.car.placements = {};
+  mapped.allocations.team.groups = {}; mapped.allocations.team.placements = {};
+  mapped.meta.applicationSync.applicants = {
+    response1: { name: '佐藤 太郎', grade: 2, canDrive: false, capacity: 0 },
+    response2: { name: '佐藤　太郎', grade: 2, canDrive: false, capacity: 0 },
+  };
+  mapped.meta.applicationSync.responseCount = 2;
+  mapped.meta.participantSelectionConfirmed = false;
+  mapped.meta.applicantParticipantIds = { response1: 'mapped-a', response2: 'mapped-b' };
+  const canonicalMapped = normalizeRoom(mapped);
+  await seed(mappedRoomId, canonicalMapped);
+  const mappedClient = await client(mappedRoomId, 'mapped-identity');
+  try {
+    const store = mappedClient.store;
+    const room = store.getSnapshot();
+    const rawRemote = store.domain.migrate(await read(mappedRoomId));
+    for (const path of ['meta/applicationSync', 'participants', 'participantTombstones', 'allocations/car', 'allocations/team', 'settlement', 'meta/applicantParticipantIds', 'meta/participantVehicleSelection']) {
+      assert.deepEqual(store.domain.sync.getSyncPathValue(rawRemote, path), store.domain.sync.getSyncPathValue(room, path), `fresh emulator base matches ${path}`);
+    }
+    const candidates = lotteryCandidates(room, store.domain.applicants);
+    assert.equal(candidates.length, 2);
+    assert.ok(candidates.every(candidate => !candidate.ambiguous), 'distinct explicit response IDs resolve identical display names');
+    const intents = []; let outboxAtEnqueue = null;
+    store.subscribeIntents(intent => { intents.push(intent); outboxAtEnqueue = mappedClient.storage.read('outbox'); });
+    store.command('confirmLottery', { conditionsKey: lotteryConditionsKey(room), selectedKeys: candidates.map(candidate => candidate.key), vehicles: {} });
+    assert.equal(store.getSnapshot().meta.participantSelectionConfirmed, true, 'explicit confirmation updates the local room');
+    assert.equal(intents.at(-1).patch['meta/participantSelectionConfirmed'], true, 'the shared entity patch includes the explicit confirmation');
+    assert.equal(outboxAtEnqueue?.patch?.['meta/participantSelectionConfirmed'], true, 'the pending outbox contains the confirmation');
+    assert.ok(outboxAtEnqueue?.precondition?.length, 'the outbox carries the guarded identity snapshot');
+    await mappedClient.sync.flush();
+    assert.equal(mappedClient.sync.getSnapshot().kind, 'connected', mappedClient.sync.getSnapshot().error);
+    assert.equal(mappedClient.sync.getDiagnostics().at(-1)?.kind, 'saved', 'the guarded transaction is recorded as committed');
+    const saved = await read(mappedRoomId);
+    assert.equal(Object.keys(saved.participants).length, 2, 'confirmation retains both explicitly mapped people');
+    assert.deepEqual(saved.meta.applicantParticipantIds, { response1: 'mapped-a', response2: 'mapped-b' });
+    assert.equal(saved.meta.participantSelectionConfirmed, true, JSON.stringify(mappedClient.sync.getDiagnostics()));
+    const reader = await client(mappedRoomId, 'mapped-identity-reader');
+    try {
+      assert.equal(reader.store.getSnapshot().meta.participantSelectionConfirmed, true, 'a second client reads the saved confirmation');
+      assert.deepEqual(reader.store.getSnapshot().meta.applicantParticipantIds, { response1: 'mapped-a', response2: 'mapped-b' });
+      assert.equal(Object.keys(reader.store.getSnapshot().participants).length, 2);
+    } finally { await reader.dispose(); }
+  } finally { await mappedClient.dispose(); }
 });

@@ -2,7 +2,10 @@ import { test, expect } from '@playwright/test';
 import { fixture } from '../reference.mjs';
 
 test('participant name tap stays separate from the right-edge action menu on mobile', async ({ page }) => {
-  await page.addInitScript(room => localStorage.setItem('sanpo-react:v1:AUDIT-ROW-HIT:room', JSON.stringify(room)), fixture);
+  const confirmed = structuredClone(fixture);
+  confirmed.meta.participantSelectionConfirmed = true;
+  confirmed.meta.applicantParticipantIds = { 'fixture-response-a': 'p_1xeyc8h' };
+  await page.addInitScript(room => localStorage.setItem('sanpo-react:v1:AUDIT-ROW-HIT:room', JSON.stringify(room)), confirmed);
   await page.goto('/?room=AUDIT-ROW-HIT&view=participants');
   const row = page.locator('.participant-row').filter({ hasText: '仮参加者A' }).first();
   const name = row.locator('.participant-row-title > span').first();
