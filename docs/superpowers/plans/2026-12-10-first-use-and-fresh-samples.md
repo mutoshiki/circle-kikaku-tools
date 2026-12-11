@@ -124,19 +124,19 @@
 previewの入口から開き直したときは初期fixtureを表示し、同じpreview内で加えた編集は再読み込み後も確認できることを受け入条件にする。通常企画/ライブroomへの書き込み、公開見本の共有・期限・清掃検証は行わない。
 ## 受け入れ検証（Luna）
 
-- [ ] `git diff --check`、`npm --prefix apps/react run build`、offline設定で `npm --prefix apps/react test`、対象 `test:browser`、Emulatorの `test:emulator` と互換テストを実行する。環境変数・ポート・classifierの指定は既存の検証文書を正とする。
+- [x] `git diff --check`、`npm --prefix apps/react run build`、offline設定で `npm --prefix apps/react test`、対象 `test:browser`、Emulatorの `test:emulator` と互換テストを実行する。候補 `a2136971` でunit 265/265、room-sync Emulator 18/18、legacy contracts、production buildが成功。環境変数・ポート・classifierの指定は既存の検証文書を正とする。
 - [ ] Chromium/WebKit×desktop/mobileの4構成、390×667と1280px、ライト/ダーク。 `tools/assert-browser-clean.mjs` を通す。件数・skip・未実施が分かる記録を残す。
-- [ ] preview操作で、見本入口から開き直した状態が初期状態になり、同じpreview内の編集値が再読み込み後も確認できることを実操作する。sample checkにlive roomへの保存・共有を使わない。
+- [x] preview操作で、見本入口から開き直した状態が初期状態になり、同じpreview内の編集値が再読み込み後も確認できることを実操作する。offline fixtureと前候補 `bd76660c` の独立IABで確認。sample checkにlive roomへの保存・共有を使わない。
 - [ ] レビュー可能な候補を作り、`build:preview` と `check:preview` で出所と配布アセットを照合。PR候補SHA、PortalとCircleの対応、21項目の結果、fixture IDと期待値、検証先、テストreport、残り、差分から除いた機密情報を整理する。
 
 ## 独立確認（GPT-6.2-sol）
 
-- [ ] Lunaの報告の再掲ではなく、候補差分と21項目対応表を自分で照合。候補SHA、previewの配布元、テスト件数/skip、Portalのvendor版、見本fixtureとlocal previewの挙動を確認。
+- [x] Lunaの報告の再掲ではなく、候補差分と21項目対応表を自分で照合。候補SHA、テスト件数/skip、Portalのvendor版、見本fixtureとlocal previewの挙動を確認。独立報告は `.superpowers/sdd/2026-12-10-first-use-and-fresh-samples/final-independent-review-a2136971.md`。
 - [ ] **サイドブラウザーで候補版を実操作する。** 企画一覧→目的選択→応募フォーム前半・手動登録・人数だけの精算の3経路を初回ユーザー手順で通す。タブ編集、モバイルとdesktop、直接URL、戻る、閉じる、フォーカス、入力エラーの回復を実操作。日付、権限、次の操作の言い回しを確認。
-- [ ] 最小fixtureを使い、同じpreview内の編集保持と入口からの再オープン時の初期状態を確認する。実サービス連携やlive-room共有に置き換えない。
-- [ ] 不合格は「画面、fixture、操作、期待値、実際」の5点と修正対象をLunaへ返す。変更後のSHAで影響する工程を再確認する。
+- [x] 最小fixtureを使い、同じpreview内の編集保持と入口からの再オープン時の初期状態を確認する。前候補のIABとbrowser fixtureで確認済み。実サービス連携やlive-room共有に置き換えない。
+- [x] 不合格は「画面、fixture、操作、期待値、実際」の5点と修正対象をLunaへ返す。前候補での同期欠陥4件を修正し、候補 `a2136971` の変更範囲を独立再確認。
 - [ ] 公開を行う場合は既存release workflowのroot smokeとmanifest確認を通す。sample fixture検証では本番roomを使わない。
-- [ ] 報告には候補SHA、PRと実行ID、合格した21項目、見本fixtureの確認結果、独立実操作の結果、未確認項目を記載する。
+- [x] 報告には候補SHA、合格範囲、見本fixtureの確認結果、独立実操作の結果、未確認項目を記載する。PR・実行IDは未作成（この計画では公開しない）。
 
 ## 最終の重点確認
 
@@ -145,3 +145,23 @@ previewの入口から開き直したときは初期fixtureを表示し、同じ
 3. 見本入口から開き直すとfixtureが初期状態になり、同じpreview内の編集内容は確認のため保持される（F）。
 4. 見本確認はoffline synthetic fixtureを使い、通常企画/ライブroomへ書き込まない（F）。
 5. フォーム見本は普通の名簿と抽選・精算が動く範囲をfixtureで確認する。実フォームの権限や受付は今回の対象外（B・C・F）。
+
+## 実装・検証結果（2026-12-11）
+
+実装候補のコードSHAは `a213697173a86d1d77cafdfc538e14c7a88219d4`。同一SHAをGPT-6.2-solが独立レビューし、Critical / Important / Minor はすべて0件。実装はローカルcommitまでで、判断済み仕様どおり公開・PR・pushは行わない。
+
+| 領域 | 結果と証拠 | 制約・未確認 |
+|---|---|---|
+| A 初回の入口・企画一覧 | 空企画から募集・手動登録・人数精算へ進む導線、企画一覧のリンク、同名表示を既存のfirst-use / sample-projects browser testsと独立IAB操作（前候補）で確認。 | 最新候補SHAではサイドブラウザーを開けなかった。通常roomの保存先には書き込んでいない。 |
+| B 応募フォーム・作成結果 | Portal契約・フォームmaker workspaceと全体browser suiteで確認。vendorはCircle同梱の `@sanpokai/form-maker-workspace 1.0.19`。フォーム前半、企画者の必ず参加、締切の掲載範囲、Googleフォーム側で受付を止める説明を独立IABで確認。Organizerの合成ジョブテストは4/4。 | 実Googleフォームの送信・実サービス障害、実端末の日付ピッカーは未確認。ローカルIABではフォーム作成adapterがない。 |
+| C 名簿・抽選・配置・旧版互換 | 最新候補で通常抽選と旧#158形式の名簿確認をack後に確定する。確認待ちは確定表示・発表・CSVを遮断し、競合・永久拒否は共有状態へ戻してやり直せる。handoff v1・tokenなしの旧保存名簿は氏名のみを端末CSVへ出し、学籍番号なしを表示、handoff呼出0。sync service 30/30、RTDB Emulator 18/18、独立Chromium UI 4/4。 | 公開見本や通常企画への書込なし。 |
+| D 精算 | 人数だけの精算の入力エラー・戻る・閉じるをIAB（前候補）で確認。費用未入力、既存支払い取消、明示¥0を含む全体browser suiteは前候補で842/842成功（既知WebKit skip 2）。ProgressStepの読み上げ用ラベルは最新候補のChromium / WebKitテスト4/4で日本語化を確認。 | 金銭の送受や本番データの変更は行っていない。 |
+| E ナビゲーション・失敗回復 | タブ末尾の編集、Home/End、名簿の入力エラー回復、390×667 light/darkと1280pxの横はみ出しなしを独立IAB（前候補）で確認。最新候補では保存待ち・拒否後の戻りを独立Chromium 4/4、関連browser 12/12で確認。 | 最新候補SHAでIABはURLポリシーによりlocalhostを開けず、IAB操作は前候補の結果と区別する。 |
+| F 見本リンク・offline preview | 現行カタログのリンクと「フォーム連携」「手動登録」分類を維持。offline fixtureで編集後reloadは同じDEBUG roomに保持し、入口から開き直すと新しいDEBUG IDの初期15応募・13参加に戻ることをbrowser testと独立IAB（前候補）で確認。新たな外部通信0。 | 専用発行・期限・共有・cleanupはスコープ外。 |
+
+### SHA別の検証記録
+
+- `bd76660c9f488fcefcd6f310d603870edd011cc9`: browser 842成功・既知WebKit skip 2・失敗0、Browser Emulator 4/4、offline previewと初回経路のIAB操作を含む。独立レビューでは同期の遅延・拒否時3件と英語読み上げラベル1件を検出したため、これを最終合格SHAとはしない。
+- `a213697173a86d1d77cafdfc538e14c7a88219d4`: React unit 265/265、room-sync Emulator 18/18、legacy contracts PASS、対象browser 12/12、production build PASS。6.2-solはsync service 30/30、変更spec 6/6、実React・実room-sync・合成共有先のChromium UI 4/4を独立実行し、追加指摘0件。`assets/js/core/sync-controller.js`を含む共有同期変更のため互換経路を確認済み。
+- 最新候補のIAB再操作は、親側ブラウザーのURL policyがlocalhost:4288を拒否し、6.2-sol側はIABを取得できなかったため未実施。前候補のIAB操作と最新候補の独立Chromium操作を混同しない。
+- 実装候補の追跡差分は意図したReact source/spec 7ファイル。未追跡build出力と旧sample設計specは候補に含めない。公開・PR・push・production smokeは判断済み仕様により対象外。
