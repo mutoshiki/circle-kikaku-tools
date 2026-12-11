@@ -127,7 +127,7 @@ previewの入口から開き直したときは初期fixtureを表示し、同じ
 - [x] `git diff --check`、`npm --prefix apps/react run build`、offline設定で `npm --prefix apps/react test`、対象 `test:browser`、Emulatorの `test:emulator` と互換テストを実行する。候補 `a2136971` でunit 265/265、room-sync Emulator 18/18、legacy contracts、production buildが成功。環境変数・ポート・classifierの指定は既存の検証文書を正とする。
 - [ ] Chromium/WebKit×desktop/mobileの4構成、390×667と1280px、ライト/ダーク。 `tools/assert-browser-clean.mjs` を通す。件数・skip・未実施が分かる記録を残す。
 - [x] preview操作で、見本入口から開き直した状態が初期状態になり、同じpreview内の編集値が再読み込み後も確認できることを実操作する。offline fixtureと前候補 `bd76660c` の独立IABで確認。sample checkにlive roomへの保存・共有を使わない。
-- [ ] レビュー可能な候補を作り、`build:preview` と `check:preview` で出所と配布アセットを照合。PR候補SHA、PortalとCircleの対応、21項目の結果、fixture IDと期待値、検証先、テストreport、残り、差分から除いた機密情報を整理する。
+- [x] レビュー可能な候補を作り、公開manifestの最新 `sourceSha` を基準に `build:preview` と `check:preview` で出所と配布アセットを照合。PRはこの計画では作成しない。候補SHA、PortalとCircleの対応、検証結果、fixture、未確認項目、差分から除外した作業ファイルを本節に整理する。
 
 ## 独立確認（GPT-6.2-sol）
 
@@ -163,5 +163,6 @@ previewの入口から開き直したときは初期fixtureを表示し、同じ
 
 - `bd76660c9f488fcefcd6f310d603870edd011cc9`: browser 842成功・既知WebKit skip 2・失敗0、Browser Emulator 4/4、offline previewと初回経路のIAB操作を含む。独立レビューでは同期の遅延・拒否時3件と英語読み上げラベル1件を検出したため、これを最終合格SHAとはしない。
 - `a213697173a86d1d77cafdfc538e14c7a88219d4`: React unit 265/265、room-sync Emulator 18/18、legacy contracts PASS、対象browser 12/12、production build PASS。6.2-solはsync service 30/30、変更spec 6/6、実React・実room-sync・合成共有先のChromium UI 4/4を独立実行し、追加指摘0件。`assets/js/core/sync-controller.js`を含む共有同期変更のため互換経路を確認済み。
+- 2026-12-11に公開manifestを再取得。最新 `sourceSha=d907e3f8d58f105d5b85ff87a4363bb9ceede3bb`、`assetDigest=68f221681fb0f44739048c745762cf7bb7d65ff4e0193300ccb944c03b5ff148`。このSHAは取得時の `origin/main` と一致した。local-only `build:preview` / `check:preview` を `http://127.0.0.1:4174/` で実行し、HEAD `06ded414706507edf105ec947d3b2a3901993af6`、8 asset一致を確認。
 - 最新候補のIAB再操作は、親側ブラウザーのURL policyがlocalhost:4288を拒否し、6.2-sol側はIABを取得できなかったため未実施。前候補のIAB操作と最新候補の独立Chromium操作を混同しない。
 - 実装候補の追跡差分は意図したReact source/spec 7ファイル。未追跡build出力と旧sample設計specは候補に含めない。公開・PR・push・production smokeは判断済み仕様により対象外。
