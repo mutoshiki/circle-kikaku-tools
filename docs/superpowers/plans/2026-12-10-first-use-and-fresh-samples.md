@@ -148,7 +148,7 @@ previewの入口から開き直したときは初期fixtureを表示し、同じ
 
 ## 実装・検証結果（2026-12-11）
 
-実装候補のコードSHAは `a213697173a86d1d77cafdfc538e14c7a88219d4`。同一SHAをGPT-6.2-solが独立レビューし、Critical / Important / Minor はすべて0件。実装はローカルcommitまでで、判断済み仕様どおり公開・PR・pushは行わない。
+実装候補のコードSHAは `a213697173a86d1d77cafdfc538e14c7a88219d4`。同一SHAをGPT-6.2-solが独立レビューし、Critical / Important / Minor はすべて0件。2026-12-11の当初範囲はローカルまでだったが、後続のユーザー指示でPR作成・マージ・本番公開まで明示的に拡張されたため、以後はリリース標準手順を適用する。
 
 | 領域 | 結果と証拠 | 制約・未確認 |
 |---|---|---|
@@ -163,7 +163,15 @@ previewの入口から開き直したときは初期fixtureを表示し、同じ
 
 - `bd76660c9f488fcefcd6f310d603870edd011cc9`: browser 842成功・既知WebKit skip 2・失敗0、Browser Emulator 4/4、offline previewと初回経路のIAB操作を含む。独立レビューでは同期の遅延・拒否時3件と英語読み上げラベル1件を検出したため、これを最終合格SHAとはしない。
 - `a213697173a86d1d77cafdfc538e14c7a88219d4`: React unit 265/265、room-sync Emulator 18/18、legacy contracts PASS、対象browser 12/12、production build PASS。6.2-solはsync service 30/30、変更spec 6/6、実React・実room-sync・合成共有先のChromium UI 4/4を独立実行し、追加指摘0件。`assets/js/core/sync-controller.js`を含む共有同期変更のため互換経路を確認済み。
-- 2026-12-11に公開manifestを再取得。最新 `sourceSha=d907e3f8d58f105d5b85ff87a4363bb9ceede3bb`、`assetDigest=68f221681fb0f44739048c745762cf7bb7d65ff4e0193300ccb944c03b5ff148`。このSHAは取得時の `origin/main` と一致した。local-only `build:preview` / `check:preview` を `http://127.0.0.1:4174/` で実行。更新後の最終HEAD `028a86ea8ebffc33b1a949c582e88c0424dd60fe` に対しても再実行し、indexと8 bundled assetsが一致。
+- 2026-12-11に公開manifestを再取得。最新 `sourceSha=d907e3f8d58f105d5b85ff87a4363bb9ceede3bb`、`assetDigest=68f221681fb0f44739048c745762cf7bb7d65ff4e0193300ccb944c03b5ff148`。このSHAは取得時の `origin/main` と一致。現在のfetch済み `origin/main` は `2d654f42d81ebcc20b09c61485d5e097b0d9a54d`。local-only `build:preview` / `check:preview` は最終HEAD `9e39656de35e37d9cc978b7afd11386acab28edf` に対し、公開基準d907、indexと8 bundled assetsの一致を確認。
 - Codex `open_in_codex` の右側配置で最終候補を `http://127.0.0.1:4174/?debugSample=all-tools&view=participants&room=DEBUG-48870760CBC24872` に開き、IABの表示とDOMを確認。新しいDEBUG roomには初期の応募15人・参加13人が表示された。参加者タブで旧形式の確認モーダルを開き、名簿確定してローカル成功表示・発表と端末CSVの導線を確認。精算タブの設定wizardを3段階開き、確認後にキャンセル。通常roomやFirebaseへの書込みなし。
 - このoffline previewは共有ackの遅延や `PERMISSION_DENIED` を再現しない。保存待ち・拒否後のロールバックは最新実装候補の独立Chromium合成transport/UI試験4/4と関連browser 12/12を根拠とし、IABで実操作したとは扱わない。以前4288で発生したURL policy拒否は、4174を正規の `open_in_codex` で開けた今回の確認とは切り分ける。
-- 実装候補の追跡差分は意図したReact source/spec 7ファイル。未追跡build出力と旧sample設計specは候補に含めない。公開・PR・push・production smokeは判断済み仕様により対象外。
+- `origin/main...HEAD` は50追跡ファイル。Form Maker workspace 1.0.19のvendor tarball・lockfile、React source/tests、shared `assets/js/core/sync-controller.js`、本計画記録を含む。`dist-emulator-test/`、`dist-offline-test/`、旧sample設計specは未追跡のためPRへ含めない。
+
+### PRと本番公開への範囲更新（2026-12-11）
+
+- ユーザーの明示指示により、当初の「PRを作らない・公開しない」条件は今回のリリースに限り更新。候補ブランチをpushし、PR必須CI通過後にマージする。
+- classifierは `origin/main=2d654f42d81ebcc20b09c61485d5e097b0d9a54d` と候補 `9e39656de35e37d9cc978b7afd11386acab28edf` の差分を `full` と分類。React、shared、legacy、infrastructure、Firebase、visual各checkとsource legacy確認が必要。
+- `assets/js/core/sync-controller.js` の同期patch差分を含むため、head/baseのlegacy互換checkとEmulatorの合成room検証を維持する。候補 `a2136971` のunit 265/265、room-sync Emulator 18/18、legacy contracts、関連browser 12/12、独立6.2-sol確認はコードが同じため再利用し、PR CIで新baseに対するfull範囲を判定する。
+- マージ後はmain対象SHAの `Release / Readiness` を待ち、標準 `React Production Release` dispatchを実行する。共有変更のcompatibility経路ではworkflowがroot・`/react/`・`/legacy/` 成果物を同一SHA/同一buildから発行し、P9だけのroot smoke、両ブラウザー確認、run固有スモークルームcleanup、公開rootと`/react/`のmanifestを照合する。
+- PR番号、head/base SHA、必須check、merge SHA、readiness/release run、rootと`/react/` manifest、browser smoke、P9 cleanupを完了時に追記する。公開後に本番サイドブラウザーで初回導線・新UIを実操作し、保存/拒否は合成検証結果とP9 smoke結果を区別して記録する。
