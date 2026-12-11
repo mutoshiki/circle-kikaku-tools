@@ -4,6 +4,12 @@ import useMediaQuery from '../hooks/useMediaQuery.js';
 import { commitSettlementEdit, initializeStandaloneCounts, previewSettlementSettings } from './settlement/edit.js';
 
 const steps = ['精算方法', '車出し協力代', '集金ルール'];
+const translateProgressMessage = messageId => ({
+  'carbon.progress-step.current': '現在の手順',
+  'carbon.progress-step.incomplete': '未完了',
+  'carbon.progress-step.complete': '完了',
+  'carbon.progress-step.invalid': '入力内容を確認',
+}[messageId] || messageId);
 const hasNegativeValue = value => /^[-−]/.test(String(value ?? '').trim());
 const money = value => `¥${Math.round(Number(value) || 0).toLocaleString('ja-JP')}`;
 
@@ -72,7 +78,7 @@ export default function SettlementSettingsModal({ runtime, edit, launcherButtonR
     <div className="form-stack settlement-settings-form" onCompositionStart={() => setComposing(true)} onCompositionEnd={() => setComposing(false)}>
       {isNarrowMobile
         ? <div className="settlement-settings-progress-compact" role="status" aria-label={`ステップ ${step + 1}/3：${steps[step]}`}><span className="settlement-settings-progress-compact__count">ステップ {step + 1}/3</span><strong>{steps[step]}</strong></div>
-        : <ProgressIndicator id="settlement-settings-progress" className="settlement-settings-progress" currentIndex={step} vertical={false} spaceEqually aria-label="精算設定の進行状況" translateWithId={messageId => ({ 'carbon.progress-step.current': '現在の手順', 'carbon.progress-step.incomplete': '未完了', 'carbon.progress-step.complete': '完了', 'carbon.progress-step.invalid': '入力内容を確認' }[messageId] || messageId)}>{steps.map((label, index) => <ProgressStep key={label} label={label} current={step === index} complete={step > index} />)}</ProgressIndicator>}
+        : <ProgressIndicator id="settlement-settings-progress" className="settlement-settings-progress" currentIndex={step} vertical={false} spaceEqually aria-label="精算設定の進行状況" translateWithId={translateProgressMessage}>{steps.map((label, index) => <ProgressStep key={label} label={label} current={step === index} complete={step > index} translateWithId={translateProgressMessage} />)}</ProgressIndicator>}
       {error && <InlineNotification kind="error" title="保存できませんでした" subtitle={error} hideCloseButton lowContrast />}
       {step === 0 && <section className="settlement-settings-step" aria-label="精算方法"><RadioButtonGroup legendText="精算方法" name="settlement-mode" valueSelected={state.standalone.enabled ? 'standalone' : 'normal'} onChange={value => updateStandalone(value === 'standalone' ? { ...initializeStandaloneCounts(state.standalone), enabled: true } : { enabled: false })} orientation="vertical">
         <RadioButton id="settlement-mode-normal" value="normal" labelText="参加者を登録して精算" />

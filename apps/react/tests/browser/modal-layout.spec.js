@@ -170,6 +170,9 @@ test('primary dialogs retain viewport margins and usable actions', async ({ page
   } else {
     await expect(dialog.locator('.cds--progress-label')).toHaveText(['精算方法', '車出し協力代', '集金ルール']);
     await expect(dialog.locator('.cds--progress')).not.toHaveClass(/cds--progress--vertical/);
+    const progressStatusLabels = await dialog.locator('.cds--progress-step .cds--assistive-text').allTextContents();
+    expect(progressStatusLabels).toEqual(['現在の手順', '未完了', '未完了']);
+    expect(progressStatusLabels.join(' ')).not.toMatch(/Current|Incomplete/);
   }
   await expect(dialog.locator('.cds--modal-footer button')).toHaveText(['キャンセル', '戻る', '次へ']);
   await expect(dialog.getByRole('radio', { name: '参加者を登録して精算' })).toBeChecked();

@@ -75,6 +75,42 @@ test('removing an existing vehicle still requires impact confirmation and cancel
  await dialog.getByRole('button',{name:'キャンセル',exact:true}).click();await expect(button).toBeFocused();
 });
 
+test('lottery confirmation waits for a shared acknowledgment and returns to review on rejection', async ({ page }) => {
+ const roomId = 'LOTTERY-ACK-WAIT';
+ const fixture = structuredClone(createNormalLotteryRoom({ cars: 4 }));
+ fixture.meta.participantSelectionConfirmed = false;
+ const roomKey = `sanpo-react:v1:${roomId}:room`;
+ await page.addInitScript(({ key, room }) => {
+  localStorage.setItem(key, JSON.stringify(room));
+  window.__lotteryAckStarted = false;
+  window.__REACT_EXTERNAL_ADAPTERS__ = {
+   waitForIntent() {
+    window.__lotteryAckStarted = true;
+    return new Promise(resolve => { window.__resolveLotteryAck = resolve; });
+   },
+  };
+ }, { key: roomKey, room: fixture });
+ await page.goto(`/?room=${roomId}&view=participants`);
+ await page.getByRole('button', { name: '参加者を抽選', exact: true }).click();
+ await page.getByRole('button', { name: '抽選する', exact: true }).click();
+ await page.getByRole('button', { name: /^この\d+人で確定$/ }).click();
+ const impactDialog = page.getByRole('dialog', { name: '参加者を確定しますか？', exact: true });
+ if (await impactDialog.count()) await impactDialog.getByRole('button', { name: '確定する', exact: true }).click();
+ await expect.poll(() => page.evaluate(() => window.__lotteryAckStarted)).toBe(true);
+ await expect(page.getByRole('button', { name: '保存中…', exact: true })).toBeDisabled();
+ await expect(page.getByRole('region', { name: '抽選結果' })).toBeVisible();
+ await expect(page.getByRole('button', { name: '名簿へ戻る', exact: true })).toBeEnabled();
+ await expect(page.getByText('参加者を確定しています。', { exact: true })).toHaveCount(0);
+ await expect(page.getByText('確定済み', { exact: true })).toHaveCount(0);
+
+ await page.evaluate(() => window.__resolveLotteryAck(false));
+ await expect(page.getByRole('region', { name: '抽選結果' })).toBeVisible();
+ await expect(page.getByText(/参加者の確定を共有できませんでした/)).toBeVisible();
+ await expect(page.getByText('参加者を確定しています。', { exact: true })).toHaveCount(0);
+ await expect(page.getByRole('button', { name: '名簿へ戻る', exact: true })).toBeEnabled();
+ expect((await page.evaluate(key => JSON.parse(localStorage.getItem(key)), roomKey)).meta.participantSelectionConfirmed).toBe(true);
+});
+
 test('tab editor is a permanent tab with keyboard navigation even when every tool is hidden',async({page})=>{
  const workspace=createTemplateWorkspace({templateId:'personal'});
  for(const tool of Object.values(workspace.tools))tool.pinned=false;
@@ -369,11 +405,15 @@ test('a base-generated markerless identity mapping stays unresolved and a roster
  await expect(confirmDialog).toContainText('確定操作で保存されたのか名簿を開いた際に推定されたのかを区別できません');
  await expect(confirmDialog).toContainText('参加者、車割、班割、精算は変更しません');
  await confirmDialog.getByRole('button', { name: 'この名簿を確定', exact: true }).click();
- await expect(page.getByText('名簿を保存しています', { exact: true })).toBeVisible();
+ await expect(page.getByText('参加者の確定を保存しています', { exact: true })).toBeVisible();
  await expect(confirmDialog.getByRole('button', { name: '保存中…', exact: true })).toBeDisabled();
  await expect(page.getByText('確定済み', { exact: true })).toHaveCount(0);
  await expect(page.getByRole('button', { name: '発表文を作成', exact: true })).toHaveCount(0);
  await expect(page.getByRole('button', { name: '手元の名簿をCSVで保存', exact: true })).toHaveCount(0);
+ await confirmDialog.getByLabel('閉じる').click();
+ await expect(confirmDialog).toHaveCount(0);
+ await expect(page.getByText('確定済み', { exact: true })).toHaveCount(0);
+ await expect(page.getByRole('button', { name: '発表文を作成', exact: true })).toHaveCount(0);
  await page.evaluate(() => window.__resolveSavedRosterAck(true));
  await expect(page.getByText('確定済み', { exact: true })).toBeVisible();
  await expect(page.locator('.participant-row').filter({ hasText: '手動 花子' })).toHaveCount(1);

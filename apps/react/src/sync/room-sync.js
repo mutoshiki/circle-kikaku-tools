@@ -24,20 +24,20 @@ export function createRoomSync({ store, storage, transport, clientId, clock, tim
   let sequence = Number(storage.read('sequence', 0));
   let hasLoadedRoom = false;
   let rejectedUpdate = storage.read('rejectedUpdate', null);
-  const pendingSavedRoster = () => {
+  const pendingParticipantConfirmation = () => {
     const pending = storage.read('outbox');
-    return [pending, ...(pending?.queue || [])].some(entry => entry?.kind === 'confirmSavedRoster');
+    return [pending, ...(pending?.queue || [])].some(entry => ['confirmLottery', 'confirmSavedRoster'].includes(entry?.kind));
   };
-  let status = Object.freeze({ rejectedUpdate, kind: 'local', message: 'ローカル保存', error: null, hasLoadedRoom, pendingSavedRosterConfirmation: pendingSavedRoster() });
+  let status = Object.freeze({ rejectedUpdate, kind: 'local', message: 'ローカル保存', error: null, hasLoadedRoom, pendingParticipantConfirmation: pendingParticipantConfirmation() });
   const listeners = new Set();
   const diagnostics = [];
   const intentCompletions = new Map();
   function setStatus(kind, message, error = null) {
-    status = Object.freeze({ rejectedUpdate, kind, message, error: error ? String(error.message || error) : null, hasLoadedRoom, pendingSavedRosterConfirmation: pendingSavedRoster() });
+    status = Object.freeze({ rejectedUpdate, kind, message, error: error ? String(error.message || error) : null, hasLoadedRoom, pendingParticipantConfirmation: pendingParticipantConfirmation() });
     for (const listener of listeners) listener();
   }
   function settleIntent(entry, accepted) {
-    if (entry?.kind !== 'confirmSavedRoster') return;
+    if (!['confirmLottery', 'confirmSavedRoster'].includes(entry?.kind)) return;
     const completion = intentCompletions.get(entry.intentSequence);
     if (!completion) return;
     intentCompletions.delete(entry.intentSequence);
@@ -55,7 +55,10 @@ export function createRoomSync({ store, storage, transport, clientId, clock, tim
     if (current?.id !== id) return;
     const [next, ...queue] = current.queue || [];
     if (next && !discardQueue) storage.write('outbox', { ...next, ...(queue.length ? { queue } : {}) });
-    else storage.remove('outbox');
+    else {
+      storage.remove('outbox');
+      if (discardQueue) for (const entry of [current, ...(current.queue || [])]) settleIntent(entry, false);
+    }
   }
   function rememberBase(room) { remote = migrate(room); storage.write('base', remote); }
   function applyRemote(room) {
@@ -94,7 +97,7 @@ export function createRoomSync({ store, storage, transport, clientId, clock, tim
     }
     const randomizationIntents = [...mergedIntents.values()];
     const entry = { id, operationId: id, requestVersion, intentSequence: intent.sequence, kind: intent.kind, snapshot, baseSnapshot, patch: copy(combinedPatch), precondition: copy(intent.precondition || null), randomizationIntents, createdAt: clock.now(), forceCanonical, allowPatchFallback };
-    if (entry.kind === 'confirmSavedRoster') {
+    if (['confirmLottery', 'confirmSavedRoster'].includes(entry.kind)) {
       let resolve;
       const promise = new Promise(done => { resolve = done; });
       intentCompletions.set(entry.intentSequence, { promise, resolve });
@@ -196,6 +199,7 @@ export function createRoomSync({ store, storage, transport, clientId, clock, tim
         if (permanent) {
           clearOutbox(entry.id);
           settleIntent(entry, false);
+          applyRemote(remote || entry.baseSnapshot || {});
           if (entry.precondition?.some(condition => condition.normalized)) { rejectedUpdate = '参加者の確定を共有できませんでした。名簿と通信状態を確認してください。'; storage.write('rejectedUpdate', rejectedUpdate); }
         }
         record(permanent ? 'rejected' : 'failed', permanent ? '共有保存を拒否、再送停止' : '共有データの保存に失敗', entry.patch);
@@ -204,7 +208,7 @@ export function createRoomSync({ store, storage, transport, clientId, clock, tim
       }
     }
     if (!started || currentEpoch !== epoch) return result;
-    clearOutbox(entry.id);
+    clearOutbox(entry.id, reset);
     applyRemote(result);
     settleIntent(entry, !reset);
     const outcome = sync.summarizeSyncOutcome(entry.patch, entry.snapshot, result);
@@ -219,6 +223,7 @@ export function createRoomSync({ store, storage, transport, clientId, clock, tim
     if (!entry) return Promise.resolve(null);
     if (sync.isExpiredSyncOutbox(entry, clock.now())) {
       clearOutbox(entry.id);
+      settleIntent(entry, false);
       record('rejected', '期限切れの未送信データを破棄', entry.patch);
       if (remote) applyRemote(remote);
       setStatus('error', '24時間を超えた未送信データを安全のため破棄しました。');
@@ -230,7 +235,8 @@ export function createRoomSync({ store, storage, transport, clientId, clock, tim
         if (!started || epoch !== currentEpoch) return null;
         try { return await commit(entry, currentEpoch); }
         catch {
-          if (!started || epoch !== currentEpoch || storage.read('outbox')?.id !== entry.id || attempt === 2) return null;
+          if (!started || epoch !== currentEpoch || storage.read('outbox')?.id !== entry.id) return null;
+          if (attempt === 2) { settleIntent(entry, false); return null; }
           await new Promise(resolve => {
             retryTimer = { handle: timers.setTimeout(() => { retryTimer = null; resolve(); }, 900 * (attempt + 1)), resolve };
           });
@@ -282,10 +288,12 @@ export function createRoomSync({ store, storage, transport, clientId, clock, tim
     unsubscribeRoom?.(); unsubscribeRoom = null;
     unsubscribeIntents?.(); unsubscribeIntents = null;
     if (retryTimer) { timers.clearTimeout(retryTimer.handle); retryTimer.resolve(); retryTimer = null; }
+    for (const completion of intentCompletions.values()) completion.resolve(false);
+    intentCompletions.clear();
   }
   function clearRejection() { rejectedUpdate = null; storage.remove('rejectedUpdate'); status = Object.freeze({ ...status, rejectedUpdate }); for (const listener of listeners) listener(); }
   function waitForIntent(sequence) {
-    return intentCompletions.get(sequence)?.promise || Promise.resolve(true);
+    return intentCompletions.get(sequence)?.promise || Promise.resolve(false);
   }
   return Object.freeze({ start, dispose, flush, enqueue, clearRejection, waitForIntent, getSnapshot: () => status, subscribe(listener) { listeners.add(listener); return () => listeners.delete(listener); }, getDiagnostics: () => copy(diagnostics) });
 }
