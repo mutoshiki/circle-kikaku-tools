@@ -139,6 +139,8 @@ export function createRoomStore({ initial = {}, clientId = 'local', clock = { no
     },
     deleteParticipant(room, { id }) {
       requireParticipant(room, id);
+      delete room.meta?.participantOrganizerOverrides?.[id];
+      if (room.meta?.participantOrganizerOverrides && !Object.keys(room.meta.participantOrganizerOverrides).length) delete room.meta.participantOrganizerOverrides;
       domain.canonical.deleteParticipant(id, { deletedAt: clock.now() });
     },
     role(room, { id, type, driver }) {
@@ -225,7 +227,11 @@ export function createRoomStore({ initial = {}, clientId = 'local', clock = { no
         if (id && !selectedApplicants.includes(key)) remove.add(id);
       }
       for (const id of Object.keys(room.participants)) if (!accepted.has(id) && !selectedManual.includes(id)) remove.add(id);
-      for (const id of remove) domain.canonical.deleteParticipant(id, { deletedAt: clock.now() });
+      for (const id of remove) {
+        delete room.meta?.participantOrganizerOverrides?.[id];
+        if (room.meta?.participantOrganizerOverrides && !Object.keys(room.meta.participantOrganizerOverrides).length) delete room.meta.participantOrganizerOverrides;
+        domain.canonical.deleteParticipant(id, { deletedAt: clock.now() });
+      }
       for (const [key, applicant] of entries) {
         const identity = applicantIdentity(room, key, applicant, domain.applicants);
         if (!selectedApplicants.includes(key) || identity.id || (identity.deleted && !explicitReadd)) continue;

@@ -1,7 +1,7 @@
 import { test, expect } from '@playwright/test';
 import { createRoomStore } from '../../src/store/room-store.js';
 import { lotteryConditionsKey, lotteryCandidates } from '../../src/services/participant-lottery.js';
-import { createNormalLotteryRoom, normalHostName } from '../helpers/normal-lottery-room.mjs';
+import { createNormalLotteryRoom, createAllocatedNormalLotteryRoom, normalHostName } from '../helpers/normal-lottery-room.mjs';
 import { createTemplateWorkspace, workspaceCacheKey } from '../../src/services/project-workspace.js';
 const roomId='LOTTERY-BROWSER'; const key=`sanpo-react:v1:${roomId}:room`;
 const initial=createNormalLotteryRoom();
@@ -50,6 +50,25 @@ test('optional conditions and member edits open only when requested',async({page
  await page.getByRole('button',{name:'抽選結果の操作',exact:true}).click();
  await page.getByRole('menuitem',{name:'抽選条件を変更',exact:true}).click();
  await expect(page.getByRole('region',{name:'抽選結果'})).toHaveCount(0);
+});
+test('a participant marked as organizer in the editor is required in the draw',async({page})=>{
+ const room=createAllocatedNormalLotteryRoom({cars:4});
+ await start(page,room);
+ await page.getByRole('button',{name:'名簿へ戻る',exact:true}).click();
+ await page.getByRole('button',{name:'中村 美咲の操作',exact:true}).click();
+ await page.getByRole('menuitem',{name:'編集',exact:true}).click();
+ const editor=page.getByRole('dialog',{name:'参加者を編集'});
+ const organizer=editor.getByRole('checkbox',{name:'企画者（抽選で必ず参加）',exact:true});
+ await organizer.focus();
+ await organizer.press('Space');
+ await expect(organizer).toBeChecked();
+ await editor.getByRole('button',{name:'保存',exact:true}).click();
+ await expect(page.locator('.participant-row').filter({hasText:'中村 美咲'}).getByText('企画者',{exact:true})).toBeVisible();
+ await page.getByRole('button',{name:'参加者を抽選',exact:true}).click();
+ await page.getByRole('button',{name:'抽選条件を変更',exact:true}).click();
+ const required=page.getByRole('checkbox',{name:'中村 美咲を固定',exact:true});
+ await expect(required).toBeChecked();
+ await expect(required).toBeDisabled();
 });
 test('missing capacity and invalid counts block drawing',async({page})=>{
  await start(page);

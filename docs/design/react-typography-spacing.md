@@ -315,3 +315,15 @@ The creation form starts with one optional checkbox. Normal answer fields appear
 | Ordinary roster and lottery |4 cars20 people /5 cars25 people | Organizer and driver tags coexist; organizer remains mandatory after confirmation/reload, even without a used car; all ordinary seats allocate | Browser organizer16/16 before final notes-only change; SDK Emulator9/9 includes cross-client and legacy persistence |
 
 Local preview on4301 was built and identity-checked against published baseline `1b31a840f6c214f2452e5b238ea0fee3c735e215`. Final screenshots were inspected at390px light input and1280px dark result; the four width/theme combinations had no runtime errors or production network requests. Preview submission is intentionally disabled; queued/partial creation behavior is covered in the isolated browser test build. Physical devices, manual zoom and screen-reader output were not exercised.
+
+### 2026-12-11 participant organizer role editor
+
+The participant edit modal now puts `企画者（抽選で必ず参加）` beside the existing driver-role control. The organizer role is saved as participant-ID metadata so canonical participant normalization and older client payloads do not discard it; the same role resolver drives the roster badge and required lottery candidates.
+
+| Check | Viewports / themes | Interaction and result | Evidence |
+| --- | --- | --- | --- |
+| Role control and modal geometry | 390×844 and 1280×900; light/dark; Chromium/WebKit | Pass, 8/8; checkbox label and focus geometry fit, no dialog horizontal overflow | `participants.spec.js`: organizer role editor layout assertions |
+| Role save and lottery requirement | Chromium/WebKit desktop/mobile | Pass; Space toggles on/off, saved roster badge and reload state match, enabled organizer is preselected and locked as required in lottery settings; disabling it removes required status | `participants.spec.js`, `participant-lottery.spec.js`, `participant-lottery.test.mjs` |
+| Local side browser | 513×677; synthetic `debugSample=all-tools` only | Pass; edited a synthetic participant, saved, saw the `企画者` badge and success notification. No production room or Firebase write was used. Legacy fixture identity conflicts intentionally prevent executing a draw in this view. | `http://127.0.0.1:4175/?debugSample=all-tools&view=participants`; draw behavior verified in isolated browser fixtures |
+
+Physical-device, screen-reader, and browser zoom behavior remain unverified.

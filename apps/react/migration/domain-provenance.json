@@ -170,7 +170,7 @@
     ]
   },
   "assets/js/core/sync-controller.js": {
-    "sha256": "f20a3f361eaa38742dfaef4ed8416ab5cacd921022bedda7c55d8d945c92a256",
+    "sha256": "26259addcdf0d3a4ca6cf0a4d635f5719d45044fd32a5fe6fb57693d362e9acd",
     "declarations": [
       "ROOM_META_FIELDS",
       "MAX_SYNC_OPERATION_JOURNAL",

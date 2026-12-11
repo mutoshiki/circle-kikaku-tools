@@ -504,23 +504,25 @@ test('all-tools debug sample is isolated and usable across project tools', async
   await expect(samplePayment.getByText('運転手の集金分', { exact: true })).toHaveCount(0);
   await page.getByRole('tab', { name: '応募フォーム' }).click();
   await expect(page.locator('.form-maker-page')).toBeVisible();
-  await expect(page.locator('.form-maker-page h1')).toHaveText('Googleフォームで参加者を募集する');
+  await expect(page.locator('.form-maker-page h1')).toHaveText('応募フォームを作成');
   await expect(page.getByText('「秋の登山企画（サンプル）」に連携する応募フォームを作成します。')).toHaveCount(0);
   await expect(page.getByText('この企画には応募フォームが連携済みです')).toHaveCount(0);
-  await expect(page.getByLabel('企画名（必須）')).toHaveValue('秋の登山企画（サンプル）');
-  await expect(page.getByLabel('メールアドレス（必須）')).toHaveValue('sample-editor@example.invalid');
-  await expect(page.getByLabel('実施日（任意）')).toHaveValue(/^\d{4}-\d{2}-\d{2}$/);
-  await expect(page.getByLabel('応募締切日（任意）')).toHaveValue(/^\d{4}-\d{2}-\d{2}$/);
-  await expect(page.getByLabel('企画の説明（任意）')).toHaveValue(/集合場所：新宿駅西口。集合時刻：6:30/);
+  const formMaker = page.locator('.form-maker-page');
+  await expect(formMaker.getByLabel('企画名')).toHaveValue('秋の登山企画（サンプル）');
+  await expect(formMaker.getByLabel('編集者のメールアドレス')).toHaveValue('sample-editor@example.invalid');
+  await page.getByRole('button', { name: '日程・募集案内を追加（任意）' }).click();
+  await expect(formMaker.getByLabel('実施日')).toHaveValue(/^\d{4}-\d{2}-\d{2}$/);
+  await expect(formMaker.getByLabel('応募締切日')).toHaveValue(/^\d{4}-\d{2}-\d{2}$/);
+  await expect(formMaker.getByLabel('企画の説明')).toHaveValue(/集合場所：新宿駅西口。集合時刻：6:30/);
   await expect(page.getByText('作成したGoogleフォームの編集権限を、このアドレスに共有します。')).toHaveCount(0);
   const sampleSave = page.getByRole('button', { name: '入力内容を保存' });
   await expect(sampleSave).toBeEnabled();
-  await page.getByLabel('企画の説明（任意）').fill('サンプルの説明を編集しました。');
+  await formMaker.getByLabel('企画の説明').fill('サンプルの説明を編集しました。');
   await sampleSave.click();
   await expect(page.getByText('入力内容をサンプルとして保存しました。')).toBeVisible();
   await page.getByRole('tab', { name: '参加者' }).click();
   await page.getByRole('tab', { name: '応募フォーム' }).click();
-  await expect(page.getByLabel('企画の説明（任意）')).toHaveValue('サンプルの説明を編集しました。');
+  await expect(formMaker.getByLabel('企画の説明')).toHaveValue('サンプルの説明を編集しました。');
   await expect(page.getByRole('button', { name: '応募フォームを作成' })).toHaveCount(0);
   await page.getByRole('tab', { name: '学務書類' }).click();
   await page.getByRole('button', { name: 'CSVをプレビュー' }).click();
@@ -592,8 +594,9 @@ test('embedded form maker validates user fields before adding reserved project c
   await page.getByLabel('企画名（任意）').fill('応募フォーム動作確認');
   const projectPage = await submitProjectCreation(page);
   await projectPage.getByRole('tab', { name: '応募フォーム' }).click();
-  await expect(projectPage.getByLabel('企画名（必須）')).toHaveValue('応募フォーム動作確認');
-  await projectPage.getByLabel('フォーム編集者のGoogleアカウントのメールアドレス（必須）').fill('editor@example.test');
+  const formMaker = projectPage.locator('.form-maker-page');
+  await expect(formMaker.getByLabel('企画名')).toHaveValue('応募フォーム動作確認');
+  await formMaker.getByLabel('編集者のメールアドレス').fill('editor@example.test');
   await projectPage.getByRole('button', { name: '応募フォームを作成' }).click();
   await expect.poll(() => projectPage.evaluate(() => window.__formMakerTestJob || null)).toMatchObject({
     input: {
@@ -849,7 +852,7 @@ test('embedded form name and project header stay in sync without committing duri
   await page.getByLabel('企画名（任意）').fill('名前同期の確認');
   const projectPage = await submitProjectCreation(page);
   await projectPage.getByRole('tab', { name: '応募フォーム' }).click();
-  const formName = projectPage.getByLabel('企画名（必須）');
+  const formName = projectPage.locator('.form-maker-page').getByLabel('企画名');
   await expect(formName).toHaveValue('名前同期の確認');
 
   await formName.focus();

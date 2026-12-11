@@ -41,7 +41,7 @@ test('participant summaries, names and follow-up actions use shared hierarchy', 
   for (const heading of [followUp.locator('h2'), followUp.locator('h3').first()]) {
     await expectTextStyle(heading, { fontSize: '16px', fontWeight: '600', lineHeight: 22 });
   }
-  const task = followUp.locator('.participants-post-confirm__item').first();
+  const task = followUp.locator('.participants-post-confirm__item').filter({ has: page.getByRole('heading', { name: '参加者への案内', exact: true }) });
   expect(await task.evaluate(element => getComputedStyle(element).backgroundColor)).toBe('rgba(0, 0, 0, 0)');
   const action = task.getByRole('button', { name: '発表文を作成', exact: true });
   await expect(action).toBeVisible();
@@ -129,6 +129,23 @@ test('participant list shows assigned driver role and participant editor can tog
   await row.getByRole('button', { name: '運転手属性 確認の操作', exact: true }).click();
   await page.getByRole('menuitem', { name: '編集', exact: true }).click();
   const editor = page.getByRole('dialog', { name: '参加者を編集' });
+  const organizer = editor.getByRole('checkbox', { name: '企画者（抽選で必ず参加）', exact: true });
+  for (const colorScheme of ['light', 'dark']) {
+    await page.emulateMedia({ colorScheme });
+    await expect(organizer).toBeVisible();
+    const layout = await editor.evaluate(dialog => {
+      const label = dialog.querySelector('label[for="participant-edit-organizer"]');
+      const rect = label.getBoundingClientRect();
+      return { fontSize: getComputedStyle(label).fontSize, left: rect.left, right: rect.right, dialogRight: dialog.getBoundingClientRect().right, dialogOverflow: dialog.scrollWidth > dialog.clientWidth };
+    });
+    expect(layout.fontSize).toMatch(/^\d+(\.\d+)?px$/);
+    expect(layout.left).toBeGreaterThanOrEqual(0);
+    expect(layout.right).toBeLessThanOrEqual(layout.dialogRight + 1);
+    expect(layout.dialogOverflow).toBe(false);
+  }
+  await organizer.focus();
+  await organizer.press('Space');
+  await expect(organizer).toBeChecked();
   const driver = editor.getByRole('checkbox', { name: '運転手', exact: true });
   await expect(driver).toBeChecked();
   await driver.focus();
@@ -136,17 +153,26 @@ test('participant list shows assigned driver role and participant editor can tog
   await expect(driver).not.toBeChecked();
   await editor.getByRole('button', { name: '保存', exact: true }).click();
   await expect(row.getByText('運転手', { exact: true })).toHaveCount(0);
+  await expect(row.getByText('企画者', { exact: true })).toBeVisible();
 
   await row.getByRole('button', { name: '運転手属性 確認の操作', exact: true }).click();
   await page.getByRole('menuitem', { name: '編集', exact: true }).click();
   const secondEditor = page.getByRole('dialog', { name: '参加者を編集' });
+  const secondOrganizer = secondEditor.getByRole('checkbox', { name: '企画者（抽選で必ず参加）', exact: true });
+  await expect(secondOrganizer).toBeChecked();
+  await secondOrganizer.focus();
+  await secondOrganizer.press('Space');
+  await expect(secondOrganizer).not.toBeChecked();
   const secondDriver = secondEditor.getByRole('checkbox', { name: '運転手', exact: true });
   await secondDriver.focus();
   await secondDriver.press('Space');
   await expect(secondDriver).toBeChecked();
   await secondEditor.getByRole('button', { name: '保存', exact: true }).click();
   await expect(row.getByText('運転手', { exact: true })).toBeVisible();
+  await expect(row.getByText('企画者', { exact: true })).toHaveCount(0);
   await page.reload();
   await page.getByRole('tab', { name: '参加者', exact: true }).click();
-  await expect(page.locator('.participant-row').filter({ hasText: '運転手属性 確認' }).getByText('運転手', { exact: true })).toBeVisible();
+  const reloadedRow = page.locator('.participant-row').filter({ hasText: '運転手属性 確認' });
+  await expect(reloadedRow.getByText('運転手', { exact: true })).toBeVisible();
+  await expect(reloadedRow.getByText('企画者', { exact: true })).toHaveCount(0);
 });
