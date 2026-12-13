@@ -39,7 +39,7 @@ test('random assignment count stays out of the toolbar, persists after reload an
   await page.setViewportSize({ width: 320, height: 780 });
   const countActionBounds = await page.locator('.allocation-page[aria-label="車割"] .allocation-randomization-action').evaluate(element => {
     const action = element.getBoundingClientRect();
-    const toolbar = element.closest('.allocation-toolbar-actions').getBoundingClientRect();
+    const toolbar = element.closest('.allocation-page').getBoundingClientRect();
     return { actionLeft: action.left, actionRight: action.right, toolbarLeft: toolbar.left, toolbarRight: toolbar.right };
   });
   expect(countActionBounds.actionLeft).toBeGreaterThanOrEqual(countActionBounds.toolbarLeft);
@@ -52,9 +52,10 @@ test('random assignment count stays out of the toolbar, persists after reload an
   await rerandomize.click();
   await page.getByRole('dialog', { name: 'ランダム割り当て' }).getByRole('button', { name: '組み直す', exact: true }).click();
   await expect(page.getByText('車割のランダム割り当てを実行しました。2回目。', { exact: true })).toBeVisible();
+  await expect(rerandomize).toBeFocused();
   const car = page.getByRole('region', { name: 'A車', exact: true });
   await car.getByRole('button', { name: 'A車の操作', exact: true }).click();
-  await page.keyboard.press('Enter');
+  await page.getByRole('menuitem', { name: '定員を変更', exact: true }).click();
   const capacity = page.getByRole('dialog', { name: '定員を変更' });
   await capacity.getByRole('spinbutton', { name: '定員（運転手を含む）', exact: true }).fill('5');
   await capacity.getByRole('button', { name: '定員を保存', exact: true }).click();
