@@ -327,3 +327,12 @@ The participant edit modal now puts `企画者（抽選で必ず参加）` besid
 | Local side browser | 513×677; synthetic `debugSample=all-tools` only | Pass; edited a synthetic participant, saved, saw the `企画者` badge and success notification. No production room or Firebase write was used. Legacy fixture identity conflicts intentionally prevent executing a draw in this view. | `http://127.0.0.1:4175/?debugSample=all-tools&view=participants`; draw behavior verified in isolated browser fixtures |
 
 Physical-device, screen-reader, and browser zoom behavior remain unverified.
+
+### 2026-12-13 site review follow-up
+
+| Modal and state | Viewport / theme | Interaction and evidence |
+| --- | --- | --- |
+| Count-only settlement from purpose-based creation | Chromium 390×844, light | Driver count receives focus. The mode choices are reached through 「精算方法を変更」. The local preview captures the count view in `02-people-counts.png`; `first-use.spec.js` covers the focus and disclosure. |
+| General settlement settings | Desktop and mobile coverage in `modal-layout.spec.js` | The ordinary settings entry retains mode and progress labels. |
+
+The creation heading computes to 28px at 390px and 1280px on the dark local preview. The screenshots are `layout-dark-390.png` and `layout-dark-1280.png`. Physical devices, screen readers and browser zoom were outside this check.

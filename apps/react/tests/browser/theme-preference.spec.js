@@ -9,8 +9,8 @@ for (const [screen, url] of [['project', '/?room=THEME-SYSTEM-FOLLOW'], ['projec
     await page.goto(url);
 
     const application = page.locator('.application');
-    if (screen === 'project') await expect(page.getByRole('button', { name: '企画のリンクをコピー', exact: true })).toBeVisible();
-    else await expect(page.getByRole('button', { name: '企画のリンクをコピー', exact: true })).toHaveCount(0);
+    if (screen === 'project') await expect(page.getByRole('button', { name: '幹事に送る企画リンクをコピー', exact: true })).toBeVisible();
+    else await expect(page.getByRole('button', { name: '幹事に送る企画リンクをコピー', exact: true })).toHaveCount(0);
     await expect(application).toHaveClass(/cds--g10/);
     if (screen === 'project') await expect(page.locator('.app-header-theme')).toHaveClass(/cds--g10/);
     await page.emulateMedia({ colorScheme: 'dark' });

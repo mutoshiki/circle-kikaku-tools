@@ -1,5 +1,5 @@
 import { createContext, useContext, useRef, useState } from 'react';
-import { AccordionItem, Button, Checkbox } from '@carbon/react';
+import { AccordionItem, Button } from '@carbon/react';
 import { getPaymentSourcePresentation } from './presentation.js';
 
 const money = value => {
@@ -29,7 +29,10 @@ function PaymentRowToggle(props) {
     </div>}
     {row.expenseMessage && <p id={row.expenseStatusId} className="settlement-car-expense-status" role="status">{row.expenseMessage}</p>}
     <div className="settlement-car-payment-status">
-      {(!row.showUnentered || row.paid) && <Checkbox id={`settlement-payout-${row.rowId}`} labelText={row.showUnentered ? `${row.carLabel}の支払い記録を取り消す` : `${row.carLabel}への支払いを記録`} checked={row.paid} onChange={(_, { checked }) => row.onPaidChange(checked)} />}
+      {(!row.showUnentered || row.paid) && <Button kind="ghost" size="sm" aria-label={row.paid ? `${row.carLabel}の支払い記録を取り消す` : `${row.carLabel}への支払いを記録`} onClick={() => {
+        if (row.showUnentered) row.toggleRef.current?.focus();
+        row.onPaidChange(!row.paid);
+      }}>{row.paid ? '支払い記録を取り消す' : '支払いを記録'}</Button>}
       <span role="status">{row.paid ? (row.showUnentered ? '支払済み（費用未入力）' : '支払済み') : (row.showUnentered ? '費用を入力してください' : '未払い')}</span>
     </div>
     {(!row.hasSavedCarExpenses || row.driverMenu) && <div className="settlement-car-actions">

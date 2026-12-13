@@ -17,6 +17,7 @@ const MountainPlanWorkspace = lazy(loadMountainPlanWorkspace);
 export function ToolManager({ workspaceSnapshot, workspaceSync, highlightedToolId = null, onReturnToProject = () => {} }) {
   const [message, setMessage] = useState('');
   const [saving, setSaving] = useState(false);
+  const [reordering, setReordering] = useState(false);
   const savingRef = useRef(false);
   const headingRef = useRef(null);
   useEffect(() => { requestAnimationFrame(() => headingRef.current?.focus()); }, []);
@@ -48,9 +49,7 @@ export function ToolManager({ workspaceSnapshot, workspaceSync, highlightedToolI
     }
   }
 
-  const orderedTools = workspace.tabOrder
-    .map(id => tools.find(tool => tool.id === id))
-    .filter(Boolean);
+  const orderedTools = workspace.tabOrder.map(id => tools.find(tool => tool.id === id)).filter(Boolean);
 
   return <section className="project-tools-workspace" aria-labelledby="tab-editor-heading" aria-busy={saving}>
     <SectionHeading ref={headingRef} titleTabIndex={-1} className="project-tools-workspace__heading" id="tab-editor-heading" title="タブを編集" actions={hasVisibleTool ? <Button kind="ghost" size="sm" disabled={saving} onClick={onReturnToProject}>企画へ戻る</Button> : null} />
@@ -60,20 +59,21 @@ export function ToolManager({ workspaceSnapshot, workspaceSync, highlightedToolI
     {ready && <div className="project-tools-manager">
       <h3 id="tab-editor-list-heading">表示するタブ</h3>
       {!hasVisibleTool && <p role="status">企画画面に戻るには、表示するタブを1つ以上選んでください。</p>}
+      {(orderedTools.length > 1 || reordering) && <Button kind="ghost" size="sm" aria-expanded={reordering} aria-controls="tab-editor-list" onClick={() => setReordering(value => !value)}>{reordering ? '順番の変更を終える' : '順番を変更'}</Button>}
       <fieldset className="project-tools-manager__group" aria-labelledby="tab-editor-list-heading" disabled={saving}>
-        <ul className="project-tools-manager__list">
-          {tools.map(tool => {
+        <ul id="tab-editor-list" className="project-tools-manager__list">
+          {(reordering ? orderedTools : tools).map(tool => {
             const record = workspace.tools[tool.id] || { enabled: false, pinned: false };
             const visible = record.enabled === true && record.pinned === true;
             const order = workspace.tabOrder.indexOf(tool.id);
             return <li className="project-tool-setting" key={tool.id} data-highlighted={highlightedToolId === tool.id ? 'true' : undefined}>
-              <Checkbox
+              {reordering ? <span>{tool.label}</span> : <Checkbox
                 id={`workspace-tab-visible-${tool.id}`}
                 labelText={tool.label}
                 checked={visible}
                 onChange={(_, { checked }) => updateWorkspace(current => setToolTabVisibility(current, tool.id, checked))}
-              />
-              {visible && <div className="project-tool-setting__actions" aria-label={`${tool.label}の順番`}>
+              />}
+              {reordering && visible && <div className="project-tool-setting__actions" aria-label={`${tool.label}の順番`}>
                 <Button kind="ghost" size="sm" disabled={order <= 0} aria-label={`${tool.label}を上へ`} onClick={() => updateWorkspace(current => movePinnedTool(current, tool.id, current.tabOrder.indexOf(tool.id) - 1))}>上へ</Button>
                 <Button kind="ghost" size="sm" disabled={order === workspace.tabOrder.length - 1} aria-label={`${tool.label}を下へ`} onClick={() => updateWorkspace(current => movePinnedTool(current, tool.id, current.tabOrder.indexOf(tool.id) + 1))}>下へ</Button>
               </div>}

@@ -20,7 +20,7 @@ test('confirmed roster hides unselected applicants until selection is reopened',
   await page.goto('/?room=AUDIT-ROSTER&view=participants');
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   await expect(page.getByText('仮参加者G', { exact: true })).toHaveCount(0);
-  await page.getByRole('button', { name: '参加者を抽選', exact: true }).click();
+  await page.getByRole('button', { name: 'もう一度抽選', exact: true }).click();
   await page.getByRole('button', { name: '抽選条件を変更', exact: true }).click();
   await expect(page.getByRole('checkbox', { name: '仮参加者Gを固定', exact: true })).toBeVisible();
 });
@@ -55,19 +55,20 @@ test('vehicle payout records persist through reload independently of collection'
     if (!localStorage.getItem(key)) localStorage.setItem(key, JSON.stringify(room));
   }, initial);
   await page.goto('/?room=AUDIT-PAYOUT&view=seisan');
-  const checkbox = page.getByRole('checkbox', { name: '仮参加者A車への支払いを記録', exact: true });
-  await expect(checkbox).not.toBeChecked();
-  await page.getByText('仮参加者A車への支払いを記録', { exact: true }).click();
-  await expect(checkbox).toBeChecked();
+  const record = page.getByRole('button', { name: '仮参加者A車への支払いを記録', exact: true });
+  const undo = page.getByRole('button', { name: '仮参加者A車の支払い記録を取り消す', exact: true });
+  await expect(record).toBeVisible();
+  await record.click();
+  await expect(undo).toBeVisible();
   await page.reload();
-  await expect(checkbox).toBeChecked();
+  await expect(undo).toBeVisible();
   const stored = await page.evaluate(() => JSON.parse(localStorage.getItem('sanpo-react:v1:AUDIT-PAYOUT:room')).settlement);
   expect(Object.values(stored.driverPaidByParticipantId)).toContain(true);
   expect(Object.values(stored.paidByParticipantId)).not.toContain(true);
-  await page.getByText('仮参加者A車への支払いを記録', { exact: true }).click();
-  await expect(checkbox).not.toBeChecked();
+  await undo.click();
+  await expect(record).toBeVisible();
   await page.reload();
-  await expect(checkbox).not.toBeChecked();
+  await expect(record).toBeVisible();
 });
 
 test('duplicate project names are numbered only in the list and open the matching project', async ({ page, context }) => {

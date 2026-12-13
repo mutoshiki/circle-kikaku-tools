@@ -8,7 +8,7 @@ const initial=createNormalLotteryRoom();
 async function start(page, initialRoom=initial){
  await page.addInitScript(({key,initial})=>{if(!localStorage.getItem(key))localStorage.setItem(key,JSON.stringify(initial));},{key,initial:initialRoom});
  await page.goto(`/?room=${roomId}&view=participants`);
- await page.getByRole('button',{name:'参加者を抽選',exact:true}).click();
+ await page.getByRole('button',{name:/^(参加者を抽選|もう一度抽選)$/}).click();
 }
 for (const cars of [4, 5]) test(`ordinary ${cars}-car room draws a full roster and fills every seat through normal car allocation`,async({page})=>{
  const errors=[];page.on('pageerror',e=>errors.push(e.message));await start(page,createNormalLotteryRoom({cars}));
@@ -22,7 +22,7 @@ for (const cars of [4, 5]) test(`ordinary ${cars}-car room draws a full roster a
  await expect(page.getByRole('region',{name:'抽選結果'}).getByText('佐藤 太郎',{exact:true})).toBeVisible();
  expect(Object.keys((await page.evaluate(key=>JSON.parse(localStorage.getItem(key)),key)).participants)).toHaveLength(1);
  await page.getByRole('button',{name:'名簿へ戻る',exact:true}).click();
- await page.getByRole('button',{name:'参加者を抽選',exact:true}).click();
+ await page.getByRole('button',{name:/^(参加者を抽選|もう一度抽選)$/}).click();
  await page.getByRole('button',{name:'抽選する',exact:true}).click();
  await page.getByRole('button',{name:`この${cars*5}人で確定`,exact:true}).click();
  await expect(page.getByRole('dialog')).toHaveCount(0);
@@ -64,7 +64,7 @@ test('a participant marked as organizer in the editor is required in the draw',a
  await expect(organizer).toBeChecked();
  await editor.getByRole('button',{name:'保存',exact:true}).click();
  await expect(page.locator('.participant-row').filter({hasText:'中村 美咲'}).getByText('企画者',{exact:true})).toBeVisible();
- await page.getByRole('button',{name:'参加者を抽選',exact:true}).click();
+ await page.getByRole('button',{name:/^(参加者を抽選|もう一度抽選)$/}).click();
  await page.getByRole('button',{name:'抽選条件を変更',exact:true}).click();
  const required=page.getByRole('checkbox',{name:'中村 美咲を固定',exact:true});
  await expect(required).toBeChecked();
@@ -110,7 +110,7 @@ test('lottery confirmation waits for a shared acknowledgment and returns to revi
   };
  }, { key: roomKey, room: fixture });
  await page.goto(`/?room=${roomId}&view=participants`);
- await page.getByRole('button', { name: '参加者を抽選', exact: true }).click();
+ await page.getByRole('button', { name: /^(参加者を抽選|もう一度抽選)$/ }).click();
  await page.getByRole('button', { name: '抽選する', exact: true }).click();
  await page.getByRole('button', { name: /^この\d+人で確定$/ }).click();
  const impactDialog = page.getByRole('dialog', { name: '参加者を確定しますか？', exact: true });
@@ -157,7 +157,7 @@ test('zero-person confirmation has its own empty state',async({page})=>{
  await page.getByRole('button',{name:'抽選する',exact:true}).click();
  await page.getByRole('button',{name:'この0人で確定',exact:true}).click();
  await page.getByRole('dialog').getByRole('button',{name:'確定する',exact:true}).click();
- await expect(page.getByText('参加者は0人で確定しています。「参加者を抽選」から変更できます。',{exact:true})).toBeVisible();
+ await expect(page.getByText('参加者は0人で確定しています。',{exact:true})).toBeVisible();
 });
 
 test('duplicate applicant names remain separate and are flagged for review', async ({ page }, testInfo) => {
@@ -173,10 +173,11 @@ test('duplicate applicant names remain separate and are flagged for review', asy
  const duplicateRows = page.locator('.participant-row').filter({ hasText: '佐藤 太郎' });
  await expect(duplicateRows).toHaveCount(2);
  await expect(duplicateRows.getByText('同名', { exact: true })).toHaveCount(2);
- await page.getByRole('button', { name: '参加者を抽選', exact: true }).click();
- await expect(page.locator('.lottery-settings')).toHaveCount(1);
- await expect(page.getByText('同名の回答と参加者の対応を確認してください。フォームの表示名を区別してからやり直してください。', { exact: true })).toBeVisible();
- await expect(page.getByRole('button', { name: '抽選する', exact: true })).toBeDisabled();
+ await page.getByRole('button', { name: '抽選前に応募者を確認', exact: true }).click();
+ await expect(page.getByRole('heading', { name: '抽選前の確認' })).toBeFocused();
+ await expect(page.getByRole('region', { name: '抽選前の確認' }).getByText('応募フォームの回答', { exact: true })).toHaveCount(2);
+ await expect(page.locator('.lottery-summary')).toHaveCount(0);
+ await expect(page.getByRole('button', { name: '抽選する', exact: true })).toHaveCount(0);
 });
 
 test('a manual roster name conflicting with a response is warned before opening lottery', async ({ page }, testInfo) => {
@@ -195,10 +196,18 @@ test('a manual roster name conflicting with a response is warned before opening 
  const conflictRows = page.locator('.participant-row').filter({ hasText: /佐藤\s*太郎/ });
  await expect(conflictRows).toHaveCount(2);
  await expect(conflictRows.getByText('同名', { exact: true })).toHaveCount(2);
- await expect(page.getByRole('button', { name: '参加者を抽選', exact: true })).toBeEnabled();
+ await page.getByRole('button', { name: '抽選前に応募者を確認', exact: true }).click();
+ const review = page.getByRole('region', { name: '抽選前の確認' });
+ await expect(review.getByText('登録済みの参加者', { exact: true })).toBeVisible();
+ await expect(review.getByText('応募フォームの回答', { exact: true })).toBeVisible();
+ await expect(page.locator('.lottery-summary')).toHaveCount(0);
+ await review.getByRole('button', { name: '佐藤太郎の登録内容を編集' }).click();
+ const editor = page.getByRole('dialog', { name: '参加者を編集' });
+ await editor.getByRole('textbox', { name: '名前' }).fill('佐藤太郎（登録済み）');
+ await editor.getByRole('button', { name: '保存', exact: true }).click();
+ await expect(review).toHaveCount(0);
  await page.getByRole('button', { name: '参加者を抽選', exact: true }).click();
- await expect(page.getByText('同名の回答と参加者の対応を確認してください。フォームの表示名を区別してからやり直してください。', { exact: true })).toBeVisible();
- await expect(page.getByRole('button', { name: '抽選する', exact: true })).toBeDisabled();
+ await expect(page.locator('.lottery-summary')).toBeVisible();
 });
 
 test('responses mapped to the same participant are flagged in the roster before lottery', async ({ page }, testInfo) => {
@@ -214,9 +223,9 @@ test('responses mapped to the same participant are flagged in the roster before 
  const mappedRows = page.locator('.participant-row').filter({ hasText: /佐藤 太郎|鈴木 花子/ });
  await expect(mappedRows).toHaveCount(2);
  await expect(mappedRows.getByText('対応重複', { exact: true })).toHaveCount(2);
- await page.getByRole('button', { name: '参加者を抽選', exact: true }).click();
- await expect(page.getByText('同名の回答と参加者の対応を確認してください。フォームの表示名を区別してからやり直してください。', { exact: true })).toBeVisible();
- await expect(page.getByRole('button', { name: '抽選する', exact: true })).toBeDisabled();
+ await page.getByRole('button', { name: '抽選前に応募者を確認', exact: true }).click();
+ await expect(page.getByText(/氏名を変えても対応は変わりません/)).toBeVisible();
+ await expect(page.getByRole('button', { name: '抽選する', exact: true })).toHaveCount(0);
 });
 
 test('same-name applicants with distinct explicit participant IDs are resolved and remain drawable', async ({ page }, testInfo) => {
@@ -245,7 +254,7 @@ test('same-name applicants with distinct explicit participant IDs are resolved a
  const duplicateRows = page.locator('.participant-row').filter({ hasText: /佐藤\s*太郎/ });
  await expect(duplicateRows).toHaveCount(2);
  await expect(duplicateRows.getByText('同名', { exact: true })).toHaveCount(0);
- await page.getByRole('button', { name: '参加者を抽選', exact: true }).click();
+ await page.getByRole('button', { name: /^(参加者を抽選|もう一度抽選)$/ }).click();
  await page.getByLabel('参加人数', { exact: true }).fill('2');
  await expect(page.getByRole('button', { name: '抽選する', exact: true })).toBeEnabled();
  await page.getByRole('button', { name: '抽選する', exact: true }).click();
@@ -283,7 +292,7 @@ test('duplicate manual participants unrelated to applicants do not create a lott
  const manualRows = page.locator('.participant-row').filter({ hasText: /手動\s*花子/ });
  await expect(manualRows).toHaveCount(2);
  await expect.soft(manualRows.getByText('同名', { exact: true })).toHaveCount(0);
- await page.getByRole('button', { name: '参加者を抽選', exact: true }).click();
+ await page.getByRole('button', { name: /^(参加者を抽選|もう一度抽選)$/ }).click();
  await expect.soft(page.getByRole('button', { name: '抽選する', exact: true })).toBeEnabled();
 });
 
@@ -363,9 +372,11 @@ test('an explicit unconfirmed same-name response stays separate from a manual pa
  await expect(page.locator('.participant-row').filter({ hasText: '手動 花子' })).toHaveCount(2);
  await expect(page.locator('.participant-row').getByText('同名', { exact: true })).toHaveCount(2);
  await expect.poll(() => page.evaluate(key => JSON.parse(localStorage.getItem(key)), key)).toEqual(before);
- await page.getByRole('button', { name: '参加者を抽選', exact: true }).click();
- await expect(page.getByRole('button', { name: '抽選する', exact: true })).toBeDisabled();
- await expect(page.locator('.lottery-fixed input[type="checkbox"]')).toHaveCount(2);
+ await page.getByRole('button', { name: '抽選前に応募者を確認', exact: true }).click();
+ await expect(page.getByRole('heading', { name: '抽選前の確認' })).toBeFocused();
+ await expect(page.getByRole('button', { name: '抽選する', exact: true })).toHaveCount(0);
+ await expect(page.locator('.lottery-summary')).toHaveCount(0);
+ await expect.poll(() => page.evaluate(key => JSON.parse(localStorage.getItem(key)), key)).toEqual(before);
  await page.reload();
  await expect(page.locator('.participant-row').filter({ hasText: '手動 花子' })).toHaveCount(2);
  await expect.poll(() => page.evaluate(key => JSON.parse(localStorage.getItem(key)), key)).toEqual(before);

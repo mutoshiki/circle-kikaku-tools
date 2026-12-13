@@ -32,7 +32,7 @@ test('project entry headings share the action layout without changing page-title
   await page.goto('/?screen=create');
   const createHeading = page.locator('.project-entry-heading');
   await expect(createHeading.getByRole('heading', { name: '新しい企画', level: 1 })).toBeVisible();
-  await expect(createHeading.getByRole('button', { name: '企画一覧へ戻る' })).toBeVisible();
+  await expect(createHeading.getByRole('link', { name: '企画一覧へ戻る' })).toBeVisible();
 });
 
 test('mobile tool surface reaches viewport edges and content keeps one shared inset', async ({ page }) => {
@@ -90,7 +90,7 @@ test('five-screen Carbon consistency at mobile width', async ({ page }) => {
   await expect(removeGroup.locator('xpath=ancestor::li[1]')).toHaveClass(/--danger/);
   await page.getByRole('tab', { name: '精算', exact: true }).click();
   await expect(page.locator('.settlement-car-list')).toBeVisible();
-  const collectionRegion = page.getByRole('region', { name: '集金', exact: true });
+  const collectionRegion = page.getByRole('region', { name: '参加者から集金', exact: true });
   await expect(collectionRegion).toBeVisible();
   const settlementInset = (await page.locator('.settlement-car-list').boundingBox()).x;
   expect(Math.abs(settlementInset - participantInset)).toBeLessThanOrEqual(1);

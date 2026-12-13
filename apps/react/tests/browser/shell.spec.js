@@ -40,7 +40,7 @@ test('independent shell: overflow menu, project navigation, Japanese input, them
   await expect(skipLink).toHaveAttribute('href', '#main-content');
   await page.keyboard.press('Enter');
   await expect(page.locator('#main-content')).toBeFocused();
-  await expect(page.getByRole('button', { name: '企画のリンクをコピー', exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: '幹事に送る企画リンクをコピー', exact: true })).toBeVisible();
   await expect(page.getByRole('button', { name: 'その他の操作', exact: true })).toBeVisible();
   await expect(page.getByRole('button', { name: 'その他の操作', exact: true })).toHaveAttribute('aria-haspopup', 'menu');
   await expect(page.getByRole('button', { name: 'その他の操作', exact: true })).toHaveAttribute('aria-expanded', 'false');
@@ -194,7 +194,7 @@ test('sample menu opens only the two ordinary examples in new tabs', async ({ pa
   await page.goto(`/?room=${roomId}`);
   const storageKey = `sanpo-react:v1:${roomId}:room`;
   const before = await page.evaluate(key => localStorage.getItem(key), storageKey);
-  await expect(page.getByRole('button', { name: '企画のリンクをコピー', exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: '幹事に送る企画リンクをコピー', exact: true })).toBeVisible();
   await page.getByRole('button', { name: 'その他の操作' }).click();
   await page.getByRole('menuitem', { name: 'サンプル企画' }).click();
   const dialog = page.getByRole('dialog', { name: 'サンプル企画' });
@@ -220,5 +220,5 @@ test('sample menu opens only the two ordinary examples in new tabs', async ({ pa
   await expect(page.getByRole('button', { name: 'その他の操作' })).toBeFocused();
   expect(await page.evaluate(key => localStorage.getItem(key), storageKey)).toBe(before);
   await page.goto('/?debugSample=all-tools&view=participants&room=DEBUG-SHELL-SAMPLE');
-  await expect(page.getByRole('button', { name: '企画のリンクをコピー', exact: true })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: '幹事に送る企画リンクをコピー', exact: true })).toHaveCount(0);
 });

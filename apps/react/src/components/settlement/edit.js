@@ -21,7 +21,7 @@ export function beginSettlementEdit(store, { car, standalone = false, scope } = 
     state.driverCollectionFree = false;
     state.organizerFree = false;
   }
-  return { session, state, openingState, car };
+  return { session, state, openingState, car, startWithCounts: standalone };
 }
 
 export function beginStandaloneDriverNameEdit(store, standaloneIndex) {

@@ -1,5 +1,11 @@
 # 作業元・プレビュー対応表
 
+## 2026-12-13 サイトレビューの改善
+
+- 作業ツリーは `C:/Users/toshi/.codex/worktrees/site-review-implementation/circle-kikaku-tools`、ブランチは `codex/site-review-implementation`。公開manifestの `e784963cc1fb75d6c37f773478267703308647f3` が起点。
+- ローカルプレビューは `http://127.0.0.1:4339/`。同名者の確認は `/?debugSample=all-tools&view=participants`、人数入力は `/?screen=create&start=settlement` で確認できる。
+- 合成データを使い、名簿、人数入力、企画一覧、タブ0件、支払い、車割と班割、企画リンク、タブ順を390px幅で操作した。ブラウザー内のローカル保存を使う。
+
 ## 2026-12-10 ordinary sample projects
 
 - Worktree: `C:/Users/toshi/.codex/worktrees/site-audit-fixes/circle-kikaku-tools`, branch `codex/ordinary-samples`, base/public source baseline `6e7e8da36bec4beb0d3a3d542431c6b8bdfa8261`, refreshed asset digest `10b4c02178e94dc51b60228a9481e6366994d43d7899b304025a8928dbf94ab5`.
