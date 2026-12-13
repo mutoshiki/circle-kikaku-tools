@@ -3,7 +3,6 @@ import { Button, ComposedModal, InlineNotification, ModalBody, ModalFooter, Moda
 import useMediaQuery from '../hooks/useMediaQuery.js';
 import { commitSettlementEdit, initializeStandaloneCounts, previewSettlementSettings } from './settlement/edit.js';
 
-const steps = ['精算方法', '車出し協力代', '集金ルール'];
 const translateProgressMessage = messageId => ({
   'carbon.progress-step.current': '現在の手順',
   'carbon.progress-step.incomplete': '未完了',
@@ -32,9 +31,12 @@ export default function SettlementSettingsModal({ runtime, edit, launcherButtonR
   const [error, setError] = useState('');
   const [composing, setComposing] = useState(false);
   const [step, setStep] = useState(0);
+  const [showMode, setShowMode] = useState(() => !edit.startWithCounts);
   const initialStep = useRef(true);
   const isNarrowMobile = useMediaQuery('(max-width: 399px)');
   const state = edit.state;
+  const steps = [showMode ? '精算方法' : '人数を入力', '車出し協力代', '集金ルール'];
+  const firstField = showMode ? '#settlement-mode-normal' : '#settlement-driver-count';
   const update = changes => { Object.assign(state, changes); setRevision(value => value + 1); };
   const updateStandalone = changes => update({ standalone: { ...state.standalone, ...changes } });
   const invalidDriverCount = state.standalone.enabled && hasNegativeValue(state.standalone.driverCount);
@@ -48,8 +50,8 @@ export default function SettlementSettingsModal({ runtime, edit, launcherButtonR
 
   useEffect(() => {
     if (initialStep.current) { initialStep.current = false; return; }
-    requestAnimationFrame(() => document.querySelector(step === 0 ? '#settlement-mode-normal' : step === 1 ? '#settlement-reward-title' : '#settlement-collection-title')?.focus());
-  }, [step]);
+    requestAnimationFrame(() => document.querySelector(step === 0 ? firstField : step === 1 ? '#settlement-reward-title' : '#settlement-collection-title')?.focus());
+  }, [step, firstField]);
 
   async function save() {
     if (composing || saving || invalidDriverCount || invalidMemberCount || invalidReward) return;
@@ -72,7 +74,7 @@ export default function SettlementSettingsModal({ runtime, edit, launcherButtonR
     setError(''); setStep(Math.max(0, Math.min(2, next)));
   }
 
-  return <ComposedModal className="app-modal settlement-settings-modal" open size="md" aria-label="精算設定を編集" launcherButtonRef={launcherButtonRef} onClose={() => onClose(false)} preventCloseOnClickOutside selectorPrimaryFocus="#settlement-mode-normal">
+  return <ComposedModal className="app-modal settlement-settings-modal" open size="md" aria-label="精算設定を編集" launcherButtonRef={launcherButtonRef} onClose={() => onClose(false)} preventCloseOnClickOutside selectorPrimaryFocus={firstField}>
     <ModalHeader title="精算設定を編集" iconDescription="閉じる" />
     <ModalBody hasScrollingContent>
     <div className="form-stack settlement-settings-form" onCompositionStart={() => setComposing(true)} onCompositionEnd={() => setComposing(false)}>
@@ -80,14 +82,15 @@ export default function SettlementSettingsModal({ runtime, edit, launcherButtonR
         ? <div className="settlement-settings-progress-compact" role="status" aria-label={`ステップ ${step + 1}/3：${steps[step]}`}><span className="settlement-settings-progress-compact__count">ステップ {step + 1}/3</span><strong>{steps[step]}</strong></div>
         : <ProgressIndicator id="settlement-settings-progress" className="settlement-settings-progress" currentIndex={step} vertical={false} spaceEqually aria-label="精算設定の進行状況" translateWithId={translateProgressMessage}>{steps.map((label, index) => <ProgressStep key={label} label={label} current={step === index} complete={step > index} translateWithId={translateProgressMessage} />)}</ProgressIndicator>}
       {error && <InlineNotification kind="error" title="保存できませんでした" subtitle={error} hideCloseButton lowContrast />}
-      {step === 0 && <section className="settlement-settings-step" aria-label="精算方法"><RadioButtonGroup legendText="精算方法" name="settlement-mode" valueSelected={state.standalone.enabled ? 'standalone' : 'normal'} onChange={value => updateStandalone(value === 'standalone' ? { ...initializeStandaloneCounts(state.standalone), enabled: true } : { enabled: false })} orientation="vertical">
+      {step === 0 && <section className="settlement-settings-step" aria-label={steps[0]}>{showMode && <RadioButtonGroup legendText="精算方法" name="settlement-mode" valueSelected={state.standalone.enabled ? 'standalone' : 'normal'} onChange={value => updateStandalone(value === 'standalone' ? { ...initializeStandaloneCounts(state.standalone), enabled: true } : { enabled: false })} orientation="vertical">
         <RadioButton id="settlement-mode-normal" value="normal" labelText="参加者を登録して精算" />
         <RadioButton id="settlement-mode-standalone" value="standalone" labelText="人数だけで精算" />
-      </RadioButtonGroup>
+      </RadioButtonGroup>}
       {state.standalone.enabled && <div className="form-grid">
         <NumberInput id="settlement-driver-count" label="運転手の人数" min={0} max={99} allowEmpty translateWithId={messageId => messageId === 'increment.number' ? '運転手の人数を増やす' : '運転手の人数を減らす'} invalid={invalidDriverCount} invalidText="人数は0以上で入力してください。" value={state.standalone.driverCount} onChange={(_, { value }) => updateStandalone({ driverCount: String(value) })} />
         <NumberInput id="settlement-member-count" label="同乗者の人数（運転手を除く）" min={0} max={99} allowEmpty translateWithId={messageId => messageId === 'increment.number' ? '同乗者の人数を増やす' : '同乗者の人数を減らす'} invalid={invalidMemberCount} invalidText="人数は0以上で入力してください。" value={state.standalone.memberCount} onChange={(_, { value }) => updateStandalone({ memberCount: String(value) })} />
       </div>}
+      {!showMode && <Button kind="ghost" size="sm" onClick={() => setShowMode(true)}>精算方法を変更</Button>}
       <RadioButtonGroup legendText="1人あたりの集金額の切り上げ単位" name="settlement-rounding" valueSelected={state.rounding} onChange={value => update({ rounding: String(value) })} orientation="vertical">{['1', '10', '100'].map(value => <RadioButton key={value} id={`settlement-rounding-${value}`} value={value} labelText={`${value}円単位`} />)}</RadioButtonGroup></section>}
       {step === 1 && <section className="settlement-settings-step" aria-labelledby="settlement-reward-title"><h3 id="settlement-reward-title" tabIndex="-1">車出し協力代</h3><div className="form-grid">
         <TextInput id="settlement-driver-reward" labelText="1台あたりの協力代（円）" inputMode="numeric" invalid={invalidReward} invalidText="金額は0円以上で入力してください。" value={state.driverReward} onChange={event => update({ driverReward: event.target.value })} />

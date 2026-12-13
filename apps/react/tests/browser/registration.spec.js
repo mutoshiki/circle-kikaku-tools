@@ -121,6 +121,8 @@ test('empty unlinked participant state opens count-only settlement settings with
   await page.getByRole('button', { name: '人数だけで精算', exact: true }).click();
   await expect(page.getByRole('tab', { name: '精算', exact: true })).toHaveAttribute('aria-selected', 'true');
   const settings = page.getByRole('dialog', { name: '精算設定を編集', exact: true });
+  await expect(settings.getByRole('spinbutton', { name: '運転手の人数', exact: true })).toBeFocused();
+  await settings.getByRole('button', { name: '精算方法を変更', exact: true }).click();
   await expect(settings.getByRole('radio', { name: '人数だけで精算', exact: true })).toBeChecked();
   await expect(settings.getByRole('spinbutton', { name: '運転手の人数' })).toBeVisible();
   await expect(settings.getByRole('spinbutton', { name: '同乗者の人数' })).toBeVisible();

@@ -94,7 +94,7 @@ export default function AppHeader({ projectName, theme, onShare, onRename, onOpe
     <SkipToContent href="#main-content">メインコンテンツへ移動</SkipToContent>
     <HeaderName className="app-header__project-name" prefix=""><span>{isProject ? displayName : 'サークル企画ツール'}</span></HeaderName>
     <HeaderGlobalBar>
-      {!debugSample && <HeaderGlobalAction aria-label="企画のリンクをコピー" tooltipAlignment="end" onClick={onShare}><Link size={20} /></HeaderGlobalAction>}
+      {!debugSample && <HeaderGlobalAction aria-label="幹事に送る企画リンクをコピー" tooltipAlignment="end" onClick={onShare}><Link size={20} /></HeaderGlobalAction>}
       <Popover className="utility-menu-popover" open={utilityOpen} align="bottom-end" onRequestClose={() => setUtilityOpen(false)}>
         <HeaderGlobalAction ref={utilityButton} aria-label="その他の操作" aria-haspopup="menu" aria-expanded={utilityOpen} aria-controls="app-header-utility-menu" tooltipAlignment="end" isActive={utilityOpen} onClick={toggleUtility}><OverflowMenuVertical size={20} /></HeaderGlobalAction>
         <PopoverContent className="utility-menu-popover__content">

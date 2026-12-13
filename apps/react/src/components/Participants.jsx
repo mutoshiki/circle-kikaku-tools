@@ -37,6 +37,8 @@ export default function Participants({ runtime, room, onNotice, onOpenCountOnlyS
   const [filtersOpen, setFiltersOpen] = useState(false);
   const [filter, setFilter] = useState({ grade: 'all', driver: 'all' });
   const [lotteryOpen, setLotteryOpen] = useState(false);
+  const [identityReviewOpen, setIdentityReviewOpen] = useState(false);
+  const identityReviewHeadingRef = useRef(null);
   const [registering, setRegistering] = useState(false);
   const [editor, setEditor] = useState(null);
   const [pendingDelete, setPendingDelete] = useState(null);
@@ -58,6 +60,7 @@ export default function Participants({ runtime, room, onNotice, onOpenCountOnlyS
     if (!participantNavigationRequestId || lastHandledParticipantNavigation.current === participantNavigationRequestId) return;
     lastHandledParticipantNavigation.current = participantNavigationRequestId;
     setLotteryOpen(false);
+    setIdentityReviewOpen(false);
     setRegistering(false);
     cancelParticipantEdit(runtime.store, editor);
     setEditor(null);
@@ -97,15 +100,15 @@ export default function Participants({ runtime, room, onNotice, onOpenCountOnlyS
       conflictTagsByRowKey.set(row.key, labels);
     }
   }
-  const identityConflictMessages = identityConflicts.conflicts.map(conflict => {
-    if (conflict.type === 'participant-id') return `応募者「${conflict.rows.map(row => row.person.name).join('」「')}」が同じ参加者に結び付いています`;
-    const applicantsCount = conflict.rows.filter(row => row.kind === 'applicant').length;
-    const participantsCount = conflict.rows.filter(row => row.kind === 'participant').length;
-    const name = conflict.rows[0]?.person?.name || '';
-    if (applicantsCount && participantsCount) return `${name}（応募者${applicantsCount}人、参加者${participantsCount}人）`;
-    if (applicantsCount) return `${name}（応募者${applicantsCount}件）`;
-    return `${name}（参加者${participantsCount}人）`;
-  });
+  const needsIdentityReview = identityConflicts.conflicts.length > 0;
+  function startLottery() {
+    if (needsIdentityReview) {
+      setIdentityReviewOpen(true);
+      window.requestAnimationFrame(() => identityReviewHeadingRef.current?.focus());
+      return;
+    }
+    setLotteryOpen(true);
+  }
   const rows = [
     ...entries.map(([key, applicant]) => {
       const id = applicantIdentity(room, key, applicant, applicants).id;
@@ -200,7 +203,7 @@ export default function Participants({ runtime, room, onNotice, onOpenCountOnlyS
       actions={<div className="inline-actions participant-heading-actions">
         {confirmed && <Tag type="green" size="sm">確定済み</Tag>}
         {application && room.meta?.participantSelectionConfirmed === undefined && participantCount > 0 && <Button kind="ghost" size="sm" disabled={participantConfirmationPending} onClick={() => setConfirmSavedRosterOpen(true)}>{participantConfirmationPending ? '名簿を保存中…' : '現在の名簿を確認'}</Button>}
-        {application && <Button kind="ghost" size="sm" onClick={() => setLotteryOpen(true)}>参加者を抽選</Button>}
+        {application && !confirmed && <Button kind="ghost" size="sm" onClick={startLottery}>{needsIdentityReview ? '抽選前に応募者を確認' : '参加者を抽選'}</Button>}
         <Button kind="tertiary" size="sm" onClick={event => openRegistration(event.currentTarget)}>参加者を追加</Button>
       </div>} />
       <div className="participant-toolbar"><Search ref={searchRef} id="participant-search" labelText="名前を検索" placeholder="名前を検索" value={search} onCompositionStart={() => setComposingSearch(true)} onCompositionEnd={() => setComposingSearch(false)} onChange={event => { setSearch(event.target.value); setResultRevision(value => value + 1); }} closeButtonLabelText="検索語を消去" />
@@ -211,7 +214,22 @@ export default function Participants({ runtime, room, onNotice, onOpenCountOnlyS
       {application && responseCount !== null && responseCount > entries.length && <InlineNotification kind="info" lowContrast hideCloseButton title="応募者を読み込んでいます" subtitle={`${responseCount}件の回答があります。名簿への反映を確認してください。`} />}
       {application && room.meta?.participantSelectionConfirmed === undefined && <InlineNotification kind="warning" lowContrast hideCloseButton title="旧形式の企画では確定状態を判別できません" subtitle="保存済みの参加者を見直し、現在の名簿として確定できます。読み込みだけで参加者・車割・班割・精算は変更されません。" />}
       {participantConfirmationPending && <InlineNotification kind="info" lowContrast hideCloseButton title="参加者の確定を保存しています" subtitle="共有保存が完了するまで、確定済みの表示や発表文・学務書類用CSVは利用できません。" />}
-      {identityConflicts.conflicts.length > 0 && <InlineNotification kind="warning" lowContrast hideCloseButton title={identityConflicts.conflicts.some(conflict => conflict.type === 'participant-id') ? '応募者が同じ参加者に結び付いています' : identityConflicts.conflicts.some(conflict => conflict.rows.some(row => row.kind === 'participant')) ? '同じ氏名の応募者と参加者がいます' : '同じ氏名の応募者がいます'} subtitle={`${identityConflictMessages.join('、')}。応募者と参加者の対応を確認してください。`} />}
+      {needsIdentityReview && <InlineNotification kind="warning" lowContrast hideCloseButton title={identityConflicts.conflicts.some(conflict => conflict.type === 'participant-id') ? '応募者が同じ参加者に結び付いています' : identityConflicts.conflicts.some(conflict => conflict.rows.some(row => row.kind === 'participant')) ? '同じ氏名の応募者と参加者がいます' : '同じ氏名の応募者がいます'} subtitle={`抽選前に、確認が必要な${identityConflicts.conflicts.length}件を見比べてください。`} />}
+      {identityReviewOpen && needsIdentityReview && <section className="form-stack" aria-labelledby="identity-review-heading">
+        <SectionHeading ref={identityReviewHeadingRef} titleTabIndex={-1} id="identity-review-heading" title="抽選前の確認" actions={<Button kind="ghost" size="sm" onClick={() => {
+          setIdentityReviewOpen(false);
+          window.requestAnimationFrame(() => participantsHeadingRef.current?.focus());
+        }}>確認を閉じる</Button>} />
+        {identityConflicts.conflicts.some(conflict => conflict.type === 'name') && <p>同じ氏名の別人は、登録済みの氏名か応募フォームの回答を修正し、区別できる名前にしてください。</p>}
+        {identityConflicts.conflicts.some(conflict => conflict.type === 'participant-id') && <p>同じ参加者に結び付いた回答は、氏名を変えても対応は変わりません。この画面では結び付けを変更できません。</p>}
+        {room.meta?.participantSelectionConfirmed === undefined && participantCount > 0 && <p>保存済みの参加者で進める場合は「現在の名簿を確認」を選んでください。</p>}
+        {identityConflicts.conflicts.map(conflict => <ContainedList key={`${conflict.type}:${conflict.participantId || conflict.nameKey}`} label={conflict.type === 'participant-id' ? '同じ参加者に結び付いた回答' : conflict.rows[0].person.name} kind="on-page">
+          {conflict.rows.map(row => <ContainedListItem key={row.key} action={row.kind === 'participant' && <Button kind="ghost" size="sm" aria-label={`${row.person.name}の登録内容を編集`} onClick={event => edit(row.id, event.currentTarget)}>編集</Button>}>
+            <strong>{row.kind === 'applicant' ? '応募フォームの回答' : '登録済みの参加者'}</strong>
+            <div>{row.person.name} · {row.kind === 'applicant' ? applicants.applicantMeta(row.person) : [applicants.participantMeta(row.person), room.allocations.car.placements[row.id]?.driver && '運転手'].filter(Boolean).join(' · ') || '詳細なし'}</div>
+          </ContainedListItem>)}
+        </ContainedList>)}
+      </section>}
       <div id="participant-filter-panel" className="form-grid filter-panel" hidden={!filtersOpen}>{[ ['grade', '学年', [['all', 'すべて'], ...[1, 2, 3, 4].map(n => [String(n), `${n}年`])]], ['driver', hasApplicantRows ? '車出し' : '運転手', [['all', 'すべて'], ['driver', hasApplicantRows ? 'あり' : '運転手'], ['no-driver', hasApplicantRows ? 'なし' : '運転手以外']]]].map(([key, label, options]) => <Select key={key} id={`participant-filter-${key}`} labelText={label} value={filter[key]} onChange={event => { setFilter(current => ({ ...current, [key]: event.target.value })); setResultRevision(value => value + 1); }}>{options.map(([value, text]) => <SelectItem key={value} value={value} text={text} />)}</Select>)}
         {hasApplicantRows && filter.driver !== 'all' && <p className="participant-filter-help">応募者は車出しの回答、手入力の参加者は運転手設定で絞り込みます。</p>}
       </div>
@@ -222,11 +240,11 @@ export default function Participants({ runtime, room, onNotice, onOpenCountOnlyS
         <p className="empty-state">参加者はまだ登録されていません。</p>
         {participantCount === 0 && !application && <Button kind="ghost" onClick={onOpenCountOnlySettlement}>人数だけで精算</Button>}
       </div>}
-      {!!rows.length && !visible.length && <p className="empty-state">{search.trim() ? `「${search.trim()}」に一致する人はいません。` : activeFilters.length ? '絞り込み条件に一致する人はいません。' : confirmed ? '参加者は0人で確定しています。「参加者を抽選」から変更できます。' : '参加者候補はいません。'}</p>}
+      {!!rows.length && !visible.length && <p className="empty-state">{search.trim() ? `「${search.trim()}」に一致する人はいません。` : activeFilters.length ? '絞り込み条件に一致する人はいません。' : confirmed ? '参加者は0人で確定しています。' : '参加者候補はいません。'}</p>}
     {application && confirmed && <section className="participants-post-confirm" aria-labelledby="participants-post-confirm-title">
       <h2 id="participants-post-confirm-title">名簿を出力</h2>
       <div className="participants-post-confirm__actions">
-        <div className="participants-post-confirm__item"><div><h3>参加者を変更</h3><p>応募者からもう一度参加者を選びます。</p></div><Button kind="ghost" onClick={() => setLotteryOpen(true)}>もう一度抽選</Button></div>
+        <div className="participants-post-confirm__item"><div><h3>参加者を変更</h3><p>応募者からもう一度参加者を選びます。</p></div><Button kind="ghost" onClick={startLottery}>{needsIdentityReview ? '抽選前に応募者を確認' : 'もう一度抽選'}</Button></div>
         <div className="participants-post-confirm__item"><div><h3>参加者への案内</h3><p>確定した参加者へ送る発表文を作成します。</p></div><Button kind="ghost" onClick={() => setToolModal('guidance')}>発表文を作成</Button></div>
         {room.meta?.participantSelectionMode === 'saved-roster'
           ? <div className="participants-post-confirm__item"><div><h3>手元の名簿をCSVで保存</h3><p>保存済みの参加者を、この端末に学籍番号なしで保存します。</p></div><Button kind="ghost" onClick={() => setToolModal('export')}>手元の名簿をCSVで保存</Button></div>

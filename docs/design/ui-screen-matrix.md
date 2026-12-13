@@ -1,5 +1,16 @@
 # Integrated project screen and state matrix
 
+### 2026-12-13 site review follow-up
+
+| Screen and state | Owner and behavior | Verification |
+| --- | --- | --- |
+| Initial and returning project list | `ProjectEntry.jsx` places recent rooms before the purpose links once history exists. The shared URL input opens on demand. | `first-use.spec.js`: both list states, same-site URL and invalid URL. |
+| Project creation with a purpose or custom layout | `ProjectEntry.jsx` carries the purpose to the next task. General creation keeps an optional tab picker; submitting an empty custom layout focuses its choices and reports the error. | `first-use.spec.js` and `project-workspace.spec.js`: three entry points, custom validation, and tab selection. |
+| Roster with unresolved applicant identities | `Participants.jsx` shows response and roster details in a focused review section before the lottery. `ParticipantLottery.jsx` continues to validate the draft against current data. | `participant-lottery.spec.js`: same name across sources, repeated identity, old data without a marker, normal 4/5-car rooms. |
+| Completed car/team assignment | `Allocation.jsx` places the current groups before the secondary reshuffle action. | Existing confirmation and cancellation in `allocation.spec.js` plus local preview interaction. |
+| Vehicle payment before and after recording | `SettlementPaymentRow.jsx` gives recording and cancellation separate button labels and shows the current status alongside them. | `settlement.spec.js`, `site-audit-fixes.spec.js`: cancel, reload and missing-cost cases. |
+| Tab visibility and ordering | `ProjectToolsWorkspace.jsx` opens move buttons only when the user selects ordering mode. The active ordering list follows the saved tab order. | `mobile-controls.spec.js` plus keyboard interaction in the local preview. |
+
 ### 2026-12-10 ordinary sample projects
 
 The sample entry now contains only two prepared ordinary rooms: a form-linked example and a manually registered example. Each opens in a separate tab; the current project remains unchanged. The entry identifies names/costs as fictional, says edits are shared, and explains the new-tab behavior. It no longer injects local sample data into the current room.

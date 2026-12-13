@@ -600,7 +600,7 @@ export default function Settlement({ runtime, room, onNotice, onOpenParticipantR
   const unpaidPeople = result.participants.filter(person => !result.excludedNames.has(person.name) && !state.paid[person.name]);
   return <section className="settlement-page" aria-label="精算">
     {visibleIssues.map(message => <InlineNotification key={message} kind={message.includes('集金対象外にする企画者を') ? 'info' : 'error'} title="設定を確認してください" subtitle={message} hideCloseButton lowContrast />)}
-    <Tile role="region" aria-label="集金" className="settlement-card settlement-collection-card">
+    <Tile role="region" aria-label="参加者から集金" className="settlement-card settlement-collection-card">
       <div className="settlement-collection-summary">
         <div className="settlement-collection-summary__header">
           <span>1人あたりの集金額</span>
@@ -618,7 +618,7 @@ export default function Settlement({ runtime, room, onNotice, onOpenParticipantR
       {data.cars.length === 0 ? <div className="settlement-cars-empty"><p>車が登録されていません</p>{result.isStandaloneSettlement
         ? result.standaloneCounts?.memberCount > 0 && result.standaloneCounts?.driverCount === 0 && <Button ref={emptyVehicleActionRef} kind="primary" onClick={() => onOpenSettings?.({ launcherButtonRef: emptyVehicleActionRef })}>運転手の人数を設定</Button>
         : <Button kind="primary" onClick={onOpenCarSetup}>{carTabEnabled ? '車割を開く' : '車割の表示設定を開く'}</Button>}</div> : <>
-      <div className="settlement-section-heading"><h2>車ごとの支払額</h2></div>
+      <div className="settlement-section-heading"><h2>運転手への支払い</h2></div>
       <Accordion className="settlement-car-list" align="end" isFlush size="sm">{data.cars.map((car, index) => {
         const calc = result.cars.find(row => row.name === car.name);
         if (!calc) return null;

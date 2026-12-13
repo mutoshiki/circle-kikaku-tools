@@ -212,7 +212,7 @@ test.afterEach(async ({ page }) => {
 
 test('settings cancel/save, signed extras, collection state and reload', async ({ page }) => {
   await expect(page.locator('.settlement-car-list')).toBeVisible();
-  await expect(page.getByRole('region', { name: '集金', exact: true })).toBeVisible();
+  await expect(page.getByRole('region', { name: '参加者から集金', exact: true })).toBeVisible();
   expect(await page.locator('.settlement-card').evaluateAll(cards => cards.map(card => card.classList.contains('settlement-collection-card') ? 'collection' : card.classList.contains('settlement-vehicles-card') ? 'vehicles' : 'other'))).toEqual(['collection', 'vehicles', 'other']);
   await expect(page.locator('.settlement-collection-summary')).toContainText('1人あたりの集金額');
   await expect(page.locator('.settlement-collection-summary__amount')).toHaveText(/^¥[\d,]+$/);
@@ -370,7 +370,7 @@ test('vehicle with no saved expense shows the unentered state', async ({ page })
   await expect(toggle).toHaveAttribute('aria-expanded', 'false');
   await expect(entry).toBeVisible();
   await expect(entry).toHaveClass(/cds--btn--ghost/);
-  await expect(car.getByRole('checkbox', { name: '仮参加者A車への支払いを記録' })).toHaveCount(0);
+  await expect(car.getByRole('button', { name: '仮参加者A車への支払いを記録' })).toHaveCount(0);
   await expect(car.getByText('費用を入力してください', { exact: true })).toBeVisible();
   await expect(car.locator('.settlement-car-expense-status')).toHaveCount(0);
   await entry.click();
@@ -385,11 +385,12 @@ test('vehicle with no saved expense shows the unentered state', async ({ page })
 test('unentered vehicle payment can be undone without recording a new payment', async ({ page }) => {
   const car = page.locator('.settlement-car').filter({ has: page.getByRole('heading', { name: /仮参加者A車/ }) });
   await expect(car.getByText('支払済み（費用未入力）', { exact: true })).toBeVisible();
-  const undo = car.getByRole('checkbox', { name: '仮参加者A車の支払い記録を取り消す', exact: true });
-  await expect(undo).toBeChecked();
-  await car.getByText('仮参加者A車の支払い記録を取り消す', { exact: true }).click();
+  const undo = car.getByRole('button', { name: '仮参加者A車の支払い記録を取り消す', exact: true });
+  await expect(undo).toBeVisible();
+  await undo.click();
+  await expect(car.locator('.settlement-car-toggle')).toBeFocused();
   await expect(car.getByText('費用を入力してください', { exact: true })).toBeVisible();
-  await expect(car.getByRole('checkbox')).toHaveCount(0);
+  await expect(car.getByRole('button', { name: /支払いを記録|支払い記録を取り消す/ })).toHaveCount(0);
   await page.reload();
   await expect(car.getByText('費用を入力してください', { exact: true })).toBeVisible();
 });
@@ -705,7 +706,7 @@ test('collection uses a Carbon modal with one scrolling body, filters, copy, and
 test('vehicle settlement keeps both payment amounts visible while cost details are collapsed', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await expect(page.locator('.settlement-car-list')).toBeVisible();
-  await expect(page.locator('.settlement-vehicles-card').getByRole('heading', { name: '車ごとの支払額', exact: true })).toBeVisible();
+  await expect(page.locator('.settlement-vehicles-card').getByRole('heading', { name: '運転手への支払い', exact: true })).toBeVisible();
   const firstCar = page.locator('.settlement-car').first();
   await expect(firstCar.locator('.settlement-payment-state')).toHaveCount(0);
   await expect(firstCar.getByRole('button', { name: '支払い済みにする', exact: true })).toHaveCount(0);
@@ -1189,7 +1190,7 @@ test('vehicle settlement presents expense and breakdown with an accessible Carbo
   await expect(car.locator('.settlement-car-total')).toBeVisible();
   await expect(car.locator('.settlement-car-menu')).toHaveCount(0);
   await expect(car.getByText('未払い', { exact: true })).toBeVisible();
-  await expect(car.getByRole('checkbox', { name: '仮参加者D車（レンタカー）への支払いを記録', exact: true })).not.toBeChecked();
+  await expect(car.getByRole('button', { name: '仮参加者D車（レンタカー）への支払いを記録', exact: true })).toBeVisible();
   await expect(car.getByRole('button', { name: '支払い済みにする', exact: true })).toHaveCount(0);
   const amounts = car.locator('.settlement-car-amounts');
   await expect(amounts.locator('.settlement-car-amount-label')).toHaveText(['集金から', '部費から']);
@@ -1495,7 +1496,7 @@ test('settlement memo stays summarized until lightweight inline editing is opene
 });
 
 test('collection summary groups collection and settlement settings with focus returning to launchers', async ({ page }) => {
-  const collection = page.getByRole('region', { name: '集金', exact: true });
+  const collection = page.getByRole('region', { name: '参加者から集金', exact: true });
   const collectionTrigger = collection.getByRole('button', { name: '集金状況を見る', exact: true });
   const settingsTrigger = collection.getByRole('button', { name: '精算設定', exact: true });
   await expect(collection).toBeVisible();
@@ -1520,9 +1521,9 @@ test('collection summary groups collection and settlement settings with focus re
 
 test('collection remains usable when participants have no cars', async ({ page }) => {
   await expect(page.locator('.settlement-car')).toHaveCount(0);
-  await expect(page.locator('.settlement-vehicles-card').getByRole('heading', { name: '車ごとの支払額', exact: true })).toHaveCount(0);
+  await expect(page.locator('.settlement-vehicles-card').getByRole('heading', { name: '運転手への支払い', exact: true })).toHaveCount(0);
   await expect(page.locator('.settlement-cars-empty')).toContainText('車が登録されていません');
-  const collection = page.getByRole('region', { name: '集金', exact: true });
+  const collection = page.getByRole('region', { name: '参加者から集金', exact: true });
   const trigger = collection.getByRole('button', { name: '集金状況を見る', exact: true });
   await trigger.click();
   const dialog = page.getByRole('dialog', { name: '集金状況', exact: true });
@@ -1541,7 +1542,7 @@ test('settlement without cars opens vehicle setup', async ({ page }) => {
 });
 
 test('collection progress is hidden when nobody needs to pay', async ({ page }) => {
-  const collection = page.getByRole('region', { name: '集金', exact: true });
+  const collection = page.getByRole('region', { name: '参加者から集金', exact: true });
   await expect(collection.locator('.settlement-collection-summary__progress')).toHaveCount(0);
   await expect(collection.getByText('全員が集金対象外です', { exact: true })).toBeVisible();
   await expect(collection.getByRole('button', { name: '精算設定', exact: true }).first()).toBeVisible();
@@ -1688,7 +1689,7 @@ test('vehicle rows separate expense editing, full-width amounts and a labeled di
 test('vehicle rows record payments while keeping expense editing inside the disclosure', async ({ page }) => {
   const car = page.locator('.settlement-car').first();
   await expect(car.getByText('支払済み', { exact: true })).toBeVisible();
-  await expect(car.getByRole('checkbox', { name: /への支払いを記録$/ })).toBeChecked();
+  await expect(car.getByRole('button', { name: /の支払い記録を取り消す$/ })).toBeVisible();
   await expect(car.getByRole('button', { name: '支払い済みにする', exact: true })).toHaveCount(0);
   await expect(car.getByRole('button', { name: /その他の操作/ })).toHaveCount(0);
   const toggle = car.locator('.settlement-car-toggle');
@@ -1697,7 +1698,7 @@ test('vehicle rows record payments while keeping expense editing inside the disc
   await expect(expense).toHaveCount(0);
   await toggle.focus();
   await page.keyboard.press('Tab');
-  await expect(car.getByRole('checkbox', { name: /への支払いを記録$/ })).toBeFocused();
+  await expect(car.getByRole('button', { name: /の支払い記録を取り消す$/ })).toBeFocused();
   await toggle.press('Enter');
   await expect(toggle).toHaveAttribute('aria-expanded', 'true');
   await expect(expense).toBeVisible();

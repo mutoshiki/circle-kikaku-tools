@@ -16,7 +16,7 @@ for (const cars of [4,5]) test(`organizer remains fixed and badged in an ordinar
  await page.goto(`/?room=${roomId}&view=participants`);
  const rosterRow=page.locator('.participant-row-copy').filter({hasText:organizerName});
  await expect(rosterRow.getByText('企画者',{exact:true})).toBeVisible();
- await page.getByRole('button',{name:'参加者を抽選',exact:true}).click();
+ await page.getByRole('button',{name:cars===4?'もう一度抽選':'参加者を抽選',exact:true}).click();
  await page.getByText('抽選条件を変更',{exact:true}).click();
  const fixed=page.getByRole('checkbox',{name:new RegExp(`${organizerName}を固定`)});
  await expect(fixed).toBeChecked();await expect(fixed).toBeDisabled();

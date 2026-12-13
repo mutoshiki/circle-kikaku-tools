@@ -72,7 +72,7 @@ test('form applicants can be drawn and confirmed while deletion remains persiste
   await page.goto(`/?room=${roomId}&view=participants`);
   await expect(page.getByText('確定済み', { exact: true })).toBeVisible();
   await expect(page.getByRole('button', { name: '学務書類用CSVを作成', exact: true })).toBeDisabled();
-  await page.getByRole('button', { name: '参加者を抽選', exact: true }).click();
+  await page.getByRole('button', { name: 'もう一度抽選', exact: true }).click();
   await page.getByLabel('参加人数', { exact: true }).fill('7');
   await page.getByRole('button', { name: '抽選する', exact: true }).click();
   await expect(page.getByRole('region', { name: '抽選結果' }).getByText('仮参加者G', { exact: true })).toBeVisible();
