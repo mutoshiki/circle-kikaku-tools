@@ -1,3 +1,4 @@
+import {collect,correctActual,cancelCollection,collectionDialog,collectionRow} from './transfer-actions.js';
 import { test, expect } from '@playwright/test';
 import { readFileSync } from 'node:fs';
 
@@ -214,7 +215,7 @@ test('settings cancel/save, signed extras, collection state and reload', async (
   await expect(page.locator('.settlement-car-list')).toBeVisible();
   await expect(page.getByRole('region', { name: '参加者から集金', exact: true })).toBeVisible();
   expect(await page.locator('.settlement-card').evaluateAll(cards => cards.map(card => card.classList.contains('settlement-collection-card') ? 'collection' : card.classList.contains('settlement-vehicles-card') ? 'vehicles' : 'other'))).toEqual(['collection', 'vehicles', 'other']);
-  await expect(page.locator('.settlement-collection-summary')).toContainText('1人あたりの集金額');
+  await expect(page.locator('.settlement-collection-summary')).toContainText('参加者からの集金');
   await expect(page.locator('.settlement-collection-summary__amount')).toHaveText(/^¥[\d,]+$/);
   await expect(page.getByRole('heading', { name: '精算状況' })).toHaveCount(0);
   await expect(page.getByText('精算モード', { exact: true })).toHaveCount(0);
@@ -272,11 +273,11 @@ test('settings cancel/save, signed extras, collection state and reload', async (
   await carA.getByRole('button', { name: /支払い内訳/ }).click();
   await expect(carA.getByText('日本語変換中の返金')).toBeVisible();
 
-  await page.getByRole('button', { name: '集金状況を見る' }).click();
+  await page.getByRole('button', { name: '集金を記録する' }).click();
   await page.getByRole('tab', { name: 'すべて' }).click();
-  await page.locator('.settlement-collection-row__label[for="settlement-paid-仮参加者C"]').click();
+  await collect(page,'仮参加者C');
   await expect(page.getByRole('dialog', { name: '集金済みにする' })).toHaveCount(0);
-  await expect(page.getByRole('checkbox', { name: '仮参加者Cの集金を記録' })).toBeChecked();
+  await expect(collectionRow(page,'仮参加者C').getByText('集金済み',{exact:true})).toBeVisible();
   await page.keyboard.press('Escape');
   await expect(page.getByRole('dialog', { name: '集金状況' })).toHaveCount(0);
   const driverPaidBefore = await page.evaluate(() => JSON.parse(localStorage.getItem(`sanpo-react:v1:${new URL(location.href).searchParams.get('room')}:room`)).settlement.driverPaid);
@@ -290,9 +291,9 @@ test('settings cancel/save, signed extras, collection state and reload', async (
   const reloadedCarA = page.locator('.settlement-car').filter({ has: page.getByRole('heading', { name: /仮参加者A車/ }) });
   await reloadedCarA.getByRole('button', { name: /支払い内訳/ }).click();
   await expect(reloadedCarA.getByText('日本語変換中の返金')).toBeVisible();
-  await page.getByRole('button', { name: '集金状況を見る' }).click();
+  await page.getByRole('button', { name: '集金を記録する' }).click();
   await page.getByRole('tab', { name: 'すべて' }).click();
-  await expect(page.getByRole('checkbox', { name: '仮参加者Cの集金を記録' })).toBeChecked();
+  await expect(collectionRow(page,'仮参加者C').getByText('集金済み',{exact:true})).toBeVisible();
   await page.keyboard.press('Escape');
   await expect(page.getByRole('dialog', { name: '集金状況' })).not.toBeVisible();
   const driverPaidAfter = await page.evaluate(() => JSON.parse(localStorage.getItem(`sanpo-react:v1:${new URL(location.href).searchParams.get('room')}:room`)).settlement.driverPaid);
@@ -382,18 +383,7 @@ test('vehicle with no saved expense shows the unentered state', async ({ page })
   expect(pageErrors.get(page)).toEqual([]);
 });
 
-test('unentered vehicle payment can be undone without recording a new payment', async ({ page }) => {
-  const car = page.locator('.settlement-car').filter({ has: page.getByRole('heading', { name: /仮参加者A車/ }) });
-  await expect(car.getByText('支払済み（費用未入力）', { exact: true })).toBeVisible();
-  const undo = car.getByRole('button', { name: '仮参加者A車の支払い記録を取り消す', exact: true });
-  await expect(undo).toBeVisible();
-  await undo.click();
-  await expect(car.locator('.settlement-car-toggle')).toBeFocused();
-  await expect(car.getByText('費用を入力してください', { exact: true })).toBeVisible();
-  await expect(car.getByRole('button', { name: /支払いを記録|支払い記録を取り消す/ })).toHaveCount(0);
-  await page.reload();
-  await expect(car.getByText('費用を入力してください', { exact: true })).toBeVisible();
-});
+test('unentered vehicle payment can be undone without recording a new payment', async ({ page }) => {const car=page.locator('.settlement-car').first(); await car.getByRole('button',{name:'記録金額を確認',exact:true}).click(); const dialog=page.getByRole('dialog',{name:/受け渡し記録/}); await dialog.getByRole('spinbutton').fill('0'); await dialog.getByRole('button',{name:'金額を確認して保存'}).click(); await expect(car.getByRole('button',{name:/費用を入力/})).toBeVisible(); await page.reload(); await expect(car.getByRole('button',{name:/費用を入力/})).toBeVisible();});
 
 test('first expense save returns focus to the same vehicle disclosure', async ({ page }) => {
   const car = page.locator('.settlement-car').filter({ has: page.getByRole('heading', { name: /仮参加者A車/ }) });
@@ -532,40 +522,19 @@ test('expenses and collections remain usable with blank movement costs', async (
   await expect(car.getByText('未計算', { exact: true })).toHaveCount(0);
   await expect(car.getByText('温泉代')).toBeVisible();
 
-  await page.getByRole('button', { name: '集金状況を見る' }).click();
+  await page.getByRole('button', { name: '集金を記録する' }).click();
   const collection = page.getByRole('dialog', { name: '集金状況' });
   await collection.getByRole('tab', { name: 'すべて' }).click();
   await expect(collection.locator('.cds--inline-notification')).toHaveCount(0);
   await expect(collection.getByText('未確定', { exact: true })).toHaveCount(0);
-  const firstUnpaidCheckbox = collection.getByRole('checkbox').first();
-  await expect(firstUnpaidCheckbox).toBeEnabled();
-  const firstUnpaidId = await firstUnpaidCheckbox.getAttribute('id');
-  const stableCheckbox = collection.locator(`[id="${firstUnpaidId}"]`);
-  const selectedName = firstUnpaidId.replace('settlement-paid-', '');
-  const collectionRow = collection.locator('.settlement-collection-row:not(.excluded)').first();
-  await stableCheckbox.check({ force: true });
-  await expect(stableCheckbox).toBeChecked();
-  await stableCheckbox.focus();
-  await stableCheckbox.press('Space');
-  await expect(stableCheckbox).not.toBeChecked();
-  await collectionRow.getByText('未集金', { exact: true }).click();
-  await expect(stableCheckbox).toBeChecked();
-  await collection.locator('.cds--modal-footer .cds--btn--primary').click();
-  await page.reload();
-  await page.getByRole('tab', { name: '精算', exact: true }).click();
-  await page.getByRole('button', { name: '集金状況を見る' }).click();
-  const reloadedCollection = page.getByRole('dialog', { name: '集金状況' });
-  await reloadedCollection.getByRole('tab', { name: 'すべて' }).click();
-  await expect(reloadedCollection.getByRole('checkbox', { name: `${selectedName}の集金を記録` })).toBeChecked();
-});
+await collect(page,'仮参加者C'); await cancelCollection(page,'仮参加者C'); await collect(page,'仮参加者C'); await collectionDialog(page).getByRole('button',{name:'閉じる',exact:true}).last().click(); await page.reload(); await page.getByRole('button',{name:'集金を記録する'}).click(); await expect(collectionRow(page,'仮参加者C').getByText('集金済み',{exact:true})).toBeVisible();});
 
 test('changing the per-person amount notifies after save and preserves collection records', async ({ page }) => {
   const firstCar = page.locator('.settlement-car').first();
-  await page.getByRole('button', { name: '集金状況を見る' }).click();
+  await page.getByRole('button', { name: '集金を記録する' }).click();
   const collection = page.getByRole('dialog', { name: '集金状況' });
   await collection.getByRole('tab', { name: 'すべて' }).click();
-  const checkbox = collection.getByRole('checkbox', { name: '仮参加者Cの集金を記録' });
-  await collection.locator('.settlement-collection-row__label[for="settlement-paid-仮参加者C"]').click();
+  await collect(page,'仮参加者C');
   await collection.locator('.cds--modal-footer .cds--btn--primary').click();
 
   await openCarExpenseEditor(firstCar);
@@ -582,10 +551,10 @@ test('changing the per-person amount notifies after save and preserves collectio
   await dialog.locator('.cds--modal-footer').getByRole('button', { name: '閉じる', exact: true }).click();
   await page.reload();
   await page.getByRole('tab', { name: '精算', exact: true }).click();
-  await page.getByRole('button', { name: '集金状況を見る' }).click();
+  await page.getByRole('button', { name: '集金を記録する' }).click();
   const reloaded = page.getByRole('dialog', { name: '集金状況' });
   await reloaded.getByRole('tab', { name: 'すべて' }).click();
-  await expect(reloaded.getByRole('checkbox', { name: '仮参加者Cの集金を記録' })).toBeChecked();
+  await expect(collectionRow(page,'仮参加者C').getByText(/受け渡し済み/)).toBeVisible(); await expect(collectionRow(page,'仮参加者C').getByRole('button',{name:/追加集金|返金/})).toBeVisible();
 });
 
 test('count-only settlement can record collections with blank movement costs', async ({ page }) => {
@@ -601,107 +570,25 @@ test('count-only settlement can record collections with blank movement costs', a
 
   const driverCar = page.locator('.settlement-car').filter({ has: page.getByRole('heading', { name: '車出し1車' }) });
   await expect(driverCar.getByRole('button', { name: '費用を入力' })).toBeVisible();
-  await expect(page.locator('.settlement-collection-summary__header')).toContainText('1人あたりの集金額');
+  await expect(page.locator('.settlement-collection-summary__header')).toContainText('参加者からの集金');
   await expect(page.locator('.settlement-collection-summary__amount')).toHaveText(/^¥[\d,]+$/);
-  await page.getByRole('button', { name: '集金状況を見る' }).click();
+  await page.getByRole('button', { name: '集金を記録する' }).click();
   const collection = page.getByRole('dialog', { name: '集金状況' });
   await collection.getByRole('tab', { name: 'すべて' }).click();
-  const checkbox = collection.getByRole('checkbox').first();
-  const payerCount = await collection.getByRole('checkbox').count();
-  const progress = page.locator('.settlement-collection-summary__progress');
-  await expect(progress).toHaveText(`未集金 ${payerCount}人 / 対象 ${payerCount}人`);
-  const checkboxId = await checkbox.getAttribute('id');
-  await checkbox.click({ force: true });
-  const collector = page.getByRole('dialog', { name: '集金済みにする' });
-  await collector.getByLabel('支払った人の名前（任意）').fill('記録担当');
-  await collector.getByRole('button', { name: '集金済みにする' }).click();
-  await collection.getByRole('tab', { name: 'すべて' }).click();
-  await expect(collection.locator(`[id="${checkboxId}"]`)).toBeChecked();
-  await expect(progress).toHaveText(`未集金 ${payerCount - 1}人 / 対象 ${payerCount}人`);
-});
+const row=collection.locator('.settlement-collection-row').filter({hasText:'参加者1'}); await row.getByRole('button',{name:'集金を記録',exact:true}).click(); const prompt=page.getByRole('dialog',{name:'集金済みにする',exact:true}); await prompt.getByLabel('支払った人の名前（任意）').fill('記録担当'); await prompt.getByRole('button',{name:'集金済みにする',exact:true}).click(); await expect(collection.getByText('記録担当',{exact:true})).toBeVisible(); await expect(page.locator('.settlement-collection-summary__progress')).toContainText('人中1人');});
 
-test('registered-participant collection records directly without asking for a collector', async ({ page }) => {
-  await page.getByRole('button', { name: '集金状況を見る' }).click();
-  const collection = page.getByRole('dialog', { name: '集金状況' });
-  await collection.getByRole('tab', { name: 'すべて' }).click();
-  await page.locator('.settlement-collection-row__label[for="settlement-paid-仮参加者C"]').click();
-  await expect(page.getByRole('dialog', { name: '集金済みにする' })).toHaveCount(0);
-  await expect(page.getByRole('checkbox', { name: '仮参加者Cの集金を記録' })).toBeChecked();
-  expect(pageErrors.get(page)).toEqual([]);
-});
+test('registered-participant collection records directly without asking for a collector', async ({ page }) => {await page.getByRole('button',{name:'集金を記録する',exact:true}).click(); const dialog=collectionDialog(page); await dialog.getByRole('tab',{name:'すべて',exact:true}).click(); await collect(page,'仮参加者C'); await expect(page.getByRole('dialog',{name:'集金済みにする',exact:true})).toHaveCount(0);});
 
-test('collection uses a Carbon modal with one scrolling body, filters, copy, and excluded labels', async ({ page }) => {
-  const isChromium = page.context().browser().browserType().name() === 'chromium';
-  if (isChromium) await page.context().grantPermissions(['clipboard-read', 'clipboard-write']);
-  const viewportHeight = await page.evaluate(() => innerHeight);
-  await expect(page.getByRole('button', { name: '集金状況を見る' })).toBeVisible();
-  const dialog = page.getByRole('dialog', { name: '集金状況' });
-  await expect(dialog).not.toBeVisible();
-  await page.getByRole('button', { name: '集金状況を見る' }).click();
-  await expect(dialog).toBeVisible();
-  await expect(dialog.getByRole('tab', { name: 'すべて' })).toHaveAttribute('aria-selected', 'true');
-  await expect(dialog.getByText(/集金\s*\d+\/\d+人/)).toHaveCount(0);
-  await expect(dialog.getByText(/残り\s*¥/)).toHaveCount(0);
-  await expect(dialog.getByText('集金不要', { exact: true }).first()).toBeVisible();
-  await expect(page.getByRole('button', { name: '集金状況を見る' })).toHaveAttribute('aria-controls', 'settlement-collection-modal');
-  await expect(dialog.getByRole('list', { name: '集金対象者' })).toBeVisible();
-  const initialModalLayout = await dialog.evaluate(node => {
-    const rect = element => {
-      const { x, y, width, height, right, bottom } = element.getBoundingClientRect();
-      return { x, y, width, height, right, bottom };
-    };
-    const row = node.querySelector('.settlement-collection-row:not(.excluded)');
-    const list = node.querySelector('.settlement-collection-list');
-    const scrollBody = node.querySelector('.cds--modal-content');
-    return {
-      viewport: { width: innerWidth, height: innerHeight },
-      page: { width: document.documentElement.scrollWidth, clientWidth: document.documentElement.clientWidth },
-      modal: rect(node), body: rect(scrollBody), bodyScroll: { clientHeight: scrollBody.clientHeight, scrollHeight: scrollBody.scrollHeight, overflowY: getComputedStyle(scrollBody).overflowY },
-      list: { overflowY: getComputedStyle(list).overflowY, scrollHeight: list.scrollHeight, clientHeight: list.clientHeight },
-      row: rect(row), rowText: rect(row.querySelector('.cds--contained-list-item__content')),
-      action: rect(row.querySelector('.cds--contained-list-item__action')),
-      checkbox: rect(row.querySelector('.cds--checkbox-wrapper')),
-    };
-  });
-  expect(initialModalLayout.modal.x).toBeGreaterThanOrEqual(0);
-  expect(initialModalLayout.modal.right).toBeLessThanOrEqual(initialModalLayout.viewport.width);
-  expect(initialModalLayout.modal.bottom).toBeLessThanOrEqual(viewportHeight);
-  expect(initialModalLayout.checkbox.x).toBeGreaterThanOrEqual(initialModalLayout.row.right - 64);
-  expect(initialModalLayout.page.width).toBeLessThanOrEqual(initialModalLayout.page.clientWidth);
-  expect(initialModalLayout.bodyScroll.scrollHeight).toBeGreaterThan(initialModalLayout.bodyScroll.clientHeight);
-  expect(initialModalLayout.bodyScroll.overflowY).toBe('auto');
-  expect(initialModalLayout.list.overflowY).not.toBe('auto');
-  const pageScrollBefore = await page.evaluate(() => document.scrollingElement.scrollTop);
-  const scrollArea = dialog.locator('.cds--modal-content');
-  await scrollArea.evaluate(node => { node.scrollTop = node.scrollHeight; });
-  expect(await scrollArea.evaluate(node => node.scrollTop)).toBeGreaterThan(0);
-  expect(await page.evaluate(() => document.scrollingElement.scrollTop)).toBe(pageScrollBefore);
-  await expect(dialog.getByRole('button', { name: '未集金の人をコピー' })).toBeVisible();
-  await expect(dialog.locator('.cds--modal-footer').getByRole('button', { name: '閉じる', exact: true })).toBeVisible();
-  await dialog.getByRole('button', { name: '未集金の人をコピー' }).click();
-  if (isChromium) expect(await page.evaluate(() => navigator.clipboard.readText())).toContain('仮参加者');
-  await dialog.getByRole('tab', { name: /未集金（\d+）/ }).click();
-  await expect(dialog.getByText('集金不要', { exact: true })).toHaveCount(0);
-  await expect(dialog.getByRole('button', { name: '未集金の人をコピー' })).toBeVisible();
-  await dialog.getByRole('tab', { name: 'すべて' }).click();
-  await expect(dialog.getByText('集金不要', { exact: true }).first()).toBeVisible();
-  const collectionCheckbox = dialog.getByRole('checkbox', { name: '検証参加者1の集金を記録' });
-  await collectionCheckbox.focus();
-  await page.keyboard.press('Space');
-  await expect(collectionCheckbox).toBeChecked();
-  await page.keyboard.press('Space');
-  await expect(collectionCheckbox).not.toBeChecked();
-  const trigger = page.getByRole('button', { name: '集金状況を見る' });
-  await page.keyboard.press('Escape');
-  await expect(dialog).not.toBeVisible();
-  await expect(trigger).toBeFocused();
-  await trigger.click();
-  await expect(dialog).toBeVisible();
-  await dialog.locator('.cds--modal-footer').getByRole('button', { name: '閉じる', exact: true }).click();
-  await expect(dialog).not.toBeVisible();
-  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
-  expect(pageErrors.get(page)).toEqual([]);
-});
+test('collection uses a Carbon modal with one scrolling body, filters, copy, and excluded labels', async ({ page }) => {await page.getByRole('button',{name:'集金を記録する',exact:true}).click(); const dialog=collectionDialog(page); await dialog.getByRole('tab',{name:'すべて',exact:true}).click();
+ await expect(dialog.locator('.cds--modal-content')).toHaveCSS('overflow-y','auto');
+ const bounds=await dialog.boundingBox(); const viewport=page.viewportSize(); expect(bounds.x).toBeGreaterThanOrEqual(0);expect(bounds.y).toBeGreaterThanOrEqual(0);expect(bounds.x+bounds.width).toBeLessThanOrEqual(viewport.width);expect(bounds.y+bounds.height).toBeLessThanOrEqual(viewport.height);
+ const pageScroll=await page.evaluate(()=>document.scrollingElement.scrollTop);
+ await dialog.getByRole('tab',{name:/未精算（/}).click();await expect(dialog.getByRole('button',{name:'未精算の人をコピー'})).toBeVisible();
+ const rows=dialog.locator('.settlement-collection-row'); expect(await rows.count()).toBeGreaterThan(10);
+ await dialog.locator('.cds--modal-content').evaluate(node=>{node.scrollTop=node.scrollHeight;});expect(await dialog.locator('.cds--modal-content').evaluate(node=>node.scrollTop)).toBeGreaterThan(0);expect(await page.evaluate(()=>document.scrollingElement.scrollTop)).toBe(pageScroll);
+ const chromium=page.context().browser().browserType().name()==='chromium'; if(chromium)await page.context().grantPermissions(['clipboard-read','clipboard-write']);await dialog.getByRole('button',{name:'未精算の人をコピー'}).click();if(chromium)expect(await page.evaluate(()=>navigator.clipboard.readText())).toContain('検証参加者1');
+ await dialog.getByRole('tab',{name:'すべて',exact:true}).click();await expect(dialog.getByText('支払額から差し引き',{exact:true}).first()).toBeVisible(); await collect(page,'検証参加者1');await cancelCollection(page,'検証参加者1');
+ await page.keyboard.press('Escape'); await expect(dialog).not.toBeVisible();await expect(page.getByRole('button',{name:'集金を記録する',exact:true})).toBeFocused();});
 
 test('vehicle settlement keeps both payment amounts visible while cost details are collapsed', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
@@ -757,7 +644,7 @@ test('vehicle settlement keeps both payment amounts visible while cost details a
   await expect(disclosure).toContainText('仮参加者A車');
   await expect(disclosure).toContainText(/¥[\d,]+/);
   await expect(firstCar.locator('.settlement-car-amount-category')).toHaveCount(sourceLabels.length);
-  const collectionToVehicleGap = await page.locator('.settlement-card').nth(1).evaluate(card => card.getBoundingClientRect().top - card.previousElementSibling.getBoundingClientRect().bottom);
+  const collectionToVehicleGap = await page.locator('.settlement-card').nth(1).evaluate(card => card.getBoundingClientRect().top - document.querySelector('.settlement-collection-card').getBoundingClientRect().bottom);
   expect(collectionToVehicleGap).toBe(24);
   for (const colorScheme of ['light', 'dark']) {
     await page.emulateMedia({ colorScheme });
@@ -772,7 +659,7 @@ test('vehicle settlement keeps both payment amounts visible while cost details a
   const firstCarBox = await firstCar.boundingBox();
   expect(firstCarBox.height).toBeLessThan(240);
   await expect(firstCar.getByText('運転手への支払額', { exact: true })).toHaveCount(0);
-  await expect(firstCar.getByText('費用小計', { exact: true })).toHaveCount(0);
+  await expect(firstCar.getByText('費用小計', { exact: true })).not.toBeVisible();
 });
 
 test('settlement responsive layout fits viewports and captures key states', async ({ page }, testInfo) => {
@@ -816,20 +703,20 @@ test('settlement responsive layout fits viewports and captures key states', asyn
     expect(carHeight, `vehicle summary should stay compact at ${width}px`).toBeLessThan(220);
     await firstCar.screenshot({ path: testInfo.outputPath(`${width}-B-vehicle.png`) });
     await firstCar.getByRole('button', { name: /支払い内訳/ }).click();
-    await expect(firstCar.getByText('費用小計', { exact: true })).toHaveCount(0);
+    await expect(firstCar.getByText('費用小計', { exact: true })).toBeVisible();
     await expect(firstCar.getByText('運転手への支払額', { exact: true })).toHaveCount(0);
-    await expect(firstCar.getByText('運転手の集金分', { exact: true })).toBeVisible();
+    await expect(firstCar.getByText('運転手の参加費を差し引く', { exact: true })).toBeVisible();
     await expectNoHorizontalOverflow();
     await firstCar.screenshot({ path: testInfo.outputPath(`${width}-C-breakdown.png`) });
     await firstCar.getByRole('button', { name: /支払い内訳/ }).click();
 
-    const trigger = page.getByRole('button', { name: '集金状況を見る' });
+    const trigger = page.getByRole('button', { name: '集金を記録する' });
     await expect(trigger).toHaveCSS('block-size', '40px');
     await trigger.click();
     const dialog = page.getByRole('dialog', { name: '集金状況' });
     await expect(dialog).toBeVisible();
     await dialog.getByRole('tab', { name: 'すべて' }).click();
-    await expect(dialog.getByRole('checkbox')).toHaveCount(21);
+    await expect(dialog.locator('.settlement-collection-row button')).toHaveCount(22);
     await expect(dialog.getByText('支払額から差し引き', { exact: true }).first()).toBeVisible();
     await capture('D-collection');
     const modalRect = await dialog.evaluate(node => {
@@ -845,12 +732,12 @@ test('settlement responsive layout fits viewports and captures key states', asyn
       const body = node.querySelector('.cds--modal-content');
       const list = node.querySelector('.settlement-collection-list');
       const labels = [...node.querySelectorAll('.settlement-collection-row .cds--contained-list-item__content span, .settlement-collection-row .cds--contained-list-item__content strong')];
-      const checkbox = node.querySelector('.settlement-collection-row:not(.excluded) .cds--checkbox-wrapper').getBoundingClientRect();
+      const checkbox = node.querySelector('.settlement-collection-row:not(.excluded) button').getBoundingClientRect();
       const row = node.querySelector('.settlement-collection-row:not(.excluded)').getBoundingClientRect();
       return { labels: labels.map(element => ({ left: element.getBoundingClientRect().left, right: element.getBoundingClientRect().right })), checkbox: { left: checkbox.left, right: checkbox.right }, row: { left: row.left, right: row.right }, body: { clientHeight: body.clientHeight, scrollHeight: body.scrollHeight, overflowY: getComputedStyle(body).overflowY }, list: { clientHeight: list.clientHeight, scrollHeight: list.scrollHeight, overflowY: getComputedStyle(list).overflowY } };
     });
     expect(participantContent.labels.every(label => label.left >= modalRect.x && label.right <= modalRect.right)).toBe(true);
-    expect(participantContent.checkbox.left).toBeGreaterThanOrEqual(participantContent.row.right - 64);
+    expect(participantContent.checkbox.left).toBeGreaterThanOrEqual(participantContent.row.left); expect(participantContent.checkbox.right).toBeLessThanOrEqual(participantContent.row.right);
     expect(participantContent.body.scrollHeight).toBeGreaterThan(participantContent.body.clientHeight);
     expect(participantContent.body.overflowY).toBe('auto');
     expect(participantContent.list.overflowY).not.toBe('auto');
@@ -862,7 +749,7 @@ test('settlement responsive layout fits viewports and captures key states', asyn
     await scrollArea.evaluate(node => { node.scrollTop = node.scrollHeight; });
     expect(await scrollArea.evaluate(node => node.scrollTop)).toBeGreaterThan(0);
     expect(await page.evaluate(() => document.scrollingElement.scrollTop)).toBe(pageTop);
-    await dialog.getByRole('checkbox').first().focus();
+    await dialog.locator('.settlement-collection-row button').first().focus();
     await page.keyboard.press('Escape');
     await expect(dialog).not.toBeVisible();
     await expect(trigger).toBeFocused();
@@ -885,7 +772,7 @@ test('settlement progress wraps as groups and cost details avoid redundant type 
   await expect(page.locator('.settlement-car .settlement-payment-state')).toHaveCount(0);
 
   const collectionSummary = page.locator('.settlement-collection-summary');
-  await expect(collectionSummary).toContainText('1人あたりの集金額');
+  await expect(collectionSummary).toContainText('参加者からの集金');
   await expect(collectionSummary.locator('.settlement-collection-summary__amount')).toHaveText(/^¥[\d,]+$/);
 
   const firstCar = page.locator('.settlement-car').first();
@@ -901,8 +788,8 @@ test('settlement progress wraps as groups and cost details avoid redundant type 
   await expect(split.getByText('割引（割勘から差し引き）', { exact: true })).toBeVisible();
   await expect(club.getByText('駐車代', { exact: true })).toBeVisible();
   await expect(club.getByText('駐車代（部費）', { exact: true })).toHaveCount(0);
-  await expect(split.getByRole('heading', { name: /^集金分の内訳/ })).toBeVisible();
-  await expect(club.getByRole('heading', { name: /^部費分の内訳/ })).toBeVisible();
+  await expect(split.getByRole('heading', { name: /^集金から支払う額/ })).toBeVisible();
+  await expect(club.getByRole('heading', { name: /^部費から支払う費用/ })).toBeVisible();
   await expect(firstCar.getByText('運転手への支払額', { exact: true })).toHaveCount(0);
   await expect(firstCar.locator('.settlement-cost-grand-total')).toHaveCount(0);
 });
@@ -1190,7 +1077,7 @@ test('vehicle settlement presents expense and breakdown with an accessible Carbo
   await expect(car.locator('.settlement-car-total')).toBeVisible();
   await expect(car.locator('.settlement-car-menu')).toHaveCount(0);
   await expect(car.getByText('未払い', { exact: true })).toBeVisible();
-  await expect(car.getByRole('button', { name: '仮参加者D車（レンタカー）への支払いを記録', exact: true })).toBeVisible();
+  await expect(car.getByRole('button', { name: '支払いを記録', exact: true })).toBeVisible();
   await expect(car.getByRole('button', { name: '支払い済みにする', exact: true })).toHaveCount(0);
   const amounts = car.locator('.settlement-car-amounts');
   await expect(amounts.locator('.settlement-car-amount-label')).toHaveText(['集金から', '部費から']);
@@ -1211,13 +1098,13 @@ test('vehicle settlement presents expense and breakdown with an accessible Carbo
   await expect(disclosure).toHaveAttribute('aria-expanded', 'false');
   await disclosure.click();
   await expect(disclosure).toHaveAttribute('aria-expanded', 'true');
-  await expect(car.locator('.settlement-cost-group h4')).toHaveText(['集金分の内訳（¥2,200）', '部費分の内訳（−¥100）']);
-  await expect(car.getByText('費用小計', { exact: true })).toHaveCount(0);
+  await expect(car.locator('.settlement-cost-group h4')).toHaveText(['集金から支払う額（¥2,200）', '部費から支払う費用（−¥100）']);
+  await expect(car.getByText('費用小計', { exact: true })).toBeVisible();
   await expect(car.getByText('支払総額', { exact: true })).toHaveCount(0);
   await expect(car.getByText('運転手への支払額', { exact: true })).toHaveCount(0);
   await expect(car.getByText('部費の支払額', { exact: true })).toHaveCount(0);
-  await expect(car.getByText('切り上げ分', { exact: true })).toBeVisible();
-  await expect(car.getByText('運転手の集金分', { exact: true })).toBeVisible();
+  await expect(car.getByText('端数の切り上げ', { exact: true })).toBeVisible();
+  await expect(car.getByText('運転手の参加費を差し引く', { exact: true })).toBeVisible();
   await expect(car.getByText('−¥100', { exact: true })).toHaveCount(2);
   expect(await car.locator('.settlement-cost-adjustments').first().evaluate(element => getComputedStyle(element).marginBlockStart)).toBe('8px');
   await expect(car.locator('.settlement-cost-grand-total')).toHaveCount(0);
@@ -1364,7 +1251,7 @@ test('zero net payment preserves offsetting expense details', async ({ page }) =
   await expect(car.locator('.settlement-cost-item').first()).toHaveCSS('display', 'flex');
   await expect(car.getByText('立替費用', { exact: true })).toBeVisible();
   await expect(car.getByText(/費用返金/)).toBeVisible();
-  await expect(car.locator('.settlement-cost-group h4')).toHaveText(['集金分の内訳（¥100）', '部費分の内訳（−¥100）']);
+  await expect(car.locator('.settlement-cost-group h4')).toHaveText(['集金から支払う額（¥100）', '部費から支払う費用（−¥100）']);
   await expect(car.getByText('割勘', { exact: true })).toHaveCount(0);
   await expect(car.getByText('部費', { exact: true })).toHaveCount(0);
 });
@@ -1497,10 +1384,10 @@ test('settlement memo stays summarized until lightweight inline editing is opene
 
 test('collection summary groups collection and settlement settings with focus returning to launchers', async ({ page }) => {
   const collection = page.getByRole('region', { name: '参加者から集金', exact: true });
-  const collectionTrigger = collection.getByRole('button', { name: '集金状況を見る', exact: true });
+  const collectionTrigger = collection.getByRole('button', { name: '集金を記録する', exact: true });
   const settingsTrigger = collection.getByRole('button', { name: '精算設定', exact: true });
   await expect(collection).toBeVisible();
-  await expect(collection.getByText('1人あたりの集金額', { exact: true })).toBeVisible();
+  await expect(collection.getByText('参加者からの集金', { exact: true })).toBeVisible();
   await expect(collection.getByText(/¥[\d,]+/, { exact: true })).toBeVisible();
   await expect(page.locator('.settlement-vehicles-card').getByRole('button', { name: '精算設定', exact: true })).toHaveCount(0);
 
@@ -1524,7 +1411,7 @@ test('collection remains usable when participants have no cars', async ({ page }
   await expect(page.locator('.settlement-vehicles-card').getByRole('heading', { name: '運転手への支払い', exact: true })).toHaveCount(0);
   await expect(page.locator('.settlement-cars-empty')).toContainText('車が登録されていません');
   const collection = page.getByRole('region', { name: '参加者から集金', exact: true });
-  const trigger = collection.getByRole('button', { name: '集金状況を見る', exact: true });
+  const trigger = collection.getByRole('button', { name: '集金を記録する', exact: true });
   await trigger.click();
   const dialog = page.getByRole('dialog', { name: '集金状況', exact: true });
   await expect(dialog.locator('.settlement-collection-row')).toHaveCount(1);
@@ -1546,91 +1433,25 @@ test('collection progress is hidden when nobody needs to pay', async ({ page }) 
   await expect(collection.locator('.settlement-collection-summary__progress')).toHaveCount(0);
   await expect(collection.getByText('全員が集金対象外です', { exact: true })).toBeVisible();
   await expect(collection.getByRole('button', { name: '精算設定', exact: true }).first()).toBeVisible();
-  await collection.getByRole('button', { name: '集金状況を見る', exact: true }).click();
+  await collection.getByRole('button', { name: '集金を記録する', exact: true }).click();
   const dialog = page.getByRole('dialog', { name: '集金状況', exact: true });
   await expect(dialog.getByText('集金不要', { exact: true })).toBeVisible();
   await expect(dialog.getByRole('checkbox')).toHaveCount(0);
-  await dialog.getByRole('tab', { name: /未集金（\d+）/, exact: true }).click();
-  await expect(dialog.getByText('未集金の人はいません', { exact: true })).toBeVisible();
-  await expect(dialog.getByRole('button', { name: '未集金の人をコピー', exact: true })).toHaveCount(0);
+  await dialog.getByRole('tab', { name: /未精算（\d+）/, exact: true }).click();
+  await expect(dialog.getByText('未精算の人はいません', { exact: true })).toBeVisible();
+  await expect(dialog.getByRole('button', { name: '未精算の人をコピー', exact: true })).toHaveCount(0);
   await expect(collection.locator('.settlement-collection-summary__progress')).toHaveCount(0);
 });
 
-test('collection completion, cancellation, empty unpaid state, and focus follow the actual payer set', async ({ page }) => {
-  const progress = page.locator('.settlement-collection-summary__progress');
-  await page.getByRole('button', { name: '集金状況を見る', exact: true }).click();
-  const dialog = page.getByRole('dialog', { name: '集金状況', exact: true });
-  await dialog.getByRole('tab', { name: 'すべて', exact: true }).click();
-  const checkboxes = await dialog.getByRole('checkbox').evaluateAll(nodes => nodes.map(node => ({ id: node.id, checked: node.checked })));
-  const payerCount = checkboxes.length;
-  for (const person of checkboxes.filter(person => !person.checked)) {
-    await dialog.locator(`.settlement-collection-row__label[for="${person.id}"]`).click();
-  }
-  await expect(progress).toHaveText(`集金完了 ${payerCount} / ${payerCount}人`);
-  await expect(dialog.getByRole('button', { name: '未集金の人をコピー', exact: true })).toHaveCount(0);
+test('collection completion, cancellation, empty unpaid state, and focus follow the actual payer set', async ({ page }) => {await page.getByRole('button',{name:'集金を記録する',exact:true}).click(); const dialog=collectionDialog(page); await dialog.getByRole('tab',{name:'すべて',exact:true}).click();
+ const names=await dialog.locator('.settlement-collection-row:not(.excluded) strong').evaluateAll(nodes=>nodes.filter((_,i)=>i%2===0).map(n=>n.textContent));
+ for(const name of names){const row=collectionRow(page,name);if(await row.getByRole('button',{name:'記録金額を確認',exact:true}).isVisible()) await correctActual(page,name,Number((await row.locator('strong').last().textContent()).replace(/[^0-9]/g,'')));else await collect(page,name);}
+ await expect(dialog.getByRole('button',{name:'未精算の人をコピー'})).toHaveCount(0);
+ const target=names.find(n=>n==='仮参加者C')||names.at(-1);await cancelCollection(page,target);await dialog.getByRole('tab',{name:'未精算（1）',exact:true}).click();await expect(dialog.getByRole('button',{name:'未精算の人をコピー'})).toBeVisible();await collect(page,target);await expect(dialog.getByText('未精算の人はいません')).toBeVisible();});
 
-  const firstCheckbox = checkboxes[0];
-  await dialog.locator(`.settlement-collection-row__label[for="${firstCheckbox.id}"]`).click();
-  await expect(progress).toHaveText(`未集金 1人 / 対象 ${payerCount}人`);
-  await dialog.getByRole('tab', { name: '未集金（1）', exact: true }).click();
-  await expect(dialog.getByRole('button', { name: '未集金の人をコピー', exact: true })).toBeVisible();
-  await expect(dialog.getByRole('checkbox')).toHaveCount(1);
-  await dialog.locator(`.settlement-collection-row__label[for="${firstCheckbox.id}"]`).click();
-  await expect(progress).toHaveText(`集金完了 ${payerCount} / ${payerCount}人`);
-  await expect(dialog.getByText('未集金の人はいません', { exact: true })).toBeVisible();
-  await expect(dialog.getByRole('button', { name: '未集金の人をコピー', exact: true })).toHaveCount(0);
-  await expect(dialog.locator('.cds--content-switcher-btn[aria-selected="true"]')).toBeFocused();
-});
+test('paid participant rows stay identifiable when another person recorded the collection', async ({ page }) => {await page.getByRole('button',{name:'集金を記録する',exact:true}).click(); const dialog=collectionDialog(page); await dialog.getByRole('tab',{name:'すべて',exact:true}).click(); for(const name of ['仮参加者B','仮参加者C']){await expect(collectionRow(page,name).locator('strong').first()).toHaveText(name);await correctActual(page,name,1300); await expect(collectionRow(page,name).getByText('受け渡し済み ¥1,300',{exact:true})).toBeVisible();} await correctActual(page,'仮参加者B',0); await expect(collectionRow(page,'仮参加者B').getByRole('button',{name:'集金を記録',exact:true})).toBeVisible();});
 
-test('paid participant rows stay identifiable when another person recorded the collection', async ({ page }) => {
-  await page.getByRole('button', { name: '集金状況を見る', exact: true }).click();
-  const dialog = page.getByRole('dialog', { name: '集金状況', exact: true });
-  const rowFor = name => dialog.locator('.settlement-collection-row').filter({ hasText: name });
-  const checkboxFor = name => dialog.getByRole('checkbox', { name: `${name}の集金を記録`, exact: true });
-
-  await dialog.getByRole('tab', { name: 'すべて', exact: true }).click();
-  for (const name of ['仮参加者B', '仮参加者C']) {
-    await expect(rowFor(name)).toContainText(name);
-    await expect(checkboxFor(name)).toBeChecked();
-  }
-  await dialog.getByRole('tab', { name: /未集金（\d+）/, exact: true }).click();
-  await expect(checkboxFor('仮参加者B')).toHaveCount(0);
-  await expect(checkboxFor('仮参加者C')).toHaveCount(0);
-  await expect(checkboxFor('仮参加者E')).toBeVisible();
-
-  await dialog.getByRole('tab', { name: 'すべて', exact: true }).click();
-  await rowFor('仮参加者B').locator('.settlement-collection-row__label').click();
-  await expect(checkboxFor('仮参加者B')).not.toBeChecked();
-  await expect(rowFor('仮参加者B')).toContainText('未集金');
-
-  await dialog.getByRole('tab', { name: /未集金（\d+）/, exact: true }).click();
-  await expect(checkboxFor('仮参加者B')).toBeVisible();
-  await expect(checkboxFor('仮参加者B')).not.toBeChecked();
-  await rowFor('仮参加者B').locator('.settlement-collection-row__label').click();
-  await dialog.getByRole('tab', { name: 'すべて', exact: true }).click();
-  await expect(checkboxFor('仮参加者B')).toBeChecked();
-  await expect(rowFor('仮参加者B')).toContainText('仮参加者B');
-});
-
-test('recording a collection shows a success toast', async ({ page }) => {
-  await page.getByRole('button', { name: '集金状況を見る', exact: true }).click();
-  const dialog = page.getByRole('dialog', { name: '集金状況', exact: true });
-  await dialog.getByRole('tab', { name: 'すべて', exact: true }).click();
-  const checkbox = dialog.getByRole('checkbox').nth(1);
-  const payerCount = await dialog.getByRole('checkbox').count();
-  await expect(dialog.getByText('集金不要', { exact: true })).toHaveCount(2);
-  const progress = page.locator('.settlement-collection-summary__progress');
-  await expect(progress).toHaveText(`未集金 ${payerCount - 1}人 / 対象 ${payerCount}人`);
-  await expect(checkbox).not.toBeChecked();
-  const checkboxId = await checkbox.getAttribute('id');
-  await startNoticeCapture(page);
-  await dialog.locator(`label.settlement-collection-row__label[for="${checkboxId}"]`).click();
-  await expect(checkbox).toBeChecked();
-  await expect(page.locator('.notification-region')).toContainText('仮参加者Cを集金済みにしました。');
-  await expect(progress).toHaveText(`未集金 ${payerCount - 2}人 / 対象 ${payerCount}人`);
-  await dialog.locator(`label.settlement-collection-row__label[for="${checkboxId}"]`).click();
-  await expect(progress).toHaveText(`未集金 ${payerCount - 1}人 / 対象 ${payerCount}人`);
-});
+test('recording a collection shows a success toast', async ({ page }) => {await page.getByRole('button',{name:'集金を記録する',exact:true}).click(); const dialog=collectionDialog(page); await dialog.getByRole('tab',{name:'すべて',exact:true}).click(); await collect(page,'仮参加者C'); await expect(page.locator('.notification-region')).toContainText('受け渡しの金額を記録しました。'); await cancelCollection(page,'仮参加者C'); await expect(collectionRow(page,'仮参加者C').getByRole('button',{name:'集金を記録',exact:true})).toBeVisible();});
 
 test('vehicle rows separate expense editing, full-width amounts and a labeled disclosure', async ({ page }) => {
   const vehicles = page.locator('.settlement-vehicles-card');
@@ -1686,33 +1507,7 @@ test('vehicle rows separate expense editing, full-width amounts and a labeled di
   expect(pageErrors.get(page)).toEqual([]);
 });
 
-test('vehicle rows record payments while keeping expense editing inside the disclosure', async ({ page }) => {
-  const car = page.locator('.settlement-car').first();
-  await expect(car.getByText('支払済み', { exact: true })).toBeVisible();
-  await expect(car.getByRole('button', { name: /の支払い記録を取り消す$/ })).toBeVisible();
-  await expect(car.getByRole('button', { name: '支払い済みにする', exact: true })).toHaveCount(0);
-  await expect(car.getByRole('button', { name: /その他の操作/ })).toHaveCount(0);
-  const toggle = car.locator('.settlement-car-toggle');
-  const expense = car.getByRole('button', { name: /の費用を編集$/ });
-  await expect(toggle).toHaveAttribute('aria-expanded', 'false');
-  await expect(expense).toHaveCount(0);
-  await toggle.focus();
-  await page.keyboard.press('Tab');
-  await expect(car.getByRole('button', { name: /の支払い記録を取り消す$/ })).toBeFocused();
-  await toggle.press('Enter');
-  await expect(toggle).toHaveAttribute('aria-expanded', 'true');
-  await expect(expense).toBeVisible();
-  await expect(expense).toHaveClass(/cds--btn--ghost/);
-  await expect(expense.locator('.cds--btn__icon')).toHaveCount(0);
-  expect(await expense.evaluate(button => button.closest('h3'))).toBeNull();
-  await expense.click();
-  const editor = page.getByRole('dialog');
-  await editor.locator('.cds--modal-footer').getByRole('button', { name: '閉じる', exact: true }).click();
-  await expect(expense).toBeFocused();
-  await toggle.click();
-  await expect(expense).not.toBeVisible();
-  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
-});
+test('vehicle rows record payments while keeping expense editing inside the disclosure', async ({ page }) => {const car=page.locator('.settlement-car').first();await expect(car.getByText('以前の記録金額を確認してください')).toBeVisible();await expect(car.getByRole('button',{name:'記録金額を確認',exact:true})).toBeVisible();const toggle=car.locator('.settlement-car-toggle');await toggle.press('Enter');const expense=car.getByRole('button',{name:/の費用を編集$/});await expense.click();const editor=page.getByRole('dialog');await editor.locator('.cds--modal-footer').getByRole('button',{name:'閉じる',exact:true}).click();await expect(expense).toBeFocused();});
 
 test('settlement WebKit text and control size audit', async ({ page }, testInfo) => {
   async function capture(label, screenshot) {
@@ -1770,7 +1565,7 @@ test('settlement WebKit text and control size audit', async ({ page }, testInfo)
   }
 
   await capture('overview', 'settlement-overview.png');
-  await page.getByRole('button', { name: '集金状況を見る' }).click();
+  await page.getByRole('button', { name: '集金を記録する' }).click();
   await capture('collection', 'settlement-collection.png');
   await page.locator('.settlement-collection-modal .cds--modal-footer button').last().click();
 

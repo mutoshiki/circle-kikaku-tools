@@ -1,3 +1,4 @@
+import {collectionDialog,cancelCollection} from './transfer-actions.js';
 import { test, expect } from '@playwright/test';
 import { readFileSync } from 'node:fs';
 
@@ -41,39 +42,4 @@ test('vehicle expense dialog name includes the vehicle and current task', async 
   await expect(launcher).toBeFocused();
 });
 
-test('collection rows use one checkbox tab stop and Space records once', async ({ page }) => {
-  await page.getByRole('tab', { name: '精算', exact: true }).click();
-  await page.getByRole('button', { name: '集金状況を見る', exact: true }).click();
-  const dialog = page.getByRole('dialog', { name: '集金状況', exact: true });
-  const unpaidTab = dialog.getByRole('tab', { name: /未集金（\d+）/, exact: true });
-  await unpaidTab.click();
-
-  const rows = dialog.locator('.settlement-collection-row:not(.excluded)');
-  const first = rows.first();
-  const firstCheckbox = first.getByRole('checkbox');
-  const firstCheckboxId = await firstCheckbox.getAttribute('id');
-  const firstParticipantName = (await first.locator('strong').first().textContent()).trim();
-  const unpaidCheckboxIds = await rows.locator('.cds--checkbox').evaluateAll(elements => elements.map(element => element.id));
-  await expect(firstCheckbox).toHaveAccessibleName(/の集金を記録$/);
-  await expect(firstCheckbox).not.toBeChecked();
-  await firstCheckbox.focus();
-  await expect(firstCheckbox).toBeFocused();
-  await page.keyboard.press('Tab');
-  if (unpaidCheckboxIds.length > 1) await expect(dialog.locator(`[id="${unpaidCheckboxIds[1]}"]`)).toBeFocused();
-  for (const [index, id] of unpaidCheckboxIds.entries()) {
-    const checkbox = dialog.locator(`[id="${id}"]`);
-    if (index === 0) await checkbox.focus();
-    await checkbox.press(' ');
-    await expect(checkbox).not.toBeAttached();
-    const nextId = unpaidCheckboxIds[index + 1];
-    if (nextId) await expect(dialog.locator(`[id="${nextId}"]`)).toBeFocused();
-    else await expect(unpaidTab).toBeFocused();
-  }
-  await expect(unpaidTab).toBeFocused();
-  await dialog.getByRole('tab', { name: 'すべて', exact: true }).click();
-  await expect(dialog.locator(`[id="${firstCheckboxId}"]`)).toBeChecked();
-  for (const id of unpaidCheckboxIds.slice(1)) await expect(dialog.locator(`[id="${id}"]`)).toBeChecked();
-  const updatedRow = dialog.locator('.settlement-collection-row').filter({ hasText: firstParticipantName });
-  await updatedRow.locator('.settlement-collection-row__label').click();
-  await expect(dialog.locator(`[id="${firstCheckboxId}"]`)).not.toBeChecked();
-});
+test('collection rows use one action tab stop and Enter records the exact amount', async ({ page }) => {await page.getByRole('tab',{name:'精算',exact:true}).click();await page.getByRole('button',{name:'集金を記録する',exact:true}).click(); const dialog=collectionDialog(page); await dialog.getByRole('tab',{name:'すべて',exact:true}).click(); const row=dialog.locator('.settlement-collection-row').filter({hasText:'仮参加者C'}); const action=row.getByRole('button',{name:'集金を記録',exact:true});await action.focus();await page.keyboard.press('Tab');await expect(dialog.locator('.settlement-collection-row').filter({hasText:'仮参加者E'}).getByRole('button')).toBeFocused();await action.focus();await action.press('Enter');await expect(row.getByText('集金済み',{exact:true})).toBeVisible();await expect(row.getByRole('button')).toHaveCount(1); await cancelCollection(page,'仮参加者C');await expect(row.getByRole('button',{name:'集金を記録',exact:true})).toBeVisible();});

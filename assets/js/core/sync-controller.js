@@ -23,6 +23,7 @@ const ROOM_META_FIELDS = [
 const MAX_SYNC_OPERATION_JOURNAL = 256;
 const MAX_SYNC_OUTBOX_AGE_MS = 24 * 60 * 60 * 1000;
 const SETTLEMENT_ENTITY_MAPS = [
+    'transferAccounts',
     'carsByParticipantId',
     'carsByName',
     'paidByParticipantId',

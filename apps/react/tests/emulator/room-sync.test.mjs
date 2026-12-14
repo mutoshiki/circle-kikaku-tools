@@ -668,3 +668,25 @@ test('distinct explicit response mappings survive confirmation, transaction and 
     } finally { await reader.dispose(); }
   } finally { await mappedClient.dispose(); }
 });
+import {prepareTransfer,transferView} from '../../src/services/settlement-transfers.js';
+test('amount receipts on RTDB retain exact amounts, merge independent targets and reject stale same-target cancellation',{timeout:30000},async()=>{
+ const roomId='TRANSFEREMULATOR01';const initial=createRoomStore({initial:fixture}).getSnapshot();await seed(roomId,initial);const a=await client(roomId,'transfer-a'),b=await client(roomId,'transfer-b');
+ const view=(c,kind='driver',name='仮参加者D')=>transferView(c.store.getSnapshot(),c.store.domain,kind,name);
+ try{
+ const first=view(a);const intent=prepareTransfer(a.store,first),done=a.sync.waitForIntent(intent.sequence);await a.sync.flush();assert.equal(await done,true,a.sync.getSnapshot().message);
+ await observe(b.sync,()=>view(b).actual===first.planned);assert.equal(transferView(await read(roomId),a.store.domain,'driver','仮参加者D').actual,first.planned);
+ const one=view(a,'collection','仮参加者C'),two=view(b,'collection','仮参加者E');prepareTransfer(a.store,one);prepareTransfer(b.store,two);await Promise.all([a.sync.flush(),b.sync.flush()]);const saved=await read(roomId);assert.equal(transferView(saved,a.store.domain,'collection','仮参加者C').actual,one.planned);assert.equal(transferView(saved,a.store.domain,'collection','仮参加者E').actual,two.planned);
+ await observe(b.sync,()=>!!b.store.getSnapshot().settlement.transferAccounts?.[one.key]);await observe(a.sync,()=>!!a.store.getSnapshot().settlement.transferAccounts?.[two.key]);
+ const av=view(a),bv=view(b);const ai=prepareTransfer(a.store,av,{cancelId:av.cancellable[0].id});const bi=prepareTransfer(b.store,bv,{cancelId:bv.cancellable[0].id});const p=a.sync.waitForIntent(ai.sequence),q=b.sync.waitForIntent(bi.sequence);await Promise.all([a.sync.flush(),b.sync.flush()]);assert.deepEqual([await p,await q],[true,false]);assert.equal(transferView(await read(roomId),a.store.domain,'driver','仮参加者D').actual,0);
+ const legacy=createReference();assert.deepEqual(plain(legacy.migrateAppData(await read(roomId)).settlement.transferAccounts),plain((await read(roomId)).settlement.transferAccounts));
+ }finally{await Promise.all([a.dispose(),b.dispose()]);await seed(roomId,null);}
+});
+test('current Rules reject a receipt transaction atomically and preserve the old amount',{timeout:30000},async()=>{
+ const roomId='TRANSFERDENIED01';const initial=createRoomStore({initial:fixture}).getSnapshot();await seed(roomId,initial);
+ const transport=await createFirebaseTransport({config,roomId,emulator});const store=createRoomStore({initial,clock:transport.clock});const storage=memoryStorage();const rejected={...transport,transaction:updater=>transport.transaction(current=>{const next=updater(current);if(next)next.schemaVersion=999;return next;})};const sync=createRoomSync({store,storage,transport:rejected,clock:transport.clock,clientId:'transfer-denied',legacyLoadWrites:false});
+ try{sync.start();await observe(sync,status=>status.kind==='connected');const view=transferView(store.getSnapshot(),store.domain,'driver','仮参加者D');const intent=prepareTransfer(store,view),done=sync.waitForIntent(intent.sequence);await sync.flush();assert.equal(await done,false);assert.equal(transferView(store.getSnapshot(),store.domain,'driver','仮参加者D').actual,0);assert.equal(storage.read('outbox'),null);assert.deepEqual((await read(roomId)).settlement.transferAccounts,undefined);}finally{sync.dispose();await transport.dispose();await seed(roomId,null);}
+});
+test('receipt held in flight is rejected when another SDK client changes the calculated amount',{timeout:30000},async()=>{
+ const roomId='TRANSFERSTALE01';const initial=createRoomStore({initial:fixture}).getSnapshot();await seed(roomId,initial);let release;const gate=new Promise(resolve=>{release=resolve;});const transport=await createFirebaseTransport({config,roomId,emulator});const store=createRoomStore({initial,clock:transport.clock});const storage=memoryStorage();const delayed={...transport,async transaction(updater){await gate;return transport.transaction(updater);}};const sync=createRoomSync({store,storage,transport:delayed,clock:transport.clock,clientId:'transfer-held',legacyLoadWrites:false});const b=await client(roomId,'transfer-cost');
+ try{sync.start();await observe(sync,s=>s.kind==='connected');const view=transferView(store.getSnapshot(),store.domain,'driver','仮参加者D');const i=prepareTransfer(store,view),done=sync.waitForIntent(i.sequence);const {state}=b.store.domain.settlementInput(b.store.getSnapshot());state.rounding='10';b.store.command('settlement',{state});await b.sync.flush();release();await sync.flush();assert.equal(await done,false);assert.equal(transferView(await read(roomId),store.domain,'driver','仮参加者D').actual,0);assert.equal(sync.getSnapshot().pendingSettlementTransfer,false);}finally{release();sync.dispose();await transport.dispose();await b.dispose();await seed(roomId,null);}
+});

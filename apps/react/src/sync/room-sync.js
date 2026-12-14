@@ -28,16 +28,17 @@ export function createRoomSync({ store, storage, transport, clientId, clock, tim
     const pending = storage.read('outbox');
     return [pending, ...(pending?.queue || [])].some(entry => ['confirmLottery', 'confirmSavedRoster'].includes(entry?.kind));
   };
-  let status = Object.freeze({ rejectedUpdate, kind: 'local', message: 'ローカル保存', error: null, hasLoadedRoom, pendingParticipantConfirmation: pendingParticipantConfirmation() });
+  const pendingSettlementTransfer = () => { const entry = storage.read('outbox'); return [entry, ...(entry?.queue || [])].some(item => item?.kind === 'settlement-transfer'); };
+  let status = Object.freeze({ rejectedUpdate, kind: 'local', message: 'ローカル保存', error: null, hasLoadedRoom, pendingParticipantConfirmation: pendingParticipantConfirmation(), pendingSettlementTransfer: pendingSettlementTransfer() });
   const listeners = new Set();
   const diagnostics = [];
   const intentCompletions = new Map();
   function setStatus(kind, message, error = null) {
-    status = Object.freeze({ rejectedUpdate, kind, message, error: error ? String(error.message || error) : null, hasLoadedRoom, pendingParticipantConfirmation: pendingParticipantConfirmation() });
+    status = Object.freeze({ rejectedUpdate, kind, message, error: error ? String(error.message || error) : null, hasLoadedRoom, pendingParticipantConfirmation: pendingParticipantConfirmation(), pendingSettlementTransfer: pendingSettlementTransfer() });
     for (const listener of listeners) listener();
   }
   function settleIntent(entry, accepted) {
-    if (!['confirmLottery', 'confirmSavedRoster'].includes(entry?.kind)) return;
+    if (!['confirmLottery', 'confirmSavedRoster', 'settlement-transfer'].includes(entry?.kind)) return;
     const completion = intentCompletions.get(entry.intentSequence);
     if (!completion) return;
     intentCompletions.delete(entry.intentSequence);
@@ -97,7 +98,7 @@ export function createRoomSync({ store, storage, transport, clientId, clock, tim
     }
     const randomizationIntents = [...mergedIntents.values()];
     const entry = { id, operationId: id, requestVersion, intentSequence: intent.sequence, kind: intent.kind, snapshot, baseSnapshot, patch: copy(combinedPatch), precondition: copy(intent.precondition || null), randomizationIntents, createdAt: clock.now(), forceCanonical, allowPatchFallback };
-    if (['confirmLottery', 'confirmSavedRoster'].includes(entry.kind)) {
+    if (['confirmLottery', 'confirmSavedRoster', 'settlement-transfer'].includes(entry.kind)) {
       let resolve;
       const promise = new Promise(done => { resolve = done; });
       intentCompletions.set(entry.intentSequence, { promise, resolve });
@@ -147,7 +148,7 @@ export function createRoomSync({ store, storage, transport, clientId, clock, tim
         if (sync.isUnsupportedRemoteSchema(current)) throw new Error(`Remote schema ${current.schemaVersion} is newer than this client`);
         if (Number(current?.resetGeneration || 0) !== Number(entry.baseSnapshot?.resetGeneration || 0)) { reset = true; return undefined; }
         if (current?.syncOperations?.[entry.id]) { duplicate = true; return undefined; }
-        if (entry.precondition && !entry.precondition.every(({ path, value, normalized }) => sameValue(sync.getSyncPathValue(normalized ? migrate(current || {}) : (current || {}), path), value))) { preconditionFailed = true; return undefined; }
+        if (entry.precondition && !entry.precondition.every(({ path, value, normalized }) => (entry.kind === 'settlement-transfer' ? sameValue(sync.getSyncPathValue(migrate(current || {}), path) ?? null, value ?? null) : sameValue(sync.getSyncPathValue(normalized ? migrate(current || {}) : (current || {}), path), value)))) { preconditionFailed = true; return undefined; }
         // A later edit cannot recreate an identity whose guarded creation was rejected.
         if (entry.queuedAfterGuard && Object.keys(entry.patch).some(path => {
           const id = /^participants\/([^/]+)/.exec(path)?.[1] || /^allocations\/(?:car|team)\/placements\/([^/]+)/.exec(path)?.[1] || /^settlement\/(?:carsByParticipantId|paidByParticipantId|driverPaidByParticipantId)\/([^/]+)/.exec(path)?.[1];
@@ -155,7 +156,15 @@ export function createRoomSync({ store, storage, transport, clientId, clock, tim
         })) { preconditionFailed = true; return undefined; }
         if (entry.forceCanonical) return cleanup(current, entry);
         try {
-          return sync.applyVersionedEntityPatch(current || {}, entry.baseSnapshot, entry.snapshot, entry.patch, entry.requestVersion, entry.id, Number(entry.snapshot.lastUpdatedAt || 0), { randomizationIntents: entry.randomizationIntents || [] });
+          const next = sync.applyVersionedEntityPatch(current || {}, entry.baseSnapshot, entry.snapshot, entry.patch, entry.requestVersion, entry.id, Number(entry.snapshot.lastUpdatedAt || 0), { randomizationIntents: entry.randomizationIntents || [] });
+          if (entry.kind === 'settlement-transfer') {
+            for (const path of Object.keys(entry.patch)) {
+              const key = /^settlement\/transferAccounts\/([^/]+)$/.exec(path)?.[1];
+              const account = key && next.settlement?.transferAccounts?.[key];
+              if (account?.markerPath) account.markerVersion = copy(next.pathVersions?.[sync.syncPathVersionKey(account.markerPath)] ?? null);
+            }
+          }
+          return next;
         } catch (error) {
           if (error?.code === 'randomization/conditions-changed') { randomizationConditionsChanged = true; return undefined; }
           throw error;
@@ -178,8 +187,8 @@ export function createRoomSync({ store, storage, transport, clientId, clock, tim
         applyRemote(result);
         settleIntent(entry, false);
         record('rejected', '同時編集により更新を中止', entry.patch);
-        const message = (entry.queuedAfterGuard || entry.precondition?.some(condition => condition.normalized)) ? '別の端末で共有データが変更されました。画面を開き直してください。' : '別の端末で精算情報が変更されました。画面を開き直してください。';
-        if (entry.queuedAfterGuard || entry.precondition?.some(condition => condition.normalized)) {
+        const message = entry.kind === 'settlement-transfer' ? '費用・人数・記録が別の端末で変更されました。最新の金額を確認してください。' : (entry.queuedAfterGuard || entry.precondition?.some(condition => condition.normalized)) ? '別の端末で共有データが変更されました。画面を開き直してください。' : '別の端末で精算情報が変更されました。画面を開き直してください。';
+        if (entry.kind !== 'settlement-transfer' && (entry.queuedAfterGuard || entry.precondition?.some(condition => condition.normalized))) {
           rejectedUpdate ||= '応募者や車の情報が変わったため、参加者の確定や関連する変更を共有できませんでした。名簿を確認し、抽選をやり直してください。';
           storage.write('rejectedUpdate', rejectedUpdate);
         }
@@ -200,7 +209,7 @@ export function createRoomSync({ store, storage, transport, clientId, clock, tim
           clearOutbox(entry.id);
           settleIntent(entry, false);
           applyRemote(remote || entry.baseSnapshot || {});
-          if (entry.precondition?.some(condition => condition.normalized)) { rejectedUpdate = '参加者の確定を共有できませんでした。名簿と通信状態を確認してください。'; storage.write('rejectedUpdate', rejectedUpdate); }
+          if (entry.kind !== 'settlement-transfer' && entry.precondition?.some(condition => condition.normalized)) { rejectedUpdate = '参加者の確定を共有できませんでした。名簿と通信状態を確認してください。'; storage.write('rejectedUpdate', rejectedUpdate); }
         }
         record(permanent ? 'rejected' : 'failed', permanent ? '共有保存を拒否、再送停止' : '共有データの保存に失敗', entry.patch);
         setStatus('error', permanent ? '保存を拒否、再送停止' : '保存失敗', error);
