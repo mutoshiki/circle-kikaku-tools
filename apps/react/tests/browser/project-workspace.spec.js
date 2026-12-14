@@ -509,7 +509,7 @@ test('all-tools debug sample is isolated and usable across project tools', async
   const samplePayment = page.locator('.settlement-car').filter({ hasText: '佐藤 花子車' });
   await expect(samplePayment.getByText('ガソリン代', { exact: true })).toBeVisible();
   await expect(samplePayment.getByText('車出し協力代', { exact: true })).toBeVisible();
-  await expect(samplePayment.getByText('運転手の集金分', { exact: true })).toHaveCount(0);
+  await expect(samplePayment.getByText('運転手の参加費を差し引く', { exact: true })).toHaveCount(0);
   await page.getByRole('tab', { name: '応募フォーム' }).click();
   await expect(page.locator('.form-maker-page')).toBeVisible();
   await expect(page.locator('.form-maker-page h1')).toHaveText('応募フォームを作成');

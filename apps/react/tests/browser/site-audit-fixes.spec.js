@@ -46,30 +46,7 @@ test('an unchanged applicant selection can be explicitly confirmed and persists 
   await expect(page.getByText('確定済み', { exact: true })).toBeVisible();
 });
 
-test('vehicle payout records persist through reload independently of collection', async ({ page }) => {
-  const initial = structuredClone(fixture);
-  initial.settlement.driverPaid = {};
-  initial.settlement.paid = {};
-  await page.addInitScript(room => {
-    const key = 'sanpo-react:v1:AUDIT-PAYOUT:room';
-    if (!localStorage.getItem(key)) localStorage.setItem(key, JSON.stringify(room));
-  }, initial);
-  await page.goto('/?room=AUDIT-PAYOUT&view=seisan');
-  const record = page.getByRole('button', { name: '仮参加者A車への支払いを記録', exact: true });
-  const undo = page.getByRole('button', { name: '仮参加者A車の支払い記録を取り消す', exact: true });
-  await expect(record).toBeVisible();
-  await record.click();
-  await expect(undo).toBeVisible();
-  await page.reload();
-  await expect(undo).toBeVisible();
-  const stored = await page.evaluate(() => JSON.parse(localStorage.getItem('sanpo-react:v1:AUDIT-PAYOUT:room')).settlement);
-  expect(Object.values(stored.driverPaidByParticipantId)).toContain(true);
-  expect(Object.values(stored.paidByParticipantId)).not.toContain(true);
-  await undo.click();
-  await expect(record).toBeVisible();
-  await page.reload();
-  await expect(record).toBeVisible();
-});
+test('vehicle payout records persist through reload independently of collection', async ({ page }) => {const initial=structuredClone(fixture);initial.settlement.driverPaid={};initial.settlement.paid={};await page.addInitScript(room=>{const key='sanpo-react:v1:AUDIT-PAYOUT:room';if(!localStorage.getItem(key))localStorage.setItem(key,JSON.stringify(room));},initial);await page.goto('/?room=AUDIT-PAYOUT&view=seisan');const car=page.locator('.settlement-car').first();await car.getByRole('button',{name:'支払いを記録',exact:true}).click();await page.reload();await expect(car.getByText(/受け渡し済み/)).toBeVisible();const stored=await page.evaluate(()=>JSON.parse(localStorage.getItem('sanpo-react:v1:AUDIT-PAYOUT:room')).settlement);expect(Object.values(stored.driverPaidByParticipantId)).toContain(true);expect(Object.values(stored.paidByParticipantId)).not.toContain(true);expect(Object.keys(stored.transferAccounts)).toHaveLength(1);await car.locator('.settlement-car-toggle').click();await car.getByRole('button',{name:'受け渡し履歴を確認'}).click();await page.getByRole('dialog',{name:/受け渡し記録/}).getByRole('button',{name:/の記録を取り消す/}).click();await page.reload();await expect(car.getByRole('button',{name:'支払いを記録',exact:true})).toBeVisible();});
 
 test('duplicate project names are numbered only in the list and open the matching project', async ({ page, context }) => {
   const projects = [

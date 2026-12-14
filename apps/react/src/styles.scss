@@ -189,7 +189,25 @@ body { margin: 0; font-family: 'IBM Plex Sans JP', 'IBM Plex Sans', sans-serif; 
 .settlement-car-total { display: flex; align-items: baseline; justify-content: flex-end; gap: layout.$spacing-02; min-inline-size: 0; @include carbon-type.type-style('label-01'); color: var(--cds-text-secondary); }
 .settlement-car-total strong { @include carbon-type.type-style('heading-03'); @include carbon-type.font-weight('regular'); color: var(--cds-text-primary); font-variant-numeric: tabular-nums; text-align: end; overflow-wrap: anywhere; }
 .settlement-car-amounts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: layout.$spacing-02 layout.$spacing-05; min-inline-size: 0; }
-.settlement-car-payment-status { display: flex; flex-wrap: wrap; align-items: center; gap: layout.$spacing-03 layout.$spacing-04; padding-block: layout.$spacing-03; }
+.settlement-car-payment-status { display: flex; flex-wrap: wrap; flex-direction: row-reverse; justify-content: space-between; align-items: center; gap: layout.$spacing-03 layout.$spacing-04; padding-block: layout.$spacing-02; }
+.settlement-car-payment-status[data-paid='true'] { flex-direction: row; }
+.settlement-summary-label { @include carbon-type.type-style('body-compact-01'); margin: 0; }
+.settlement-amount-line > span { @include carbon-type.type-style('body-compact-01'); color: var(--cds-text-secondary); }
+.settlement-overview-grid { inline-size: 100%; margin: 0; padding: 0; }
+.settlement-collection-summary { row-gap: layout.$spacing-04; }
+.settlement-totals { display: grid; gap: layout.$spacing-04; margin-block-end: layout.$spacing-05; }
+.settlement-totals > div, .settlement-cost-subtotal { display: flex; justify-content: space-between; gap: layout.$spacing-04; }
+.settlement-totals dt { flex: 1; }
+.settlement-totals dd { margin: 0; font-variant-numeric: tabular-nums; }
+.settlement-cost-subtotal { border-block-start: 1px solid var(--cds-border-subtle); padding-block-start: layout.$spacing-03; }
+.settlement-detail-label { @include carbon-type.type-style('label-01'); color: var(--cds-text-secondary); }
+.settlement-transfer-summary { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: layout.$spacing-03; }
+.settlement-transfer-summary > span { @include carbon-type.type-style('label-01'); color: var(--cds-text-secondary); }
+.settlement-transfer-summary > strong { @include carbon-type.type-style('body-compact-01'); }
+.settlement-transfer-event { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: layout.$spacing-03; padding-block: layout.$spacing-03; border-block-end: 1px solid var(--cds-border-subtle); }
+.settlement-section-heading > span { @include carbon-type.type-style('label-01'); color: var(--cds-text-secondary); }
+.settlement-car-total:has(small) { flex-wrap: wrap; }
+.settlement-car-total small { @include carbon-type.type-style('label-01'); flex-basis: 100%; text-align: end; }
 .settlement-car-payment-status > span { @include carbon-type.type-style('label-01'); flex: 0 0 auto; color: var(--cds-text-secondary); }
 .settlement-car-summary--single-amount .settlement-car-amounts { grid-template-columns: minmax(0, 1fr); }
 .settlement-car-amount-category { @include carbon-type.type-style('body-compact-01'); display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: baseline; gap: layout.$spacing-02; min-inline-size: 0; text-align: start; }
@@ -213,7 +231,7 @@ body { margin: 0; font-family: 'IBM Plex Sans JP', 'IBM Plex Sans', sans-serif; 
 .settlement-cost-adjustment { @include carbon-type.type-style('body-compact-01'); display: flex; justify-content: space-between; gap: layout.$spacing-04; color: var(--cds-text-secondary); }
 .settlement-cost-adjustment strong { @include carbon-type.type-style('body-compact-01'); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .settlement-cost-empty { @include carbon-type.type-style('body-compact-01'); margin: 0; color: var(--cds-text-secondary); }
-.settlement-collection-summary { display: grid; gap: layout.$spacing-01; min-inline-size: 0; }
+.settlement-collection-summary { display: grid; gap: layout.$spacing-04; min-inline-size: 0; }
 .settlement-collection-summary__progress { @include carbon-type.type-style('label-01'); display: flex; flex-wrap: wrap; column-gap: layout.$spacing-01; row-gap: layout.$spacing-01; margin-block-start: layout.$spacing-02; color: var(--cds-text-secondary); font-variant-numeric: tabular-nums; }
 .settlement-collection-summary__progress > span:not([aria-hidden='true']) { white-space: nowrap; }
 .settlement-collection-summary__header { @include carbon-type.type-style('body-compact-01'); display: flex; align-items: center; justify-content: space-between; gap: layout.$spacing-03; color: var(--cds-text-secondary); }
