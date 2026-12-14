@@ -196,6 +196,23 @@ test('production app, Firebase compatibility, manual distance guidance, and key 
     await editor.locator('.cds--modal-footer').getByRole('button', { name: '閉じる', exact: true }).click();
     await expect(editor).toHaveCount(0);
 
+    setSmokePhase('React recorded amount persistence and cancellation');
+    const paymentCar = page.locator('.settlement-car').filter({ has: page.locator('.settlement-car-name', { hasText: '仮参加者D車' }) });
+    const expectedPayment = (await paymentCar.locator('.settlement-car-total strong').textContent()).trim();
+    await paymentCar.getByRole('button', { name: '支払いを記録', exact: true }).click();
+    await expect(paymentCar.getByRole('button', { name: '記録を確認', exact: true })).toBeEnabled();
+    await expect(paymentCar.getByText(`受け渡し済み ${expectedPayment}`, { exact: true })).toBeVisible();
+    await page.reload();
+    await waitForSmokeRoomReady(page, updatedSmokeMarker);
+    await expect(paymentCar.getByText(`受け渡し済み ${expectedPayment}`, { exact: true })).toBeVisible();
+    await paymentCar.getByRole('button', { name: '記録を確認', exact: true }).click();
+    const receiptDialog = page.getByRole('dialog', { name: '仮参加者Dの受け渡し記録', exact: true });
+    await receiptDialog.getByRole('button', { name: `${expectedPayment}の記録を取り消す`, exact: true }).click();
+    await expect(paymentCar.getByRole('button', { name: '支払いを記録', exact: true })).toBeEnabled();
+    await page.reload();
+    await waitForSmokeRoomReady(page, updatedSmokeMarker);
+    await expect(paymentCar.getByText('未払い', { exact: true })).toBeVisible();
+
     setSmokePhase('React persistence reload');
     await page.reload();
     await waitForSmokeRoomReady(page, updatedSmokeMarker);
