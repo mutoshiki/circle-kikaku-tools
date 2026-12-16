@@ -10,6 +10,7 @@ import InitialEmptyState from './InitialEmptyState.jsx';
 import SectionHeading from './ui/SectionHeading.jsx';
 import useMediaQuery from '../hooks/useMediaQuery.js';
 import { applicantIdentity, classifyApplicantIdentityConflicts, hasLegacyParticipantSelectionEvidence } from '../services/applicant-identity.js';
+import { applicationResponsesUrl, parseApplicationFormUrl } from '../services/form-maker-workspace.js';
 import { cancelParticipantEdit } from '../services/participant-editor-session.js';
 
 function keepConfirmationTabWithinDialog(event) {
@@ -70,13 +71,15 @@ export default function Participants({ runtime, room, onNotice, onOpenCountOnlyS
   const resultSnapshot = useRef({ conditions: '', visibleCount: 0, total: 0 });
   const applicants = runtime.store.domain.applicants;
   const application = applicants.validApplicationSync(room.meta?.applicationSync) ? room.meta.applicationSync : null;
-  const publicFormUrl = (() => {
-    try {
-      const url = new URL(String(application?.formUrl || ''));
-      return url.protocol === 'https:' && url.hostname === 'docs.google.com' && /^\/forms\/d\/(?:e\/)?[A-Za-z0-9_-]+\/viewform\/?$/.test(url.pathname) ? url.href : '';
-    } catch { return ''; }
-  })();
+  const publicFormUrl = parseApplicationFormUrl(application?.formUrl);
+  const responsesUrl = eventType && !runtime.debugSample ? applicationResponsesUrl(application, runtime.roomId) : '';
+  const responsesAction = responsesUrl ? { label: 'Googleフォームの回答を開く', href: responsesUrl } : undefined;
   const entries = applicants.applicantEntries(application);
+  function formatApplicantMeta(applicant) {
+    const details = applicants.applicantMeta(applicant);
+    const lineDisplayName = eventType && typeof applicant.lineDisplayName === 'string' ? applicant.lineDisplayName.trim() : '';
+    return lineDisplayName ? `${details} ・ LINE表示名 ${lineDisplayName}` : details;
+  }
   const acceptedIds = new Set(entries.map(([key, applicant]) => applicantIdentity(room, key, applicant, applicants).id).filter(Boolean));
   const participantCount = Object.keys(room.participants).length;
   const initialEmpty = participantCount === 0 && !application;
@@ -113,7 +116,7 @@ export default function Participants({ runtime, room, onNotice, onOpenCountOnlyS
   const rows = [
     ...entries.map(([key, applicant]) => {
       const id = applicantIdentity(room, key, applicant, applicants).id;
-      return { key: `a:${key}`, responseKey: key, id, person: applicant, driver: applicant.canDrive, assignedDriver: !!(room.participants[id] && room.allocations.car.placements[id]?.driver), identityConflictTags: [...(conflictTagsByRowKey.get(`a:${key}`) || [])], detail: applicants.applicantMeta(applicant) };
+      return { key: `a:${key}`, responseKey: key, id, person: applicant, driver: applicant.canDrive, assignedDriver: !!(room.participants[id] && room.allocations.car.placements[id]?.driver), identityConflictTags: [...(conflictTagsByRowKey.get(`a:${key}`) || [])], detail: formatApplicantMeta(applicant) };
     }),
     ...manualIdentityRows.sort((a, b) => a.person.name.localeCompare(b.person.name, 'ja')).map(({ key, id, person }) => ({ key, id, person, driver: room.allocations.car.placements[id]?.driver, assignedDriver: !!room.allocations.car.placements[id]?.driver, identityConflictTags: [...(conflictTagsByRowKey.get(key) || [])], detail: applicants.participantMeta(person) })),
   ];
@@ -209,12 +212,14 @@ export default function Participants({ runtime, room, onNotice, onOpenCountOnlyS
       title={responseCount > 0 ? '応募者を読み込んでいます' : publicFormUrl ? '応募リンクを共有する' : '応募リンクを確認する'}
       description={responseCount > 0 ? 'フォームの回答をここに反映しています。' : publicFormUrl ? '応募リンクを送り、回答が届くのを待ちます。届いた回答から参加者を決められます。' : 'フォームは連携済みです。フォームメーカーの作成結果で応募リンクを確認してください。'}
       primaryAction={publicFormUrl && !(responseCount > 0) ? { label: '応募リンクをコピー', onClick: onCopyApplicationLink } : { label: '応募フォームを開く', onClick: onOpenApplicationForm }}
+      alternateAction={responsesAction}
       roomStatus={roomStatus}
     /> : initialEmpty ? <InitialEmptyState headingId="participants-initial-heading" title="参加者が登録されていません" description={formToolEnabled ? '応募フォームを作成するか、参加者を手動で追加できます。' : '名前を登録すると、車割・班割・精算に使えます。'} primaryAction={formToolEnabled ? { label: '応募フォームを作成', onClick: onOpenApplicationForm } : { label: '参加者を追加', buttonRef: participantStartRef, onClick: event => openRegistration(event.currentTarget) }} alternateAction={formToolEnabled ? { label: '参加者を手動で追加', buttonRef: participantStartRef, onClick: event => openRegistration(event.currentTarget) } : { label: '人数だけで精算', onClick: onOpenCountOnlySettlement }} tertiaryAction={formToolEnabled ? { label: '人数だけで精算', onClick: onOpenCountOnlySettlement } : undefined} roomStatus={roomStatus} />
       : noResponses ? <InitialEmptyState headingId="participants-initial-heading" title={responseCount === null ? '応募者数を確認できません' : responseCount > 0 ? '応募者を読み込んでいます' : '応募フォームへの回答はまだありません'} description={responseCount === null ? '回答状況は未確認です。フォーム連携の状態を確認してください。' : responseCount > 0 ? 'フォームの回答を参加者タブに反映しています。' : publicFormUrl ? '応募リンクを共有すると、届いた回答をここで確認できます。' : '応募フォームは連携済みですが、応募リンクを確認できません。'} primaryAction={publicFormUrl ? { label: '応募リンクをコピー', onClick: onCopyApplicationLink } : { label: '参加者を追加', buttonRef: participantStartRef, onClick: event => openRegistration(event.currentTarget) }} alternateAction={publicFormUrl ? { label: '参加者を追加', buttonRef: participantStartRef, onClick: event => openRegistration(event.currentTarget) } : undefined} roomStatus={roomStatus} /> : <>
     <SectionHeading className="section-heading" id="participants-heading" ref={participantsHeadingRef} titleTabIndex={-1}
       title={application ? <>{applicantCountIsUnknown ? '応募者数未確認' : `応募者 ${applicantCountToShow}人`}　参加者 <span>{participantCount}人</span></> : <>参加者 {participantCount}人</>}
       actions={<div className="inline-actions participant-heading-actions">
+        {responsesAction && <Button kind="ghost" size="sm" href={responsesAction.href} target="_blank" rel="noopener noreferrer">{responsesAction.label}</Button>}
         {confirmed && <Tag type="green" size="sm">確定済み</Tag>}
         {application && room.meta?.participantSelectionConfirmed === undefined && participantCount > 0 && <Button kind="ghost" size="sm" disabled={participantConfirmationPending} onClick={() => setConfirmSavedRosterOpen(true)}>{participantConfirmationPending ? '名簿を保存中…' : '現在の名簿を確認'}</Button>}
         {application && !confirmed && <Button kind="ghost" size="sm" onClick={startLottery}>{needsIdentityReview ? '抽選前に応募者を確認' : '参加者を抽選'}</Button>}
@@ -240,7 +245,7 @@ export default function Participants({ runtime, room, onNotice, onOpenCountOnlyS
         {identityConflicts.conflicts.map(conflict => <ContainedList key={`${conflict.type}:${conflict.participantId || conflict.nameKey}`} label={conflict.type === 'participant-id' ? '同じ参加者に結び付いた回答' : conflict.rows[0].person.name} kind="on-page">
           {conflict.rows.map(row => <ContainedListItem key={row.key} action={row.kind === 'participant' && <Button kind="ghost" size="sm" aria-label={`${row.person.name}の登録内容を編集`} onClick={event => edit(row.id, event.currentTarget)}>編集</Button>}>
             <strong>{row.kind === 'applicant' ? '応募フォームの回答' : '登録済みの参加者'}</strong>
-            <div>{row.person.name} · {row.kind === 'applicant' ? applicants.applicantMeta(row.person) : [applicants.participantMeta(row.person), room.allocations.car.placements[row.id]?.driver && '運転手'].filter(Boolean).join(' · ') || '詳細なし'}</div>
+            <div>{row.person.name} · {row.kind === 'applicant' ? formatApplicantMeta(row.person) : [applicants.participantMeta(row.person), room.allocations.car.placements[row.id]?.driver && '運転手'].filter(Boolean).join(' · ') || '詳細なし'}</div>
           </ContainedListItem>)}
         </ContainedList>)}
       </section>}

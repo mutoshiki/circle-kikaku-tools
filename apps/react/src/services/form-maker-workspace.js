@@ -1,3 +1,5 @@
+import { normalizeProjectEventType } from './project-entry.js';
+
 export const offlineFormMakerSession = Object.freeze({
   async prepare() { return { accepting: false, acceptanceMode: 'paused', previewOnly: true }; },
   async listJobs() { return []; },
@@ -20,15 +22,25 @@ export function parseApplicationFormUrl(formUrl) {
   } catch { return ''; }
 }
 
-export function createFormMakerWorkspaceProps({ runtime, room, active = true, onNotice = () => {}, onViewApplicants = () => {} }) {
+export function applicationResponsesUrl(application, roomId) {
+  const formId = application?.formId;
+  if (application?.projectId && application.projectId !== roomId) return '';
+  if (typeof formId !== 'string' || !/^[A-Za-z0-9_-]+$/.test(formId)) return '';
+  return `https://docs.google.com/forms/d/${formId}/edit#responses`;
+}
+
+export function createFormMakerWorkspaceProps({ runtime, room, eventType, active = true, onNotice = () => {}, onViewApplicants = () => {} }) {
   const debugSample = runtime.debugSample === true;
   const eventDate = String(room?.meta?.eventDate || room?.meta?.applicationSync?.eventDate || room?.eventDate || '');
   const linked = room?.meta?.applicationSync;
   const parsedFormUrl = parseApplicationFormUrl(linked?.formUrl);
+  const projectType = normalizeProjectEventType(eventType);
+  const deadline = room?.meta?.applicationDeadline || linked?.deadline || '';
   const project = Object.freeze({
     roomId: runtime.roomId,
     projectName: String(room?.roomName || '').trim(),
     eventDate,
+    ...(projectType ? { eventType: projectType, deadline } : {}),
     ...(debugSample ? {
       debugSample: true,
       sampleInput: {

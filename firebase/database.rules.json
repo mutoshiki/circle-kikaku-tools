@@ -215,6 +215,9 @@
                 "eventDate": {
                   ".validate": "newData.isString() && newData.val().length <= 40"
                 },
+                "eventType": {
+                  ".validate": "newData.isString() && (newData.val() == 'hike' || newData.val() == 'ski' || newData.val() == 'outing') && newData.parent().child('deadline').isString() && newData.parent().child('deadline').val().matches(/^[0-9]{4}-[0-9]{2}-[0-9]{2}$/)"
+                },
                 "deadline": {
                   ".validate": "newData.isString() && newData.val().length <= 40"
                 },

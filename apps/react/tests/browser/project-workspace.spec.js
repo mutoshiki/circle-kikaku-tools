@@ -5,6 +5,35 @@ import { createRoomStore } from '../../src/store/room-store.js';
 
 import { creationIntentKey } from '../../src/services/project-entry.js';
 
+for (const populated of [false, true]) {
+  test(`typed participant start exposes the source form responses (populated=${populated})`, async ({ page }, testInfo) => {
+    await page.emulateMedia({ colorScheme: testInfo.project.name.includes('mobile') ? 'dark' : 'light' });
+    const roomId = 'TYPED-FORM-RESPONSES';
+    const store = createRoomStore();
+    store.receiveApplicationMetadata({
+      kind: 'formApplicationSync', version: 2, projectId: roomId, formId: 'Synthetic-source-form',
+      formUrl: 'https://docs.google.com/forms/d/e/Synthetic-public-form/viewform', responseCount: populated ? 1 : 0,
+      applicants: populated ? { first: { name: 'テスト応募者', lineDisplayName: '山歩 テスト' } } : {},
+    });
+    await page.addInitScript(entries => {
+      for (const [key, value] of entries) localStorage.setItem(key, value);
+    }, [
+      [projectEventTypeCacheKey(roomId), 'ski'],
+      [workspaceCacheKey(roomId), JSON.stringify(createEventWorkspace('ski'))],
+      ['sanpo-react:v1:' + roomId + ':room', JSON.stringify(store.getSnapshot())],
+    ]);
+    await page.goto('/?room=' + roomId + '&view=participants');
+    const link = page.getByRole('link', { name: 'Googleフォームの回答を開く', exact: true });
+    await expect(link).toHaveAttribute('href', 'https://docs.google.com/forms/d/Synthetic-source-form/edit#responses');
+    await expect(link).toHaveAttribute('target', '_blank');
+    await link.focus();
+    await expect(link).toBeFocused();
+    if (populated) await expect(page.getByText(/LINE表示名 山歩 テスト/)).toBeVisible();
+    expect(await link.evaluate(element => Number.parseFloat(getComputedStyle(element).fontSize))).toBeGreaterThanOrEqual(14);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  });
+}
+
 async function reopenCustomProject(page) {
   const roomId = 'LEGACY-CUSTOM-PROJECT';
   await page.addInitScript(({ key, workspace }) => localStorage.setItem(key, JSON.stringify(workspace)), {

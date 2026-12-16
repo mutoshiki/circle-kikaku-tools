@@ -94,7 +94,7 @@ export function ExternalToolWorkspace({ toolId, runtime, room, eventType, onNoti
   if (toolId === 'application-form') {
     const linkedApplication = runtime.store.domain.applicants.validApplicationSync(room.meta?.applicationSync);
     return <>
-      <Suspense fallback={<div className="project-tool-loading" role="status"><InlineLoading description="フォームメーカーを読み込んでいます" /></div>}><FormMakerWorkspace {...createFormMakerWorkspaceProps({ runtime, room, active, onNotice, onViewApplicants })} /></Suspense>
+      <Suspense fallback={<div className="project-tool-loading" role="status"><InlineLoading description="フォームメーカーを読み込んでいます" /></div>}><FormMakerWorkspace {...createFormMakerWorkspaceProps({ runtime, room, eventType, active, onNotice, onViewApplicants })} /></Suspense>
       {!linkedApplication && (eventType
         ? <aside className="form-maker-manual-registration"><h2>すでに別のフォームで募集した場合</h2><Button kind="tertiary" onClick={onImportParticipants}>回答表から名前を貼り付ける</Button></aside>
         : onRegisterParticipants && <div className="form-maker-manual-registration"><p>応募フォームを使わない場合は、参加者を直接登録できます。</p><Button kind="ghost" onClick={onRegisterParticipants}>フォームを使わず参加者を登録</Button></div>)}
