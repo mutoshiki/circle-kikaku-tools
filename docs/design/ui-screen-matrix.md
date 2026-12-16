@@ -1,5 +1,16 @@
 # Integrated project screen and state matrix
 
+### 2026-12-16 project home
+
+| Screen and state | Owner and behavior | Verification |
+| --- | --- | --- |
+| Create and recent projects | `ProjectEntry.jsx` requires a project type for new projects and recruitment quick start. Browser-local recent entries show the saved type and most recently observed next-task status. Participant and count-only quick starts keep their direct destinations. | `project-workspace.spec.js`, `first-use.spec.js` cover required selection, three project types, interrupted creation, and existing shortcuts. |
+| New, loaded and unavailable project home | `ProjectHome.jsx` combines a project heading, one primary action and four work sections. Hike adds team allocation, the mountain plan and school-office handoff. Loading and initial read failure use `InitialEmptyState.jsx`. | `project-progress.test.mjs` covers new and loaded rooms by type, manual rosters, and unavailability. |
+| Recruitment, roster and settlement in progress | `project-progress.js` keeps applicant URL issuance and participant confirmation separate from posting and handoff. Settlement uses current transfer amounts and flags legacy records and unverified club funding. | `project-progress.test.mjs` covers generated URL, pending roster save and unresolved settlement records. |
+
+`project-workspace.spec.js` checks keyboard navigation from the home action to the application form, typed project links and browser history on Chromium and WebKit at 390×844 and 1280×900 in light and dark. The project heading renders at 28px and metadata at 14px. The rendered app stays within the viewport width. The Auth/RTDB Emulator case `project-event-type.spec.js` verifies a second client opening the typed home after an authenticated tabs write in the old workspace schema.
+| Spreadsheet registration from a typed project | `ProjectHome.jsx` offers a secondary action when no linked form exists. `Participants.jsx` opens `RegistrationModal.jsx` in paste mode and focuses the response-table field. Existing registration still opens in manual mode. | `registration.spec.js` covers the three project types and the linked-form boundary. `registration-input.test.mjs` covers duplicate-name handling. |
+
 ### 2026-12-13 site review follow-up
 
 | Screen and state | Owner and behavior | Verification |

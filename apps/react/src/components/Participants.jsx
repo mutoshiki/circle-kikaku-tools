@@ -30,7 +30,7 @@ function keepConfirmationTabWithinDialog(event) {
   }
 }
 
-export default function Participants({ runtime, room, onNotice, onOpenCountOnlySettlement, onOpenApplicationForm, onCopyApplicationLink, formToolEnabled = false, openRegistrationRequestId = null, onRegistrationRequestHandled, participantNavigationRequestId = 0, participantStartRef, roomStatus }) {
+export default function Participants({ runtime, room, onNotice, onOpenCountOnlySettlement, onOpenApplicationForm, onCopyApplicationLink, formToolEnabled = false, openRegistrationRequestId = null, registrationMethod, onRegistrationRequestHandled, participantNavigationRequestId = 0, participantStartRef, roomStatus }) {
   const handoffToken = useSyncExternalStore(runtime.handoffCapability?.subscribe || (() => () => {}), () => runtime.handoffCapability?.getSnapshot().token ?? runtime.handoffToken ?? '');
   const isMobile = useMediaQuery('(max-width: 671px)');
   const [search, setSearch] = useState('');
@@ -39,7 +39,7 @@ export default function Participants({ runtime, room, onNotice, onOpenCountOnlyS
   const [lotteryOpen, setLotteryOpen] = useState(false);
   const [identityReviewOpen, setIdentityReviewOpen] = useState(false);
   const identityReviewHeadingRef = useRef(null);
-  const [registering, setRegistering] = useState(false);
+  const [registrationMode, setRegistrationMode] = useState(null);
   const [editor, setEditor] = useState(null);
   const [pendingDelete, setPendingDelete] = useState(null);
   const [confirmSavedRosterOpen, setConfirmSavedRosterOpen] = useState(false);
@@ -61,7 +61,7 @@ export default function Participants({ runtime, room, onNotice, onOpenCountOnlyS
     lastHandledParticipantNavigation.current = participantNavigationRequestId;
     setLotteryOpen(false);
     setIdentityReviewOpen(false);
-    setRegistering(false);
+    setRegistrationMode(null);
     cancelParticipantEdit(runtime.store, editor);
     setEditor(null);
     setPendingDelete(null);
@@ -146,16 +146,16 @@ export default function Participants({ runtime, room, onNotice, onOpenCountOnlyS
     lastHandledRegistrationRequest.current = openRegistrationRequestId;
     if (!application) {
       registrationLauncherRef.current = participantStartRef?.current || participantsHeadingRef.current;
-      setRegistering(true);
+      setRegistrationMode(registrationMethod === 'spreadsheet' ? 'spreadsheet' : 'manual');
     }
     onRegistrationRequestHandled?.(openRegistrationRequestId);
-  }, [openRegistrationRequestId, onRegistrationRequestHandled, application, participantStartRef]);
+  }, [openRegistrationRequestId, onRegistrationRequestHandled, application, participantStartRef, registrationMethod]);
   function openRegistration(launcher = participantStartRef?.current) {
     registrationLauncherRef.current = launcher || participantsHeadingRef.current;
-    setRegistering(true);
+    setRegistrationMode('manual');
   }
   function closeRegistration(saved = false) {
-    setRegistering(false);
+    setRegistrationMode(null);
     window.requestAnimationFrame(() => {
       window.requestAnimationFrame(() => {
         const candidates = saved
@@ -252,7 +252,7 @@ export default function Participants({ runtime, room, onNotice, onOpenCountOnlyS
       </div>
     </section>}
     </>}
-    {registering && <RegistrationModal runtime={runtime} room={room} launcherButtonRef={registrationLauncherRef} onClose={closeRegistration} onNotice={onNotice} />}
+    {registrationMode && <RegistrationModal initialMethod={registrationMode} runtime={runtime} room={room} launcherButtonRef={registrationLauncherRef} onClose={closeRegistration} onNotice={onNotice} />}
     {editor && <ParticipantEditor runtime={runtime} session={editor} launcherButtonRef={modalLauncherRef} onClose={() => { const launcher = modalLauncherRef.current; setEditor(null); focusAfterClose(launcher); }} onNotice={onNotice} />}
     {pendingDelete && <Modal className="app-modal" open danger size="xs" closeButtonLabel="閉じる" launcherButtonRef={modalLauncherRef} modalHeading="参加者を削除しますか？" primaryButtonText="参加者を削除" secondaryButtonText="キャンセル" onKeyDownCapture={keepConfirmationTabWithinDialog} onRequestSubmit={remove} onRequestClose={closeDeleteConfirmation}><p>{pendingDelete.confirmationText}</p></Modal>}
     {confirmSavedRosterOpen && <Modal className="app-modal" open size="sm" closeButtonLabel="閉じる" modalHeading="保存済みの参加者を確認" primaryButtonText={confirmSavedRosterPending ? '保存中…' : 'この名簿を確定'} primaryButtonDisabled={confirmSavedRosterPending} secondaryButtonText="戻る" onRequestSubmit={async () => {

@@ -1,0 +1,75 @@
+import { parseApplicationFormUrl } from './form-maker-workspace.js';
+import { settlementTransfers } from './settlement-transfers.js';
+
+const numberOf = (items, predicate) => items.filter(predicate).length;
+
+function assignmentStatus(room, domain, type, participants) {
+  if (participants === 0) return '参加者の登録待ち';
+  const { waiting } = domain.canonical.projectAllocation(room, type);
+  return waiting.length ? `未割り当て ${waiting.length}人` : '割り当て済み';
+}
+
+function settlementStatus(room, domain, roomStatus, { data, state }) {
+  if (roomStatus?.pendingSettlementTransfer) return '受け渡しを共有保存中';
+  if (!data.cars.length && !Object.keys(room.settlement?.transferAccounts || {}).length) return '車の費用入力前';
+  const result = domain.settlement.calculateSettlement(data, state);
+  const transfers = settlementTransfers(room, domain);
+  const expenses = numberOf(transfers.drivers, row => !row.ready);
+  const collections = numberOf(transfers.collections, row => row.known && row.remaining !== 0);
+  const payments = numberOf(transfers.drivers, row => row.known && row.remaining !== 0);
+  const statuses = [];
+  if (expenses) statuses.push(`費用の確認が必要 ${expenses}台`);
+  if (!transfers.known) statuses.push('受け渡し記録に未確認あり');
+  if (transfers.archived.some(row => row.known && row.remaining !== 0)) statuses.push('対象外の受け渡しを確認');
+  if (!expenses && collections) statuses.push(`集金差額あり ${collections}人`);
+  if (!expenses && payments) statuses.push(`支払い差額あり ${payments}台`);
+  if (result.clubPaymentTotal !== 0) statuses.push('部費の受領状況は未確認');
+  return statuses.join(' · ') || '集金と支払いの記録が予定額と一致';
+}
+
+export function getProjectProgress({ room, domain, eventType, roomStatus }) {
+  if (!room || roomStatus?.hasLoadedRoom === false) return null;
+
+  const application = domain.applicants.validApplicationSync(room.meta?.applicationSync) ? room.meta.applicationSync : null;
+  const participants = Object.keys(room.participants || {}).length;
+  const confirmed = !roomStatus?.pendingParticipantConfirmation && room.meta?.participantSelectionConfirmed === true;
+  const numResponses = application?.responseCount;
+  const hasResponseCount = numResponses != null && Number.isSafeInteger(Number(numResponses)) && Number(numResponses) >= 0;
+  const recruitment = parseApplicationFormUrl(application?.formUrl)
+    ? ['応募URL発行済み', hasResponseCount ? `応募 ${numResponses}件` : '', '募集の投稿状況は未確認'].filter(Boolean).join(' · ')
+    : application ? '応募URLを確認できません' : participants ? '応募フォーム未連携' : '応募フォーム未作成';
+  const roster = roomStatus?.pendingParticipantConfirmation ? '参加者を共有保存中'
+    : confirmed ? `確定 ${participants}人 · 発表の投稿状況は未確認`
+      : participants ? `登録 ${participants}人${application ? ' · 確定状況を確認' : ''}`
+        : '参加者は未登録';
+  const car = assignmentStatus(room, domain, 'car', participants);
+  const settlementInput = domain.settlementInput(room);
+  const settlement = settlementStatus(room, domain, roomStatus, settlementInput);
+  const groups = [
+    { title: '募集', tasks: [{ tool: 'application-form', label: application ? '応募フォームを開く' : '応募フォームを作成', status: recruitment }] },
+    { title: '参加者を決める', tasks: [{ tool: 'participants', label: confirmed && application ? '参加者と発表文を確認' : '参加者を確認', status: roster }] },
+    { title: '当日の準備', tasks: [
+      { tool: 'car', label: '車割を確認', status: car },
+      ...(eventType === 'hike' ? [
+        { tool: 'team', label: '班割を確認', status: assignmentStatus(room, domain, 'team', participants) },
+        { tool: 'mountain-plan', label: '登山計画書を開く', status: '作成状況は未確認' },
+        { tool: 'submission-documents', label: '学務担当への引き継ぎを開く', status: '引き渡し状況は未確認' },
+      ] : []),
+    ] },
+    { title: '精算', tasks: [{ tool: 'settlement', label: '精算を開く', status: settlement }] },
+  ];
+  const [form, rosterTask, carTask, settlementTask] = groups.map(group => group.tasks[0]);
+  const { data, state } = settlementInput;
+  const hasSharedExpenses = data.cars.some(row => Object.keys(state.cars?.[row.name] || {}).length > 0);
+  const hasTransferRecords = Object.keys(room.settlement?.transferAccounts || {}).length > 0;
+  const next = (hasSharedExpenses || hasTransferRecords || domain.settlement.hasStandaloneSettlementCounts(state)) ? settlementTask
+    : !participants && !application ? form
+      : !participants || (application && !confirmed) ? rosterTask
+        : car !== '割り当て済み' ? carTask
+          : eventType === 'hike' && groups[2].tasks[1].status !== '割り当て済み' ? groups[2].tasks[1]
+            : settlementTask;
+
+  const summary = next.tool === 'car' ? `車割 · ${next.status}`
+    : next.tool === 'team' ? `班割 · ${next.status}` : next.status;
+  return { groups, next, summary };
+}

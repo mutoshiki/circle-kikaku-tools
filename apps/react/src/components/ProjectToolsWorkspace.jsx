@@ -14,7 +14,7 @@ const release = 'https://github.com/mutoshiki/sampokai-submission-builder/releas
 const FormMakerWorkspace = lazy(loadFormMakerWorkspace);
 const MountainPlanWorkspace = lazy(loadMountainPlanWorkspace);
 
-export function ToolManager({ workspaceSnapshot, workspaceSync, highlightedToolId = null, onReturnToProject = () => {} }) {
+export function ToolManager({ workspaceSnapshot, workspaceSync, hasProjectHome = false, highlightedToolId = null, onReturnToProject = () => {} }) {
   const [message, setMessage] = useState('');
   const [saving, setSaving] = useState(false);
   const [reordering, setReordering] = useState(false);
@@ -52,13 +52,13 @@ export function ToolManager({ workspaceSnapshot, workspaceSync, highlightedToolI
   const orderedTools = workspace.tabOrder.map(id => tools.find(tool => tool.id === id)).filter(Boolean);
 
   return <section className="project-tools-workspace" aria-labelledby="tab-editor-heading" aria-busy={saving}>
-    <SectionHeading ref={headingRef} titleTabIndex={-1} className="project-tools-workspace__heading" id="tab-editor-heading" title="タブを編集" actions={hasVisibleTool ? <Button kind="ghost" size="sm" disabled={saving} onClick={onReturnToProject}>企画へ戻る</Button> : null} />
+    <SectionHeading ref={headingRef} titleTabIndex={-1} className="project-tools-workspace__heading" id="tab-editor-heading" title="タブを編集" actions={hasVisibleTool || hasProjectHome ? <Button kind="ghost" size="sm" disabled={saving} onClick={onReturnToProject}>企画へ戻る</Button> : null} />
     {message && <InlineNotification kind="error" title={message} hideCloseButton />}
     {workspaceSnapshot.status === 'loading' && <div className="project-tool-loading" role="status"><InlineLoading description="タブを読み込んでいます" /></div>}
     {workspaceSnapshot.status === 'error' && <InlineNotification kind="error" title="タブを読み込めませんでした" subtitle="通信状態を確認してください。" hideCloseButton />}
     {ready && <div className="project-tools-manager">
       <h3 id="tab-editor-list-heading">表示するタブ</h3>
-      {!hasVisibleTool && <p role="status">企画画面に戻るには、表示するタブを1つ以上選んでください。</p>}
+      {!hasVisibleTool && !hasProjectHome && <p role="status">企画画面に戻るには、表示するタブを1つ以上選んでください。</p>}
       {(orderedTools.length > 1 || reordering) && <Button kind="ghost" size="sm" aria-expanded={reordering} aria-controls="tab-editor-list" onClick={() => setReordering(value => !value)}>{reordering ? '順番の変更を終える' : '順番を変更'}</Button>}
       <fieldset className="project-tools-manager__group" aria-labelledby="tab-editor-list-heading" disabled={saving}>
         <ul id="tab-editor-list" className="project-tools-manager__list">

@@ -11,8 +11,9 @@ function isHttpUrl(value) {
   catch { return false; }
 }
 
-export default function RegistrationModal({ runtime, room, launcherButtonRef, onClose, onNotice }) {
-  const [method, setMethod] = useState('manual');
+export default function RegistrationModal({ runtime, room, launcherButtonRef, onClose, onNotice, initialMethod = 'manual' }) {
+  const startsOnSpreadsheet = initialMethod === 'spreadsheet';
+  const [method, setMethod] = useState(startsOnSpreadsheet ? 'spreadsheet' : 'manual');
   const [namesText, setNamesText] = useState('');
   const [sheet, setSheet] = useState('');
   const [displayNames, setDisplayNames] = useState({});
@@ -77,7 +78,7 @@ export default function RegistrationModal({ runtime, room, launcherButtonRef, on
 
   return <Modal className="app-modal registration-modal" open hasScrollingContent modalHeading="参加者を登録" size="md" launcherButtonRef={launcherButtonRef}
     closeButtonLabel="閉じる" primaryButtonText="参加者を登録" secondaryButtonText="キャンセル" onRequestSubmit={submit}
-    onRequestClose={() => onClose(false)} preventCloseOnClickOutside selectorPrimaryFocus="#registration-mode-manual">
+    onRequestClose={() => onClose(false)} preventCloseOnClickOutside selectorPrimaryFocus={startsOnSpreadsheet ? '#registration-sheet' : '#registration-mode-manual'}>
     <div className="form-stack registration-modal__content" onKeyDownCapture={event => {
       if (event.key === 'Escape' && (event.isComposing || composing)) { event.preventDefault(); event.stopPropagation(); }
     }}>
@@ -116,7 +117,7 @@ export default function RegistrationModal({ runtime, room, launcherButtonRef, on
         </Accordion>}
       </> : <>
         <TextArea ref={sheetRef} id="registration-sheet" labelText="回答表"
-          helperText="スプレッドシートの見出し行と回答を、一緒にコピーして貼り付けてください。名前の列は必須です。学年・学籍番号・車出しは、列があれば読み取ります。"
+          helperText="見出しが「氏名」または「名前」の列を、見出しと必要な回答行ごとコピーして貼り付けてください。名前の列だけで登録できます。"
           invalid={!!currentError} invalidText={currentError} value={sheet}
           onChange={event => { updateField('spreadsheet', setSheet, event.target.value); setDisplayNames({}); }}
           onCompositionStart={() => setComposing(true)} onCompositionEnd={() => setComposing(false)} rows={5} />
@@ -132,8 +133,8 @@ export default function RegistrationModal({ runtime, room, launcherButtonRef, on
           expanded={showSpreadsheetDetails} onToggleDetails={() => setShowSpreadsheetDetails(value => !value)} />}
         <Accordion>
           <AccordionItem title="貼り付け方を見る">
-            <p>応募フォームの管理画面で「回答」を開き、Googleフォームの回答画面から、回答先のスプレッドシートを開いてください。</p>
-            <p>回答先のスプレッドシートで、名前、学年または学籍番号、車出しの有無の見出しと回答を一緒にコピーしてください。列の順番は自由です。</p>
+            <p>Googleフォームの編集画面で「回答」を開き、右上のスプレッドシートのアイコンを選びます。</p>
+            <p>学年・学籍番号・車出しも登録する場合は、必要な列を見出しごと含めてください。</p>
           </AccordionItem>
         </Accordion>
       </>}

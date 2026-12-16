@@ -88,6 +88,7 @@ export async function createFirebaseTransport({ config, roomId, emulator, stagin
   catch (error) { await appSdk.deleteApp(app); throw error; }
   const room = dbSdk.ref(db, `rooms/${roomId}`);
   const workspace = dbSdk.ref(db, `projectWorkspacesV1/${roomId}`);
+  const projectEventType = dbSdk.ref(db, `projectEventTypesV1/${roomId}`);
   let offset = 0;
   let aligned = false;
   const stopClock = dbSdk.onValue(dbSdk.ref(db, '.info/serverTimeOffset'), snapshot => { offset = Number(snapshot.val() || 0); aligned = true; });
@@ -116,6 +117,17 @@ export async function createFirebaseTransport({ config, roomId, emulator, stagin
       if (disposed) throw new Error('Transport is disposed');
       const result = await dbSdk.runTransaction(workspace, updater, { applyLocally: false });
       return { committed: result.committed, value: result.snapshot.val() };
+    },
+    subscribeProjectEventType(listener, onError) {
+      if (disposed) throw new Error('Transport is disposed');
+      const stop = dbSdk.onValue(projectEventType, snapshot => listener(snapshot.val()), onError);
+      subscriptions.add(stop);
+      return () => { stop(); subscriptions.delete(stop); };
+    },
+    async ensureProjectEventType(value) {
+      if (disposed) throw new Error('Transport is disposed');
+      // The write rule protects the established value and allows retries with the same value.
+      await dbSdk.set(projectEventType, value);
     },
     async reserveApplicationFormLink(targetRoomId, reservation) {
       if (disposed || targetRoomId !== roomId) throw new Error('応募フォームを作成する企画を確認できません。企画画面を開き直してください。');

@@ -16,6 +16,7 @@ for (const flow of starts) {
     await page.goto(href);
     await expect(page.getByRole('heading', { name: flow.label, exact: true })).toBeVisible();
     await expect(page.getByRole('button', { name: '使うタブを変更' })).toHaveCount(0);
+    if (flow.start === 'application') await page.locator('label[for="project-type-outing"]').click();
     if (flow.start !== 'settlement') await page.getByRole('textbox', { name: '企画名（任意）' }).fill(`初回導線 ${flow.start}`);
     await page.getByRole('button', { name: flow.submit, exact: true }).click();
     await expect(page.getByRole('tab', { name: flow.route === 'seisan' ? '精算' : flow.route === 'application-form' ? '応募フォーム' : '参加者', exact: true })).toHaveAttribute('aria-selected', 'true');
@@ -31,6 +32,8 @@ for (const flow of starts) {
       await page.getByRole('button', { name: '精算方法を変更' }).click();
       await expect(page.getByRole('radio', { name: '人数だけで精算', exact: true })).toBeChecked();
     } else {
+      await expect(page.getByRole('tab', { name: '企画ホーム' })).toBeVisible();
+      await expect(page.getByRole('tab', { name: '班割' })).toHaveCount(0);
       await expect(page.getByRole('form', { name: '応募フォームの作成' })).toBeVisible();
       await expect(page.getByRole('button', { name: '応募フォームを作成', exact: true })).toBeVisible();
     }

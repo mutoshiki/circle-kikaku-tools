@@ -1,5 +1,13 @@
 # React UI typography and spacing contract
 
+### 2026-12-16 response spreadsheet registration
+
+| Modal and state | Viewport / theme | Interaction and evidence |
+| --- | --- | --- |
+| Open from a typed project home with no linked form | Browser coverage in `registration.spec.js` | Enter on the home action opens the existing registration dialog in paste mode. The response table receives initial focus. |
+| Name header and populated preview | Browser coverage in `registration.spec.js` | A header and two fictitious name rows can be previewed, registered and read in the participant roster. |
+| Manual registration and ambiguous spreadsheet input | Existing `registration.spec.js` and `registration-input.test.mjs` coverage | The ordinary launch uses the manual method. Duplicate names still require explicit resolution before save. |
+
 ### 2026-12-10 sample projects modal
 
 The sample-project modal presents two prepared ordinary rooms, one form-linked and one manually registered. It explains that names and costs are fictional, the links open in new tabs, and edits are shared. The Carbon `heading-compact-01` title rendered at 14px/600/approximately 18px; body copy rendered at 14px/400/20px with 0.16px letter spacing. Chromium and WebKit tests covered 390×667 and 1280×900 in light/dark themes, initial link focus, link activation, Escape and focus return, modal scrolling, and no horizontal overflow. Test evidence: `sample-projects.spec.js`, 4/4 passed. In the WebKit test profile, sequential Tab skipped anchors; both links were individually focused and activated with Enter. Tab/Shift+Tab between links was verified in Chromium. Physical devices, manual zoom, screen-reader output, and actual Safari keyboard-navigation preferences were not tested.

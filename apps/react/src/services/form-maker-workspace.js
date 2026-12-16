@@ -13,16 +13,18 @@ function subtractDays(value, days) {
   return date.toISOString().slice(0, 10);
 }
 
+export function parseApplicationFormUrl(formUrl) {
+  try {
+    const url = new URL(String(formUrl || ''));
+    return url.protocol === 'https:' && url.hostname === 'docs.google.com' && /^\/forms\/d\/(?:e\/)?[A-Za-z0-9_-]+\/viewform\/?$/.test(url.pathname) ? url.href : '';
+  } catch { return ''; }
+}
+
 export function createFormMakerWorkspaceProps({ runtime, room, active = true, onNotice = () => {}, onViewApplicants = () => {} }) {
   const debugSample = runtime.debugSample === true;
   const eventDate = String(room?.meta?.eventDate || room?.meta?.applicationSync?.eventDate || room?.eventDate || '');
   const linked = room?.meta?.applicationSync;
-  const parsedFormUrl = (() => {
-    try {
-      const url = new URL(String(linked?.formUrl || ''));
-      return url.protocol === 'https:' && url.hostname === 'docs.google.com' && /^\/forms\/d\/(?:e\/)?[A-Za-z0-9_-]+\/viewform\/?$/.test(url.pathname) ? url.href : '';
-    } catch { return ''; }
-  })();
+  const parsedFormUrl = parseApplicationFormUrl(linked?.formUrl);
   const project = Object.freeze({
     roomId: runtime.roomId,
     projectName: String(room?.roomName || '').trim(),
