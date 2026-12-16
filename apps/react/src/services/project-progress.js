@@ -1,5 +1,6 @@
 import { parseApplicationFormUrl } from './form-maker-workspace.js';
 import { settlementTransfers } from './settlement-transfers.js';
+import { settlementFunding } from './settlement-funding.js';
 
 const numberOf = (items, predicate) => items.filter(predicate).length;
 
@@ -9,9 +10,9 @@ function assignmentStatus(room, domain, type, participants) {
   return waiting.length ? `未割り当て ${waiting.length}人` : '割り当て済み';
 }
 
-function settlementStatus(room, domain, roomStatus, { data, state }) {
+function settlementStatus(room, domain, roomStatus, { data, state }, eventType) {
   if (roomStatus?.pendingSettlementTransfer) return '受け渡しを共有保存中';
-  if (!data.cars.length && !Object.keys(room.settlement?.transferAccounts || {}).length) return '車の費用入力前';
+  if (!data.cars.length && !room.settlement?.funding && !Object.keys(room.settlement?.transferAccounts || {}).length) return '車の費用入力前';
   const result = domain.settlement.calculateSettlement(data, state);
   const transfers = settlementTransfers(room, domain);
   const expenses = numberOf(transfers.drivers, row => !row.ready);
@@ -21,9 +22,21 @@ function settlementStatus(room, domain, roomStatus, { data, state }) {
   if (expenses) statuses.push(`費用の確認が必要 ${expenses}台`);
   if (!transfers.known) statuses.push('受け渡し記録に未確認あり');
   if (transfers.archived.some(row => row.known && row.remaining !== 0)) statuses.push('対象外の受け渡しを確認');
-  if (!expenses && collections) statuses.push(`集金差額あり ${collections}人`);
-  if (!expenses && payments) statuses.push(`支払い差額あり ${payments}台`);
-  if (result.clubPaymentTotal !== 0) statuses.push('部費の受領状況は未確認');
+  const funding = eventType && !result.isStandaloneSettlement && !room.settlement?.standalone?.enabled
+    ? settlementFunding(room, domain) : null;
+  if (funding) {
+    if (!funding.valid) statuses.push('部費の記録を確認');
+    if (!expenses && !funding.approvalCurrent) statuses.push(funding.approvalRecorded ? '費用を再確認する' : '費用と精算額を確認する');
+    if (funding.approvalCurrent && collections) statuses.push(`集金・返金の確認が残り ${collections}人`);
+    if (funding.valid && funding.remaining < 0) statuses.push('部費の受取額と必要額の差を確認');
+    else if (funding.valid && funding.remaining > 0) statuses.push(funding.requestCurrent ? '部費の受け取り待ち' : '部費が未受領');
+    if (funding.approvalCurrent && payments) statuses.push(`運転手との受け渡しが残り ${payments}台`);
+    if (funding.approvalCurrent && funding.complete && transfers.complete && !statuses.length) return '精算完了';
+  } else {
+    if (!expenses && collections) statuses.push(`集金差額あり ${collections}人`);
+    if (!expenses && payments) statuses.push(`支払い差額あり ${payments}台`);
+    if (result.clubPaymentTotal !== 0) statuses.push('部費の受領状況は未確認');
+  }
   return statuses.join(' · ') || '集金と支払いの記録が予定額と一致';
 }
 
@@ -45,7 +58,7 @@ export function getProjectProgress({ room, domain, eventType, roomStatus }) {
         : '参加者は未登録';
   const car = assignmentStatus(room, domain, 'car', participants);
   const settlementInput = domain.settlementInput(room);
-  const settlement = settlementStatus(room, domain, roomStatus, settlementInput);
+  const settlement = settlementStatus(room, domain, roomStatus, settlementInput, eventType);
   const groups = [
     { title: '募集', tasks: [{ tool: 'application-form', label: application ? '応募フォームを開く' : '応募フォームを作る', status: recruitment }] },
     { title: '参加者を決める', tasks: [{ tool: 'participants', label: confirmed && application ? '参加者と発表文を確認' : '参加者を確認', status: roster }] },
@@ -62,7 +75,7 @@ export function getProjectProgress({ room, domain, eventType, roomStatus }) {
   const [form, rosterTask, carTask, settlementTask] = groups.map(group => group.tasks[0]);
   const { data, state } = settlementInput;
   const hasSharedExpenses = data.cars.some(row => Object.keys(state.cars?.[row.name] || {}).length > 0);
-  const hasTransferRecords = Object.keys(room.settlement?.transferAccounts || {}).length > 0;
+  const hasTransferRecords = Boolean(room.settlement?.funding) || Object.keys(room.settlement?.transferAccounts || {}).length > 0;
   const next = (hasSharedExpenses || hasTransferRecords || domain.settlement.hasStandaloneSettlementCounts(state)) ? settlementTask
     : !participants && !confirmed && !roomStatus?.pendingParticipantConfirmation && (!applicationUrl || !hasResponseCount || Number(numResponses) === 0) ? form
       : !participants || (application && !confirmed) ? rosterTask

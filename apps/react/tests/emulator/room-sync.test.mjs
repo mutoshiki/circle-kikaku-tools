@@ -690,3 +690,35 @@ test('receipt held in flight is rejected when another SDK client changes the cal
  const roomId='TRANSFERSTALE01';const initial=createRoomStore({initial:fixture}).getSnapshot();await seed(roomId,initial);let release;const gate=new Promise(resolve=>{release=resolve;});const transport=await createFirebaseTransport({config,roomId,emulator});const store=createRoomStore({initial,clock:transport.clock});const storage=memoryStorage();const delayed={...transport,async transaction(updater){await gate;return transport.transaction(updater);}};const sync=createRoomSync({store,storage,transport:delayed,clock:transport.clock,clientId:'transfer-held',legacyLoadWrites:false});const b=await client(roomId,'transfer-cost');
  try{sync.start();await observe(sync,s=>s.kind==='connected');const view=transferView(store.getSnapshot(),store.domain,'driver','仮参加者D');const i=prepareTransfer(store,view),done=sync.waitForIntent(i.sequence);const {state}=b.store.domain.settlementInput(b.store.getSnapshot());state.rounding='10';b.store.command('settlement',{state});await b.sync.flush();release();await sync.flush();assert.equal(await done,false);assert.equal(transferView(await read(roomId),store.domain,'driver','仮参加者D').actual,0);assert.equal(sync.getSnapshot().pendingSettlementTransfer,false);}finally{release();sync.dispose();await transport.dispose();await b.dispose();await seed(roomId,null);}
 });
+
+import { saveSettlementFunding, settlementFunding } from '../../src/services/settlement-funding.js';
+test('shared funding approval, request and corrected receipt use independent current state on RTDB', { timeout: 30000 }, async () => {
+  const roomId = 'FUNDINGEMULATOR01';
+  await seed(roomId, createRoomStore({ initial: fixture }).getSnapshot());
+  const first = await client(roomId, 'funding-first');
+  const second = await client(roomId, 'funding-second');
+  const view = ({ store }) => settlementFunding(store.getSnapshot(), store.domain);
+  try {
+    await saveSettlementFunding(first, view(first), { action: 'approve' });
+    await observe(second.sync, () => view(second).approvalCurrent);
+    await saveSettlementFunding(second, view(second), { action: 'request' });
+    await observe(first.sync, () => view(first).requestCurrent);
+    assert.equal(view(first).received, 0);
+    const amount = view(first).planned;
+    await saveSettlementFunding(first, view(first), { action: 'receive', amount });
+    await observe(second.sync, () => view(second).complete);
+    const { state } = second.store.domain.settlementInput(second.store.getSnapshot());
+    state.cars['仮参加者D'].dist = '150';
+    second.store.command('settlement', { state });
+    await second.sync.flush();
+    await observe(first.sync, () => !view(first).approvalCurrent);
+    assert.equal(view(first).requestCurrent, false);
+    assert.equal(view(first).received, amount);
+    await saveSettlementFunding(first, view(first), { action: 'receive', amount: 0 });
+    await observe(second.sync, () => view(second).received === 0);
+    assert.deepEqual(view(second).receiptHistory.map(receipt => receipt.amount), [0, amount]);
+  } finally {
+    await Promise.all([first.dispose(), second.dispose()]);
+    await seed(roomId, null);
+  }
+});

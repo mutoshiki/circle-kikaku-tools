@@ -6,14 +6,14 @@ export const transferAction = view => !view.known ? '記録金額を確認' : vi
   : view.kind === 'collection' ? view.remaining < 0 ? '返金を記録' : view.actual ? '追加集金を記録' : '集金を記録'
     : view.remaining < 0 ? '受け取りを記録' : view.actual ? '追加支払いを記録' : '支払いを記録';
 
-export default function TransferDialog({ view, saving, pending, onRetry, error, onSave, onClose, launcherButtonRef }) {
+export default function TransferDialog({ view, saving, pending, onRetry, error, onSave, onClose, launcherButtonRef, approvalRequired = false }) {
   const [correcting, setCorrecting] = useState(!view.known);
   const [amount, setAmount] = useState('');
   const parsed = Number(amount);
   const valid = amount.trim() !== '' && Number.isSafeInteger(parsed);
   return <Modal open={true} size="sm" hasScrollingContent modalHeading={`${view.name}の受け渡し記録`}
     selectorPrimaryFocus={correcting ? "#transfer-actual" : ".settlement-transfer-correct"} closeButtonLabel="閉じる" primaryButtonText={saving ? '保存中…' : correcting ? '金額を確認して保存' : transferAction(view)}
-    primaryButtonDisabled={saving || pending || !view.validTarget || (correcting ? !valid : view.remaining === 0 || !view.ready)}
+    primaryButtonDisabled={saving || pending || !view.validTarget || (correcting ? !valid : view.remaining === 0 || !view.ready || approvalRequired)}
     secondaryButtonText="閉じる" onRequestClose={() => !saving && onClose()} onSecondarySubmit={() => !saving && onClose()}
     onRequestSubmit={() => onSave(correcting ? { confirmActual: parsed } : {})} launcherButtonRef={launcherButtonRef}>
     <dl className="settlement-totals">
@@ -22,6 +22,7 @@ export default function TransferDialog({ view, saving, pending, onRetry, error, 
       {view.known && <div><dt>残りの受け渡し</dt><dd>{money(view.remaining)}</dd></div>}
     </dl>
     {!view.validTarget && <InlineNotification kind="error" title="対象者を区別できません" subtitle={view.invalidReason || "名簿と車割を確認してください。"} hideCloseButton />}
+    {!correcting && approvalRequired && <p>新しい受け渡しを記録する前に、費用と精算額を確認してください。</p>}
     {correcting ? <>
       <p>実際に受け渡した合計額を確認して入力してください。以前のチェックから金額は推測できません。</p>
       <NumberInput id="transfer-actual" label="受け渡し済み額（円）" allowEmpty hideSteppers min={-Number.MAX_SAFE_INTEGER} max={Number.MAX_SAFE_INTEGER} step={1} value={amount}

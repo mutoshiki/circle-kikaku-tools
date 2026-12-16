@@ -3,6 +3,9 @@ import assert from 'node:assert/strict';
 import { createDomain } from '../src/domain/index.js';
 import { fixture } from './reference.mjs';
 import { getProjectProgress } from '../src/services/project-progress.js';
+import { createRoomStore } from '../src/store/room-store.js';
+import { prepareSettlementFunding, settlementFunding } from '../src/services/settlement-funding.js';
+import { prepareTransfer, settlementTransfers, transferView } from '../src/services/settlement-transfers.js';
 
 const domain = createDomain();
 const room = domain.canonical.emptyRoom();
@@ -47,7 +50,27 @@ test('legacy transfer marks and planned club funding require separate confirmati
   const progress = read({ room: loaded, eventType: 'hike' });
   assert.equal(progress.next.tool, 'settlement');
   assert.match(progress.summary, /受け渡し記録に未確認あり/);
-  assert.match(progress.summary, /部費の受領状況は未確認/);
+  assert.match(progress.summary, /部費が未受領/);
+});
+
+test('project home stays open for later funds after recorded transfers and finishes after receipt', () => {
+  const store = createRoomStore({ initial: structuredClone(fixture) });
+  const progress = () => read({ room: store.getSnapshot(), eventType: 'hike' });
+  const saveFunding = (action, amount) => prepareSettlementFunding(store, settlementFunding(store.getSnapshot(), store.domain), { action, amount });
+  const planned = settlementFunding(store.getSnapshot(), store.domain).planned;
+  assert.ok(planned > 0);
+  saveFunding('approve');
+  const transfers = settlementTransfers(store.getSnapshot(), store.domain);
+  for (const { kind, name, planned, known, remaining } of [...transfers.collections, ...transfers.drivers]) {
+    if (known && remaining === 0) continue;
+    prepareTransfer(store, transferView(store.getSnapshot(), store.domain, kind, name), { confirmActual: planned });
+  }
+  assert.equal(settlementTransfers(store.getSnapshot(), store.domain).complete, true);
+  saveFunding('request');
+  assert.equal(progress().summary, '部費の受け取り待ち');
+  assert.equal(progress().next.tool, 'settlement');
+  saveFunding('receive', planned);
+  assert.equal(progress().summary, '精算完了');
 });
 
 test('a linked form with no responses prioritizes distributing its public link', () => {

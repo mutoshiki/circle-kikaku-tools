@@ -1,0 +1,132 @@
+import { test, expect } from '@playwright/test';
+import { createEventWorkspace, projectEventTypeCacheKey, workspaceCacheKey } from '../../src/services/project-workspace.js';
+import { createNormalLotteryRoom, normalDriverNames } from '../helpers/normal-lottery-room.mjs';
+import { collectionDialog, collect } from './transfer-actions.js';
+
+test('a ski organizer can resume a project waiting for club funds and finish settlement', async ({ page: index, context }) => {
+  const projectName = '架空のスキー企画';
+  const driver = '架空 運転手';
+  const passenger = '架空 参加者';
+  await context.addInitScript(() => {
+    let copied = '';
+    Object.defineProperty(navigator, 'clipboard', {
+      configurable: true,
+      value: { async writeText(value) { copied = value; }, async readText() { return copied; } },
+    });
+  });
+
+  await index.goto('/');
+  const creation = index.waitForEvent('popup');
+  await index.getByRole('link', { name: '新しい企画を作成', exact: true }).click();
+  const page = await creation;
+  await page.getByRole('textbox', { name: '企画名（任意）' }).fill(projectName);
+  await page.locator('label[for="project-type-ski"]').click();
+  await page.getByRole('button', { name: '企画を作成', exact: true }).click();
+  await expect(page).toHaveURL(/[?&]room=[A-Z0-9]{8}/);
+  const projectUrl = new URL(page.url());
+  const roomId = projectUrl.searchParams.get('room');
+  expect(roomId).toMatch(/^[A-Z0-9]{8}$/);
+
+  await page.getByRole('button', { name: '回答表から名前を貼り付ける' }).click();
+  const importDialog = page.getByRole('dialog', { name: '参加者を登録' });
+  await importDialog.getByRole('textbox', { name: '回答表', exact: true }).fill('氏名\t学年\t車出し\n' + driver + '\t3\t可\n' + passenger + '\t2\tいいえ');
+  await importDialog.getByRole('button', { name: '読み取り結果を確認' }).click();
+  await expect(importDialog.getByText(driver, { exact: true })).toBeVisible();
+  await expect(importDialog.getByText(passenger, { exact: true })).toBeVisible();
+  await importDialog.getByRole('button', { name: '参加者を登録', exact: true }).click();
+  await page.getByRole('link', { name: '企画ホームへ' }).click();
+  await page.getByRole('button', { name: '車割を確認', exact: true }).click();
+  await page.getByRole('button', { name: 'ランダムに割り当てる', exact: true }).click();
+  await page.getByRole('dialog').getByRole('button', { name: '割り当てる', exact: true }).click();
+  await expect(page.getByText('全員割り当て済み', { exact: true })).toBeVisible();
+
+  await page.getByRole('link', { name: '企画ホームへ' }).click();
+  await page.getByRole('button', { name: '精算を開く', exact: true }).click();
+  await page.getByRole('button', { name: /の費用を入力$/ }).first().click();
+  const expense = page.getByRole('dialog');
+  await expense.getByRole('button', { name: /ガソリン代の計算条件を(?:入力|編集)/ }).click();
+  await expense.getByLabel('移動距離（km）').fill('100');
+  await expense.getByLabel('燃費（km/L）').fill('10');
+  await expense.getByLabel('ガソリン単価（円/L）').fill('200');
+  await expense.getByRole('button', { name: '保存', exact: true }).click();
+  await expense.getByRole('button', { name: '新しい費用を追加' }).click();
+  await expense.getByLabel('費用名').fill('架空の駐車場代');
+  await expense.getByLabel('金額（円）').fill('1200');
+  await expense.getByRole('radio', { name: '部費', exact: true }).check({ force: true });
+  await expense.getByRole('button', { name: '保存', exact: true }).click();
+  await expense.locator('.cds--modal-footer').getByRole('button', { name: '閉じる', exact: true }).click();
+
+  await page.getByRole('button', { name: '費用と精算額を確認した' }).click();
+  await page.getByRole('button', { name: '集金を記録する' }).click();
+  const collection = collectionDialog(page);
+  await collection.getByRole('tab', { name: /^未精算（/ }).click();
+  await collect(page, passenger);
+  await expect(collection.getByRole('button', { name: '集金を記録', exact: true })).toHaveCount(0);
+  await collection.getByRole('button', { name: '閉じる', exact: true }).last().click();
+
+  const funding = page.locator('#settlement-funding');
+  await funding.getByRole('button', { name: '後日受け取る・LINE用の文面を表示' }).click();
+  const draft = await funding.getByRole('textbox', { name: 'LINE用の文面', exact: true }).inputValue();
+  const shareUrl = new URL('/?room=' + roomId, projectUrl);
+  expect(draft).toContain(projectName);
+  expect(draft).toContain('1,200円');
+  expect(draft).toContain(shareUrl.href);
+  await funding.getByRole('button', { name: 'LINE用の文面をコピー', exact: true }).click();
+  await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toBe(draft);
+  await funding.getByRole('button', { name: 'LINEで連絡した', exact: true }).click();
+  await expect(funding.getByRole('status')).toContainText('LINE連絡済み・受け取り待ち');
+
+  await index.reload();
+  const projectRow = index.getByRole('listitem').filter({ hasText: projectName });
+  const projectLink = projectRow.getByRole('link', { name: new RegExp(projectName + 'を開く') });
+  await expect(projectLink).toHaveAttribute('href', new RegExp('room=' + roomId));
+  await expect(projectRow.getByText(/部費の受け取り待ち/)).toBeVisible();
+  const reopening = index.waitForEvent('popup');
+  await projectLink.click();
+  const later = await reopening;
+  await later.getByRole('button', { name: '精算を開く', exact: true }).first().click();
+  const reopenedFunding = later.locator('#settlement-funding');
+  await expect(reopenedFunding.getByRole('status')).toContainText('LINE連絡済み・受け取り待ち');
+  await reopenedFunding.getByRole('button', { name: '部費を受け取った', exact: true }).click();
+  await reopenedFunding.getByLabel('これまでに受け取った部費の合計（円）').fill('1200');
+  await reopenedFunding.getByRole('button', { name: '受取額を保存' }).click();
+  await expect(reopenedFunding.getByRole('status')).toHaveText('受け取り済み');
+  await later.getByRole('button', { name: '支払いを記録', exact: true }).click();
+  await expect(later.locator('.settlement-transfer-summary').getByText(/受け渡し済み/)).toBeVisible();
+  await later.getByRole('link', { name: '企画ホームへ' }).click();
+  await expect(later.getByText('精算完了', { exact: true }).first()).toBeVisible();
+  await index.reload();
+  await expect(projectRow.getByText('精算完了', { exact: true })).toBeVisible();
+  expect(await later.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+});
+
+test('a hike organizer confirms applicants and opens the announcement and preparation tasks', async ({ page }) => {
+  const roomId = 'SANPOKAI-HIKE-LOTTERY';
+  const room = createNormalLotteryRoom({ cars: 4 });
+  room.meta.applicationSync.formUrl = 'https://docs.google.com/forms/d/e/SyntheticTestForm/viewform';
+  room.meta.applicationSync.responseCount = Object.keys(room.meta.applicationSync.applicants).length;
+  await page.addInitScript(entries => {
+    for (const [key, value] of entries) {
+      if (!localStorage.getItem(key)) localStorage.setItem(key, value);
+    }
+  }, [
+    [projectEventTypeCacheKey(roomId), 'hike'],
+    [workspaceCacheKey(roomId), JSON.stringify(createEventWorkspace('hike'))],
+    ['sanpo-react:v1:' + roomId + ':room', JSON.stringify(room)],
+  ]);
+  await page.goto('/?room=' + roomId);
+  await page.getByRole('button', { name: '参加者を確認', exact: true }).click();
+  await page.getByRole('button', { name: '参加者を抽選', exact: true }).click();
+  await page.getByRole('button', { name: '抽選する', exact: true }).click();
+  await page.getByRole('button', { name: 'この20人で確定', exact: true }).click();
+  await expect(page.getByText('確定済み', { exact: true })).toBeVisible();
+  await page.getByRole('link', { name: '企画ホームへ', exact: true }).click();
+  await page.getByRole('button', { name: '発表文を作る', exact: true }).click();
+  const announcement = page.getByRole('dialog', { name: '参加者発表文を作成' });
+  const draft = await announcement.getByRole('textbox', { name: '発表文（確認してからコピー）' }).inputValue();
+  for (const driver of normalDriverNames.slice(0, 4)) expect(draft).toContain(driver);
+  await announcement.getByRole('button', { name: '閉じる', exact: true }).last().click();
+  for (const task of ['車割を確認', '班割を確認', '登山計画書を開く', '学務担当への引き継ぎを開く']) {
+    await expect(page.getByRole('button', { name: task, exact: true })).toBeVisible();
+  }
+});
