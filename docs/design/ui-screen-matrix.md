@@ -1,12 +1,21 @@
 # Integrated project screen and state matrix
 
-### 2026-12-16 project home
+### 2026-12-16 山歩会の企画ホームと作業画面
+
+山歩会の新規企画では、横並びのタブを表示せず、企画ホームの作業から開く。初回は応募フォーム作成と既存回答の取り込みを入口にする。作業中は上部の「企画ホームへ」で戻れる。共有URLの各作業と旧形式のタブ経路も検証対象。
+
+| 作業 | 初期状態で見せる操作 | 検証 |
+| --- | --- | --- |
+| 募集・参加者 | フォームを作る、既存回答を貼り付ける、発行済みリンクをコピーする | `project-workspace.spec.js`、`first-use.spec.js`、`registration.spec.js`。3企画種別、明暗テーマ、キーボードで遷移と貼り付け欄の初期フォーカスを確認 |
+| 車割・班割 | 名簿が空なら参加者へ。登録済みなら最初の車・班の追加から始める | `project-workspace.spec.js`。スマホ幅で架空の回答を取り込んだ後、最初の車を登録 |
+| 登山計画書・学務 | 計画書の入力を開始。学務の引き継ぎに必要なデータが不足しているときは先に行う作業を表示 | `project-workspace.spec.js`。ローカルの架空企画で確認。配布済みEXEの実行は検証範囲外 |
+| 精算 | 名簿・車がそろうまでは準備画面へ案内。費用未入力のときは車を選んで費用を開く | `project-workspace.spec.js`。車登録から費用ダイアログまで操作。既存の端末間共有と精算計算自体は別テストで扱う |
 
 | Screen and state | Owner and behavior | Verification |
 | --- | --- | --- |
-| Create and recent projects | `ProjectEntry.jsx` requires a project type for new projects and recruitment quick start. Browser-local recent entries show the saved type and most recently observed next-task status. Participant and count-only quick starts keep their direct destinations. | `project-workspace.spec.js`, `first-use.spec.js` cover required selection, three project types, interrupted creation, and existing shortcuts. |
-| New, loaded and unavailable project home | `ProjectHome.jsx` combines a project heading, one primary action and four work sections. Hike adds team allocation, the mountain plan and school-office handoff. Loading and initial read failure use `InitialEmptyState.jsx`. | `project-progress.test.mjs` covers new and loaded rooms by type, manual rosters, and unavailability. |
-| Recruitment, roster and settlement in progress | `project-progress.js` keeps applicant URL issuance and participant confirmation separate from posting and handoff. Settlement uses current transfer amounts and flags legacy records and unverified club funding. | `project-progress.test.mjs` covers generated URL, pending roster save and unresolved settlement records. |
+| Create and recent projects | `ProjectEntry.jsx` requires a project type for new projects and recruitment quick start. New creation and recent projects are visible immediately, with purpose shortcuts under 目的から始める. Browser-local recent entries show the saved type and most recently observed next-task status. Participant and count-only quick starts keep their direct destinations. | `project-workspace.spec.js`, `first-use.spec.js` cover required selection, three project types, interrupted creation, and existing shortcuts. |
+| New, loaded and unavailable project home | `ProjectHome.jsx` gives typed projects two starts, creating a form or pasting names after external recruitment. Later steps remain visible and their work links open under 作業一覧. Loaded projects with progress show one next action and the remaining work. Loading and initial read failure use `InitialEmptyState.jsx`. | `project-progress.test.mjs` covers new and loaded rooms by type, manual rosters, and unavailability. |
+| Recruitment, roster and settlement in progress | `project-progress.js` prioritizes sharing the issued application link before there are responses. A positive response count leads to roster review. Posting and handoff status remain independent. Settlement flags legacy records and unverified club funding. | `project-progress.test.mjs` covers generated URL, zero and positive response counts, pending roster save and unresolved settlement records. |
 
 `project-workspace.spec.js` checks keyboard navigation from the home action to the application form, typed project links and browser history on Chromium and WebKit at 390×844 and 1280×900 in light and dark. The project heading renders at 28px and metadata at 14px. The rendered app stays within the viewport width. The Auth/RTDB Emulator case `project-event-type.spec.js` verifies a second client opening the typed home after an authenticated tabs write in the old workspace schema.
 | Spreadsheet registration from a typed project | `ProjectHome.jsx` offers a secondary action when no linked form exists. `Participants.jsx` opens `RegistrationModal.jsx` in paste mode and focuses the response-table field. Existing registration still opens in manual mode. | `registration.spec.js` covers the three project types and the linked-form boundary. `registration-input.test.mjs` covers duplicate-name handling. |

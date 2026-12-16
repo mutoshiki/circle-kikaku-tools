@@ -35,7 +35,8 @@ export function getProjectProgress({ room, domain, eventType, roomStatus }) {
   const confirmed = !roomStatus?.pendingParticipantConfirmation && room.meta?.participantSelectionConfirmed === true;
   const numResponses = application?.responseCount;
   const hasResponseCount = numResponses != null && Number.isSafeInteger(Number(numResponses)) && Number(numResponses) >= 0;
-  const recruitment = parseApplicationFormUrl(application?.formUrl)
+  const applicationUrl = parseApplicationFormUrl(application?.formUrl);
+  const recruitment = applicationUrl
     ? ['応募URL発行済み', hasResponseCount ? `応募 ${numResponses}件` : '', '募集の投稿状況は未確認'].filter(Boolean).join(' · ')
     : application ? '応募URLを確認できません' : participants ? '応募フォーム未連携' : '応募フォーム未作成';
   const roster = roomStatus?.pendingParticipantConfirmation ? '参加者を共有保存中'
@@ -46,7 +47,7 @@ export function getProjectProgress({ room, domain, eventType, roomStatus }) {
   const settlementInput = domain.settlementInput(room);
   const settlement = settlementStatus(room, domain, roomStatus, settlementInput);
   const groups = [
-    { title: '募集', tasks: [{ tool: 'application-form', label: application ? '応募フォームを開く' : '応募フォームを作成', status: recruitment }] },
+    { title: '募集', tasks: [{ tool: 'application-form', label: application ? '応募フォームを開く' : '応募フォームを作る', status: recruitment }] },
     { title: '参加者を決める', tasks: [{ tool: 'participants', label: confirmed && application ? '参加者と発表文を確認' : '参加者を確認', status: roster }] },
     { title: '当日の準備', tasks: [
       { tool: 'car', label: '車割を確認', status: car },
@@ -63,7 +64,7 @@ export function getProjectProgress({ room, domain, eventType, roomStatus }) {
   const hasSharedExpenses = data.cars.some(row => Object.keys(state.cars?.[row.name] || {}).length > 0);
   const hasTransferRecords = Object.keys(room.settlement?.transferAccounts || {}).length > 0;
   const next = (hasSharedExpenses || hasTransferRecords || domain.settlement.hasStandaloneSettlementCounts(state)) ? settlementTask
-    : !participants && !application ? form
+    : !participants && !confirmed && !roomStatus?.pendingParticipantConfirmation && (!applicationUrl || !hasResponseCount || Number(numResponses) === 0) ? form
       : !participants || (application && !confirmed) ? rosterTask
         : car !== '割り当て済み' ? carTask
           : eventType === 'hike' && groups[2].tasks[1].status !== '割り当て済み' ? groups[2].tasks[1]
@@ -71,5 +72,8 @@ export function getProjectProgress({ room, domain, eventType, roomStatus }) {
 
   const summary = next.tool === 'car' ? `車割 · ${next.status}`
     : next.tool === 'team' ? `班割 · ${next.status}` : next.status;
-  return { groups, next, summary };
+  return {
+    groups, next, summary, applicationUrl, linked: Boolean(application), earlyRecruitment: next === form,
+    canAnnounce: Boolean(confirmed && application && participants > 0),
+  };
 }

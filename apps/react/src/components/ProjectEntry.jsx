@@ -149,7 +149,7 @@ export default function ProjectEntry({ storage = window.localStorage, crypto = w
             <SectionHeading as="h1" className="project-entry-heading" id="project-entry-heading" title="企画一覧" actions={<Button kind="primary" href={createUrl()} target="_blank" rel="noopener">新しい企画を作成</Button>} />
             {index.status === 'unavailable' && <InlineNotification kind="error" title="企画履歴を読み取れません" subtitle="共有リンクから企画を開いてください。" hideCloseButton />}
             {index.status === 'partial' && <InlineNotification kind="warning" title="企画履歴の一部を読み取れません" subtitle="表示されない企画は、共有リンクから直接開いてください。" hideCloseButton />}
-            {index.projects.length > 0 && <><ContainedList label="最近開いた企画" kind="on-page">{index.projects.map(project => <ContainedListItem key={project.roomId}>
+            <section aria-labelledby="recent-projects-heading">{index.projects.length ? <ContainedList label={<h2 id="recent-projects-heading">最近開いた企画</h2>} kind="on-page">{index.projects.map(project => <ContainedListItem key={project.roomId}>
               <div className="project-list-item">
                 <div className="project-list-item__copy"><strong>{displayNames.get(project.roomId)}</strong>
                   {project.eventType && <small>{PROJECT_EVENT_TYPES[project.eventType]}</small>}
@@ -160,12 +160,11 @@ export default function ProjectEntry({ storage = window.localStorage, crypto = w
                 <Button kind="tertiary" size="md" href={openProject(project.roomId)} target="_blank" rel="noopener"
                   aria-label={`${displayNames.get(project.roomId)}を開く（別タブ）`}>開く</Button>
               </div>
-            </ContainedListItem>)}</ContainedList><p className="project-entry-local-label">このブラウザーで開いた企画の履歴です。</p></>}
-            <section className="project-entry-quick-start" aria-labelledby="project-entry-quick-start-heading">
-              <h2 id="project-entry-quick-start-heading">目的から始める</h2>
-              <div className="project-entry-quick-start-actions">{quickStarts.map(item => <Button key={item.id} kind="ghost" href={quickStartUrl(item.id)} target="_blank" rel="noopener">{item.label}</Button>)}</div>
+            </ContainedListItem>)}</ContainedList> : <><h2 id="recent-projects-heading">最近開いた企画</h2><p className="project-entry-local-label">このブラウザーで開いた企画はまだありません。</p></>}
             </section>
-            <Accordion><AccordionItem title="共有リンクから開く">
+            <Accordion><AccordionItem title="目的から始める">
+              <div className="project-entry-quick-start-actions">{quickStarts.map(item => <Button key={item.id} kind="ghost" href={quickStartUrl(item.id)} target="_blank" rel="noopener">{item.label}</Button>)}</div>
+            </AccordionItem><AccordionItem title="共有リンクから開く">
               <div className="project-entry-shared-link">
                 <TextInput id="shared-project-link" labelText="共有された企画リンク" placeholder="https://…/?room=…" value={sharedLink} invalid={Boolean(sharedProjectError)} invalidText={sharedProjectError} onChange={event => setSharedLink(event.target.value)} />
                 {sharedProjectHref

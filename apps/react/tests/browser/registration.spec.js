@@ -7,9 +7,9 @@ for (const eventType of ['hike', 'ski', 'outing']) {
     await page.goto('/?screen=create');
     await page.locator(`label[for="project-type-${eventType}"]`).click();
     await page.getByRole('button', { name: '企画を作成', exact: true }).click();
-    await expect(page.getByRole('tab', { name: '企画ホーム' })).toHaveAttribute('aria-selected', 'true');
-    await expect(page.getByRole('button', { name: '応募フォームを作成', exact: true })).toBeVisible();
-    const importAction = page.getByRole('button', { name: '回答表から参加者を登録', exact: true });
+    await expect(page.getByRole('heading', { name: '参加者を集める' })).toBeVisible();
+    await expect(page.getByRole('button', { name: '応募フォームを作る', exact: true })).toBeVisible();
+    const importAction = page.getByRole('button', { name: '回答表から名前を貼り付ける', exact: true });
     await importAction.focus();
     await page.keyboard.press('Enter');
 
@@ -38,7 +38,7 @@ for (const eventType of ['hike', 'ski', 'outing']) {
     await expect(dialog.getByText('架空の参加者B', { exact: true })).toBeVisible();
     await dialog.getByRole('button', { name: '参加者を登録', exact: true }).click();
     await expect(dialog).toHaveCount(0);
-    await expect(page.getByRole('tab', { name: '参加者', exact: true })).toHaveAttribute('aria-selected', 'true');
+    await expect(page.getByRole('link', { name: '企画ホームへ' })).toBeVisible();
     await expect(page.getByText('架空の参加者A', { exact: true })).toBeVisible();
     await expect(page.getByText('架空の参加者B', { exact: true })).toBeVisible();
   });

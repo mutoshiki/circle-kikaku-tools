@@ -6,7 +6,7 @@ import useMediaQuery from '../hooks/useMediaQuery.js';
 import InitialEmptyState from './InitialEmptyState.jsx';
 import { getCapacitySummary, toStoredCapacity } from './allocation-capacity.js';
 
-function GroupEditor({ runtime, room, type, group, onClose, onNotice }) {
+function GroupEditor({ runtime, room, type, group, onClose, onNotice, launcherButtonRef }) {
   const allocation = room.allocations[type];
   const candidates = Object.entries(allocation.placements).filter(([, p]) => p.kind === 'waiting').map(([id]) => room.participants[id]);
   const [ownerId, setOwnerId] = useState(group?.ownerId || candidates[0]?.id || '');
@@ -32,7 +32,7 @@ function GroupEditor({ runtime, room, type, group, onClose, onNotice }) {
       onNotice(group ? '定員を更新しました。' : `${label}を追加しました。`); onClose();
     } catch (caught) { setError(caught.message); }
   }
-  return <Modal className="app-modal" open size="xs" modalHeading={group ? '定員を変更' : `${label}を追加`} closeButtonLabel="閉じる" primaryButtonText={group ? '定員を保存' : (type === 'team' ? '班を追加' : '車を追加')} secondaryButtonText="キャンセル" onRequestSubmit={save} onRequestClose={onClose} preventCloseOnClickOutside selectorPrimaryFocus={group ? '#group-capacity' : '#group-owner'}>
+  return <Modal className="app-modal" open size="xs" modalHeading={group ? '定員を変更' : `${label}を追加`} closeButtonLabel="閉じる" primaryButtonText={group ? '定員を保存' : (type === 'team' ? '班を追加' : '車を追加')} secondaryButtonText="キャンセル" onRequestSubmit={save} onRequestClose={onClose} preventCloseOnClickOutside launcherButtonRef={launcherButtonRef} selectorPrimaryFocus={group ? '#group-capacity' : '#group-owner'}>
     <div className="form-stack">
       {error && <InlineNotification kind="error" title={error} hideCloseButton lowContrast />}
       {!group && <Select id="group-owner" labelText={type === 'team' ? '班長' : '運転手'} value={ownerId} onChange={event => setOwnerId(event.target.value)}>{candidates.map(person => <SelectItem key={person.id} value={person.id} text={person.name} />)}</Select>}
@@ -41,10 +41,11 @@ function GroupEditor({ runtime, room, type, group, onClose, onNotice }) {
   </Modal>;
 }
 
-export default function Allocation({ runtime, room, type, onNotice, onParticipants, roomStatus }) {
+export default function Allocation({ runtime, room, type, onNotice, onParticipants, roomStatus, eventType, onChooseParticipants }) {
   const isMobile = useMediaQuery('(max-width: 671px)');
   const [editor, setEditor] = useState(null);
   const [groupEditor, setGroupEditor] = useState(null);
+  const firstGroupRef = useRef(null);
   const [capacityGroupChoices, setCapacityGroupChoices] = useState(null);
   const [capacityGroupId, setCapacityGroupId] = useState('');
   const [confirmation, setConfirmation] = useState(null);
@@ -164,13 +165,30 @@ export default function Allocation({ runtime, room, type, onNotice, onParticipan
       {record.memo && <p className="person-memo">{record.memo}</p>}
     </ContainedListItem>;
   }
+  if (!count && eventType) return <section className="allocation-page"><InitialEmptyState
+    headingId={`${type}-initial-heading`}
+    title="参加者を決める"
+    description={type === 'team' ? '参加者を決めてから、班長と定員を設定します。' : '参加者を決めてから、運転手と乗車定員を設定します。'}
+    primaryAction={{ label: '参加者を開く', onClick: onChooseParticipants }}
+    roomStatus={roomStatus}
+  /></section>;
   if (!count) return <section className="allocation-page"><InitialEmptyState headingId={`${type}-initial-heading`} title={type === 'car' ? '車割' : '班割'} description={hasFormApplication ? '参加者を選んでください。' : '参加者を追加すると、割り当てを設定できます。'} primaryAction={{ label: hasFormApplication ? '参加者タブへ' : '参加者を追加', onClick: onParticipants }} roomStatus={roomStatus} /></section>;
+  if (eventType && projection.cars.length === 0) return <section className="allocation-page">
+    <InitialEmptyState headingId={`${type}-initial-heading`}
+      title={type === 'team' ? '最初の班を作る' : '最初の車を登録する'}
+      description={type === 'team' ? '班長と、班長を含む定員を決めます。' : '運転手と、運転手を含む乗車定員を決めます。'}
+      primaryAction={{ label: type === 'team' ? '班を作る' : '車を登録', buttonRef: firstGroupRef, onClick: () => setGroupEditor({}) }}
+      roomStatus={roomStatus}
+    />
+    {groupEditor && <GroupEditor runtime={runtime} room={room} type={type} launcherButtonRef={firstGroupRef} onClose={() => setGroupEditor(null)} onNotice={onNotice} />}
+  </section>;
+  const hasOpenPlaces = projection.cars.some(car => getCapacitySummary(type, room.allocations[type].groups[car.groupId].capacity, car.members.length).remaining > 0);
   const randomizationAction = <div className="allocation-randomization-action"><Button ref={randomizationButtonRef} kind={hasExistingPassengerAssignments || projection.waiting.length === 1 ? 'ghost' : 'primary'} size="sm" renderIcon={Shuffle} onClick={() => setConfirmation({ kind: 'randomization', title: 'ランダム割り当て', body: hasExistingPassengerAssignments ? `現在の配置が変わることがあります。${roleLabel}と固定した人の配置は保たれます。` : `${roleLabel}と固定した人の配置は保たれます。空いている${groupLabel}にランダムに割り当てます。`, button: hasExistingPassengerAssignments ? '組み直す' : '割り当てる', action: () => { try { const result = runtime.store.command('randomize', { type }); if (!result) { onNotice('ランダム割り当てできる参加者や空き枠がありません。'); return; } const currentCount = runtime.store.domain.randomization.getRandomizationStatus(runtime.store.getSnapshot(), type).count; onNotice(`${groupLabel === '車' ? '車割' : '班割'}のランダム割り当てを実行しました。${currentCount}回目。`); } catch (error) { onNotice(error.message); } } })}>{hasExistingPassengerAssignments ? 'ランダムに組み直す' : 'ランダムに割り当てる'}</Button></div>;
   return <section className="allocation-page" aria-label={type === 'team' ? '班割' : '車割'}>
     <div className="allocation-toolbar"><div className="allocation-toolbar-summary"><p role="status" className={overcapacityGroups.length ? 'allocation-status allocation-status--warning' : 'allocation-status'}><span>{overcapacityGroups.length ? '定員超過があります' : projection.waiting.length ? `未割り当て ${projection.waiting.length}人` : '全員割り当て済み'}</span><span className="row-detail">{count}人・{projection.cars.length}{type === 'team' ? '班' : '台'}</span></p>
       {projection.waiting.length === 1 && projection.cars.some(car => getCapacitySummary(type, room.allocations[type].groups[car.groupId].capacity, car.members.length).remaining > 0) && <div className="allocation-next-person"><span>{projection.waiting[0].name}</span><Button ref={nextPersonButtonRef} kind="primary" size="sm" onClick={() => openMoveEditor(projection.waiting[0].participantId, true, nextPersonButtonRef)}>{type === 'team' ? '班を選ぶ' : '車を選ぶ'}</Button></div>}
       {projection.waiting.length > 0 && projection.cars.length > 0 && !projection.cars.some(car => getCapacitySummary(type, room.allocations[type].groups[car.groupId].capacity, car.members.length).remaining > 0) && <div className="allocation-full-state" role="status"><span>{type === 'team' ? '空きのある班がありません' : '空きのある車がありません'}</span><Button kind="ghost" size="sm" onClick={openCapacityEditor}>定員を変更</Button></div>}</div>
-      <div className="allocation-toolbar-actions">{projection.waiting.length > 1 && <Button kind="ghost" size="sm" onClick={() => { setWaitingOpen(true); setTimeout(() => { waitingSectionRef.current?.scrollIntoView({ block: 'center', behavior: 'smooth' }); document.getElementById(`${type}-waiting-heading`)?.focus(); }, 0); }}>未割り当ての{projection.waiting.length}人を見る</Button>}{projection.waiting.length > 0 && randomizationAction}</div>
+      <div className="allocation-toolbar-actions">{projection.waiting.length > 1 && <Button kind="ghost" size="sm" onClick={() => { setWaitingOpen(true); setTimeout(() => { waitingSectionRef.current?.scrollIntoView({ block: 'center', behavior: 'smooth' }); document.getElementById(`${type}-waiting-heading`)?.focus(); }, 0); }}>未割り当ての{projection.waiting.length}人を見る</Button>}{projection.waiting.length > 0 && (!eventType || hasOpenPlaces) && randomizationAction}</div>
     </div>
     {overcapacityGroups.length > 0 && <InlineNotification className="allocation-overcapacity-notice" kind="warning" lowContrast hideCloseButton title={type === 'team' ? '定員を超えている班があります' : '定員を超えている車があります'} subtitle={overcapacityGroups.map(car => car.groupDisplayName).join('、')} />}
     <div className="allocation-groups">{projection.cars.map(car => {

@@ -442,7 +442,7 @@ function CollectionPrompt({ value, onChange, onSave, onClose }) {
   </Modal>;
 }
 
-export default function Settlement({ runtime, room, onNotice, onOpenParticipantRegistration, onOpenSettings, onOpenCarSetup, carTabEnabled = false, participantStartRef, openSettingsRequestId = null, onSettingsRequestHandled, roomStatus }) {
+export default function Settlement({ runtime, room, eventType, onNotice, onOpenParticipantRegistration, onChooseParticipants, onOpenSettings, onOpenCarSetup, carTabEnabled = false, participantStartRef, openSettingsRequestId = null, onSettingsRequestHandled, roomStatus }) {
   const { data, state } = runtime.store.domain.settlementInput(room);
   const isMobile = useMediaQuery('(max-width: 671px)');
   const settlement = runtime.store.domain.settlement;
@@ -622,6 +622,19 @@ export default function Settlement({ runtime, room, onNotice, onOpenParticipantR
   function openMemoEditor() { memoFocusReturn.current = false; setMemo(state.memo || ''); setMemoEditing(true); }
   function closeMemoEditor() { memoFocusReturn.current = true; setMemo(null); setMemoEditing(false); }
   const countOnlyNeedsCounts = room.settlement?.standalone?.enabled === true && !result.isStandaloneSettlement;
+  const hasTransferRecords = Object.keys(room.settlement?.transferAccounts || {}).length > 0
+    || Object.values(state.paid || {}).some(Boolean) || Object.values(state.driverPaid || {}).some(Boolean);
+  const guidedStart = eventType && !result.isStandaloneSettlement && !countOnlyNeedsCounts && !hasTransferRecords;
+  if (guidedStart && (!result.participants.length || !data.cars.length)) {
+    const hasPeople = result.participants.length > 0;
+    return <section className="settlement-page"><InitialEmptyState
+      headingId="settlement-initial-heading"
+      title={hasPeople ? '先に車を登録する' : '先に参加者を決める'}
+      description={hasPeople ? '車割で運転手と車を登録すると、ここで車ごとの費用を入力できます。' : '参加者と車が決まると、車ごとの費用を入力できます。'}
+      primaryAction={hasPeople ? { label: '車割を開く', onClick: onOpenCarSetup } : { label: '参加者を開く', onClick: onChooseParticipants }}
+      roomStatus={roomStatus}
+    /></section>;
+  }
   if ((countOnlyNeedsCounts || (!result.participants.length && !result.isStandaloneSettlement)) && !Object.keys(room.settlement?.transferAccounts || {}).length) return <section className="settlement-page">
     {room.settlement?.standalone?.enabled === true
       ? <div className="initial-empty-state" aria-labelledby="settlement-counts-missing-heading"><h2 id="settlement-counts-missing-heading">人数を設定してください</h2><p>人数だけで精算するには、運転手または同乗者の人数を設定します。</p><Button ref={settlementStartRef} onClick={() => onOpenSettings?.({ standalone: true, launcherButtonRef: settlementStartRef })}>人数を設定</Button><Button kind="ghost" onClick={() => onOpenSettings?.({ launcherButtonRef: settlementStartRef })}>通常の精算に切り替える</Button></div>
@@ -629,7 +642,15 @@ export default function Settlement({ runtime, room, onNotice, onOpenParticipantR
   </section>;
   const memoText = state.memo?.trim();
   const unpaidPeople = result.participants.filter(person => { const view = transfers.collections.find(view => view.name === person.name); return !view.known || view.remaining !== 0; });
+  const startWithExpenses = guidedStart && !memoText && !memoEditing
+    && data.cars.every(car => !getVehicleExpenseStatus(state.cars?.[car.name] || {}, settlement).hasSavedExpenses);
   return <section className="settlement-page" aria-label="精算">
+    {startWithExpenses ? <section className="project-expense-start" aria-labelledby="settlement-expense-start-heading">
+      <h2 id="settlement-expense-start-heading">車ごとの費用を入力する</h2>
+      <p>運転手は自分の車を選びます。費用を確認してから参加者の集金に進みます。</p>
+      <ul>{data.cars.map(car => <li key={car.name}><Button kind={data.cars.length === 1 ? 'primary' : 'tertiary'} onClick={event => openCar(car, event, settlementStartRef)}>{car.name}車の費用を入力</Button></li>)}</ul>
+      <Button ref={settlementStartRef} kind="ghost" size="sm" onClick={() => onOpenSettings?.({ launcherButtonRef: settlementStartRef })}>精算設定</Button>
+    </section> : <>
     {visibleIssues.map(message => <InlineNotification key={message} kind={message.includes('集金対象外にする企画者を') ? 'info' : 'error'} title="設定を確認してください" subtitle={message} hideCloseButton lowContrast />)}
     {!overview.provisional && transfers.complete && !transferBlocked && <InlineNotification kind="success" title="精算が完了しました" subtitle="現在の予定額と受け渡し済み額が一致しています。" hideCloseButton lowContrast />}
     {roomStatus?.pendingSettlementTransfer && <InlineNotification kind="warning" title="受け渡し記録を保存待ちです" subtitle="共有が完了するまで、新しい受け渡し記録を追加できません。" hideCloseButton lowContrast />}
@@ -757,6 +778,7 @@ export default function Settlement({ runtime, room, onNotice, onOpenParticipantR
           : <Button ref={memoActionRef} className="settlement-memo-add-action" kind="ghost" size="sm" renderIcon={Add} onClick={openMemoEditor}>精算メモを追加</Button>}
     </Tile>
     </Column></Grid>
+    </>}
     <Modal id="settlement-collection-modal" className="app-modal settlement-collection-modal" open={collectionOpen} size="sm" hasScrollingContent modalHeading="集金状況" closeButtonLabel="閉じる" primaryButtonText="閉じる" secondaryButtonText={unpaidPeople.length > 0 ? '未精算の人をコピー' : undefined} onSecondarySubmit={copyUnpaid} onRequestSubmit={() => setCollectionOpen(false)} onRequestClose={() => setCollectionOpen(false)} launcherButtonRef={collectionTriggerRef} selectorPrimaryFocus=".settlement-collection-modal .cds--content-switcher-btn">
       <div className="settlement-collection-modal-content">
         <ContentSwitcher aria-label="集金対象者の表示" size="sm" lowContrast selectedIndex={collectionView === 'unpaid' ? 1 : 0} onChange={({ name }) => setCollectionView(name)}><Switch name="all" text="すべて" /><Switch name="unpaid" text={`未精算（${unpaidPeople.length}）`} /></ContentSwitcher>

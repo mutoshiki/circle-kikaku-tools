@@ -23,8 +23,7 @@ body { margin: 0; font-family: 'IBM Plex Sans JP', 'IBM Plex Sans', sans-serif; 
 .project-entry-local-label { @include carbon-type.type-style('label-01'); margin: 0; color: var(--cds-text-secondary); }
 .project-entry-shared-link { display: grid; gap: layout.$spacing-03; }
 .project-entry-shared-link .cds--btn { justify-self: start; }
-.project-entry-quick-start { display: grid; gap: layout.$spacing-03; padding-block: layout.$spacing-05; border-block: 1px solid var(--cds-border-subtle-01); }
-.project-entry-quick-start h2 { @include carbon-type.type-style('heading-compact-02'); margin: 0; }
+.project-entry-panel #recent-projects-heading { @include carbon-type.type-style('heading-compact-02'); margin: 0; }
 .project-entry-quick-start-actions { display: grid; gap: layout.$spacing-03; margin-block-start: layout.$spacing-02; }
 .project-list-item { display: grid; grid-template-columns: minmax(0, 1fr) auto; inline-size: 100%; align-items: center; gap: layout.$spacing-04; padding-block: layout.$spacing-04; }
 .project-list-item__copy { display: grid; gap: layout.$spacing-02; min-inline-size: 0; }
@@ -56,6 +55,17 @@ body { margin: 0; font-family: 'IBM Plex Sans JP', 'IBM Plex Sans', sans-serif; 
 .initial-empty-state > p { color: var(--cds-text-secondary); }
 .initial-empty-state__actions { display: flex; flex-direction: column; align-items: flex-start; gap: layout.$spacing-03; }
 .initial-empty-state__actions .cds--btn { max-inline-size: 100%; white-space: normal; text-align: start; }
+.project-work-nav { position: sticky; inset-block-start: 3rem; z-index: 2; display: flex; flex-wrap: wrap; align-items: center; gap: layout.$spacing-03; padding-block: layout.$spacing-03; border-block-end: 1px solid var(--cds-border-subtle-01); background: var(--cds-layer-01); }
+.project-work-nav > span { @include carbon-type.type-style('body-compact-01'); color: var(--cds-text-secondary); }
+.project-work-nav .cds--btn { display: inline-flex; flex-direction: row-reverse; align-items: center; justify-content: flex-end; gap: layout.$spacing-03; padding-inline: layout.$spacing-04; }
+.project-work-nav .cds--btn__icon { position: static; }
+.project-work-panel:not([hidden]) { padding: layout.$spacing-04 var(--sanpo-ui-page-inset, #{layout.$spacing-05}) 0; }
+.project-work-panel .initial-empty-state { padding: layout.$spacing-06 layout.$spacing-05; }
+.project-work-panel .form-maker-manual-registration h2 { @include carbon-type.type-style('heading-compact-02'); margin: 0; }
+.project-expense-start { display: grid; justify-items: start; gap: layout.$spacing-04; padding: layout.$spacing-06 layout.$spacing-05; }
+.project-expense-start h2 { @include carbon-type.type-style('heading-03'); margin: 0; }
+.project-expense-start p { margin: 0; color: var(--cds-text-secondary); }
+.project-expense-start ul { display: grid; gap: layout.$spacing-03; padding: 0; margin: 0; list-style: none; }
 .participants-empty-state { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: layout.$spacing-03; }
 .participants-empty-state .empty-state { margin: 0; padding-block: layout.$spacing-06; }
 .participants-empty-state > .cds--btn { flex: 0 0 auto; inline-size: auto; max-inline-size: none; }

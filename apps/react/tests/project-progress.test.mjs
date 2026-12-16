@@ -30,6 +30,7 @@ test('an issued applicant URL still leaves posting unverified and selection wait
   assert.match(progress.groups[0].tasks[0].status, /応募URL発行済み · 応募 7件 · 募集の投稿状況は未確認/);
   assert.equal(progress.next.tool, 'participants');
   assert.equal(progress.summary, '参加者を共有保存中');
+  assert.equal(progress.canAnnounce, false);
   assert.equal(read({ roomStatus: { hasLoadedRoom: false, kind: 'error' } }), null);
 });
 
@@ -47,4 +48,24 @@ test('legacy transfer marks and planned club funding require separate confirmati
   assert.equal(progress.next.tool, 'settlement');
   assert.match(progress.summary, /受け渡し記録に未確認あり/);
   assert.match(progress.summary, /部費の受領状況は未確認/);
+});
+
+test('a linked form with no responses prioritizes distributing its public link', () => {
+  const linked = {
+    ...room,
+    meta: {
+      applicationSync: { kind: 'formApplicationSync', version: 2, formUrl: 'https://docs.google.com/forms/d/e/test/viewform', responseCount: 0 },
+    },
+  };
+  const progress = read({ room: linked });
+  assert.equal(progress.next.tool, 'application-form');
+  assert.equal(progress.earlyRecruitment, true);
+  assert.equal(progress.applicationUrl, linked.meta.applicationSync.formUrl);
+  assert.match(progress.summary, /投稿状況は未確認/);
+
+  linked.meta.applicationSync.responseCount = 1;
+  assert.equal(read({ room: linked }).next.tool, 'participants');
+  linked.meta.participantSelectionConfirmed = true;
+  linked.participants = { invited: { id: 'invited', name: '参加者1' } };
+  assert.equal(read({ room: linked }).canAnnounce, true);
 });

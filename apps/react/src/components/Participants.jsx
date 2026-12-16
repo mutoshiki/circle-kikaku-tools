@@ -30,7 +30,7 @@ function keepConfirmationTabWithinDialog(event) {
   }
 }
 
-export default function Participants({ runtime, room, onNotice, onOpenCountOnlySettlement, onOpenApplicationForm, onCopyApplicationLink, formToolEnabled = false, openRegistrationRequestId = null, registrationMethod, onRegistrationRequestHandled, participantNavigationRequestId = 0, participantStartRef, roomStatus }) {
+export default function Participants({ runtime, room, onNotice, onOpenCountOnlySettlement, onOpenApplicationForm, onCopyApplicationLink, formToolEnabled = false, openRegistrationRequestId = null, registrationMethod, onRegistrationRequestHandled, participantNavigationRequestId = 0, participantStartRef, roomStatus, eventType }) {
   const handoffToken = useSyncExternalStore(runtime.handoffCapability?.subscribe || (() => () => {}), () => runtime.handoffCapability?.getSnapshot().token ?? runtime.handoffToken ?? '');
   const isMobile = useMediaQuery('(max-width: 671px)');
   const [search, setSearch] = useState('');
@@ -81,6 +81,7 @@ export default function Participants({ runtime, room, onNotice, onOpenCountOnlyS
   const participantCount = Object.keys(room.participants).length;
   const initialEmpty = participantCount === 0 && !application;
   const noResponses = Boolean(application && participantCount === 0 && entries.length === 0);
+  const importResponses = { label: '回答表から登録', onClick: event => openRegistration(event.currentTarget, 'spreadsheet') };
   const responseCount = Number.isFinite(Number(application?.responseCount)) && application?.responseCount !== null && application?.responseCount !== undefined
     ? Math.max(0, Number(application.responseCount))
     : null;
@@ -150,9 +151,9 @@ export default function Participants({ runtime, room, onNotice, onOpenCountOnlyS
     }
     onRegistrationRequestHandled?.(openRegistrationRequestId);
   }, [openRegistrationRequestId, onRegistrationRequestHandled, application, participantStartRef, registrationMethod]);
-  function openRegistration(launcher = participantStartRef?.current) {
+  function openRegistration(launcher = participantStartRef?.current, method = 'manual') {
     registrationLauncherRef.current = launcher || participantsHeadingRef.current;
-    setRegistrationMode('manual');
+    setRegistrationMode(method);
   }
   function closeRegistration(saved = false) {
     setRegistrationMode(null);
@@ -196,7 +197,20 @@ export default function Participants({ runtime, room, onNotice, onOpenCountOnlyS
   }
   if (lotteryOpen && application) return <ParticipantLottery runtime={runtime} room={room} onNotice={onNotice} onClose={() => { setLotteryOpen(false); window.requestAnimationFrame(() => participantsHeadingRef.current?.focus()); }} />;
   return <section className="participants-page" aria-label="参加者">
-    {initialEmpty ? <InitialEmptyState headingId="participants-initial-heading" title="参加者が登録されていません" description={formToolEnabled ? '応募フォームを作成するか、参加者を手動で追加できます。' : '名前を登録すると、車割・班割・精算に使えます。'} primaryAction={formToolEnabled ? { label: '応募フォームを作成', onClick: onOpenApplicationForm } : { label: '参加者を追加', buttonRef: participantStartRef, onClick: event => openRegistration(event.currentTarget) }} alternateAction={formToolEnabled ? { label: '参加者を手動で追加', buttonRef: participantStartRef, onClick: event => openRegistration(event.currentTarget) } : { label: '人数だけで精算', onClick: onOpenCountOnlySettlement }} tertiaryAction={formToolEnabled ? { label: '人数だけで精算', onClick: onOpenCountOnlySettlement } : undefined} roomStatus={roomStatus} />
+    {eventType && initialEmpty ? <InitialEmptyState
+      headingId="participants-initial-heading"
+      title="参加者を集める"
+      description={formToolEnabled ? '応募フォームを作ってリンクを共有すると、届いた回答をここで確認できます。すでに回答表がある場合は、貼り付けて登録できます。' : 'お手元の回答表を貼り付けるか、参加者の名前を入力してください。'}
+      primaryAction={formToolEnabled ? { label: '応募フォームを作成', onClick: onOpenApplicationForm } : { ...importResponses, buttonRef: participantStartRef }}
+      alternateAction={formToolEnabled ? { ...importResponses, buttonRef: participantStartRef } : { label: '名前を入力', onClick: event => openRegistration(event.currentTarget) }}
+      roomStatus={roomStatus}
+    /> : eventType && noResponses ? <InitialEmptyState
+      headingId="participants-initial-heading"
+      title={responseCount > 0 ? '応募者を読み込んでいます' : publicFormUrl ? '応募リンクを共有する' : '応募リンクを確認する'}
+      description={responseCount > 0 ? 'フォームの回答をここに反映しています。' : publicFormUrl ? '応募リンクを送り、回答が届くのを待ちます。届いた回答から参加者を決められます。' : 'フォームは連携済みです。フォームメーカーの作成結果で応募リンクを確認してください。'}
+      primaryAction={publicFormUrl && !(responseCount > 0) ? { label: '応募リンクをコピー', onClick: onCopyApplicationLink } : { label: '応募フォームを開く', onClick: onOpenApplicationForm }}
+      roomStatus={roomStatus}
+    /> : initialEmpty ? <InitialEmptyState headingId="participants-initial-heading" title="参加者が登録されていません" description={formToolEnabled ? '応募フォームを作成するか、参加者を手動で追加できます。' : '名前を登録すると、車割・班割・精算に使えます。'} primaryAction={formToolEnabled ? { label: '応募フォームを作成', onClick: onOpenApplicationForm } : { label: '参加者を追加', buttonRef: participantStartRef, onClick: event => openRegistration(event.currentTarget) }} alternateAction={formToolEnabled ? { label: '参加者を手動で追加', buttonRef: participantStartRef, onClick: event => openRegistration(event.currentTarget) } : { label: '人数だけで精算', onClick: onOpenCountOnlySettlement }} tertiaryAction={formToolEnabled ? { label: '人数だけで精算', onClick: onOpenCountOnlySettlement } : undefined} roomStatus={roomStatus} />
       : noResponses ? <InitialEmptyState headingId="participants-initial-heading" title={responseCount === null ? '応募者数を確認できません' : responseCount > 0 ? '応募者を読み込んでいます' : '応募フォームへの回答はまだありません'} description={responseCount === null ? '回答状況は未確認です。フォーム連携の状態を確認してください。' : responseCount > 0 ? 'フォームの回答を参加者タブに反映しています。' : publicFormUrl ? '応募リンクを共有すると、届いた回答をここで確認できます。' : '応募フォームは連携済みですが、応募リンクを確認できません。'} primaryAction={publicFormUrl ? { label: '応募リンクをコピー', onClick: onCopyApplicationLink } : { label: '参加者を追加', buttonRef: participantStartRef, onClick: event => openRegistration(event.currentTarget) }} alternateAction={publicFormUrl ? { label: '参加者を追加', buttonRef: participantStartRef, onClick: event => openRegistration(event.currentTarget) } : undefined} roomStatus={roomStatus} /> : <>
     <SectionHeading className="section-heading" id="participants-heading" ref={participantsHeadingRef} titleTabIndex={-1}
       title={application ? <>{applicantCountIsUnknown ? '応募者数未確認' : `応募者 ${applicantCountToShow}人`}　参加者 <span>{participantCount}人</span></> : <>参加者 {participantCount}人</>}
