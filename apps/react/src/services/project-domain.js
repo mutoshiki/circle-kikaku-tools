@@ -208,6 +208,7 @@ function bodyText({ allowPlaceholder = false, typedProject = false } = {}) {
         lines.push(line);
       });
     }
+    lines.push('', 'LINEグループ未参加の方は企画者へ連絡してください');
     if (contact) lines.push('', '質問がありましたら', `${contact} までお願いします。`);
     if (closing) lines.push('', closing);
     return lines.join('\n').replace(/\n{3,}/g, '\n\n').trim();
