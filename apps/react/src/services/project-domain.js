@@ -170,11 +170,11 @@ function itineraryLine(entry) {
     return [entry.time, entry.step].filter(Boolean).join(' ');
   }
 
-function bodyText({ allowPlaceholder = false, typedHike = false } = {}) {
+function bodyText({ allowPlaceholder = false, typedProject = false } = {}) {
     const room = canonical();
     const sync = applicationSync(room);
-    const participants = committedParticipants(room, sync, typedHike);
-    if (!sync || !participants.length || (typedHike && room.meta?.participantSelectionConfirmed !== true)) return '';
+    const participants = committedParticipants(room, sync, typedProject);
+    if (!sync || !participants.length || (typedProject && room.meta?.participantSelectionConfirmed !== true)) return '';
 
     const time = fieldValue('announcementMeetingTime');
     const opening = fieldValue('announcementOpening');
@@ -193,7 +193,7 @@ function bodyText({ allowPlaceholder = false, typedHike = false } = {}) {
     lines.push('', '【参加者】');
     if (hasDrivers(participants)) lines.push('○：車を出してくれる人');
     lines.push('', participantLines(participants), '', `参加者は${participants.length}人です。`);
-    if (typedHike) {
+    if (typedProject) {
       lines.push('', '集合時間：［記入］', '集合場所：［記入］', '', '補足：［必要に応じて記入］');
     } else {
       lines.push('', `当日は${meetingTime}に${FIXED_MEETING_PLACE}に集合してください。`);

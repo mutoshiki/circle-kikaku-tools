@@ -86,8 +86,8 @@ test('hike announcement marks vehicle ownership per participant ID', () => {
     } },
   };
   const project = createProjectDomain({ getRoom: () => room, settlement: createDomain().settlement });
-  assert.match(project.bodyText({ typedHike: true }), /○同じ名前 {3}同じ名前/);
-  assert.doesNotMatch(project.bodyText({ typedHike: true }), /未確定の応募者/);
+  assert.match(project.bodyText({ typedProject: true }), /○同じ名前 {3}同じ名前/);
+  assert.doesNotMatch(project.bodyText({ typedProject: true }), /未確定の応募者/);
   room.meta.participantSelectionConfirmed = false;
-  assert.equal(project.bodyText({ typedHike: true }), '');
+  assert.equal(project.bodyText({ typedProject: true }), '');
 });

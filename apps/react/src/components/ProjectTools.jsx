@@ -1,4 +1,4 @@
-import { useMemo, useState, useSyncExternalStore } from 'react';
+import { useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { Button, InlineNotification, Modal, OverflowMenu, OverflowMenuItem, TextArea, TextInput } from '@carbon/react';
 import { Add, TrashCan } from '@carbon/icons-react';
 import { createProjectDomain } from '../services/project-domain.js';
@@ -30,12 +30,60 @@ export function HistoryModal({ runtime, onClose, onNotice }) {
 export function GuidanceModal({ runtime, room, onClose, onNotice, eventType }) {
   const [fields, setFields] = useState({ eventDate: room.meta?.applicationSync?.eventDate || '', meetingTime: '', opening: '', supplement: '', contact: '', closing: '', itinerary: [] });
   const project = useMemo(() => createProjectDomain({ getRoom: () => room, getAnnouncement: () => fields, settlement: runtime.store.domain.settlement }), [room, fields, runtime]);
-  const [draft, setDraft] = useState(null);
-  const typedHike = eventType === 'hike';
-  const generated = project.bodyText({ allowPlaceholder: true, typedHike });
-  const text = typedHike ? draft ?? generated : generated;
-  async function copy() { try { await navigator.clipboard.writeText(text); onNotice('参加者発表文をコピーしました。'); } catch { onNotice('参加者発表文をコピーできませんでした。'); } }
-  return <Modal className="app-modal" closeButtonLabel="閉じる" open size="lg" hasScrollingContent modalHeading="参加者発表文を作成" primaryButtonText="発表文をコピー" secondaryButtonText="閉じる" primaryButtonDisabled={!generated || !text.trim()} onRequestSubmit={copy} onRequestClose={onClose} preventCloseOnClickOutside selectorPrimaryFocus={typedHike ? '#guidance-preview' : '#guidance-date'}><div className="form-stack">{!typedHike && <><div className="form-grid"><TextInput id="guidance-date" type="date" labelText="実施日" value={fields.eventDate} onChange={event => setFields({ ...fields, eventDate: event.target.value })} /><TextInput id="guidance-time" type="time" labelText="集合時間" value={fields.meetingTime} onChange={event => setFields({ ...fields, meetingTime: event.target.value })} /></div><TextArea id="guidance-supplement" labelText="補足事項" rows={3} value={fields.supplement} onChange={event => setFields({ ...fields, supplement: event.target.value })} /></>}<TextArea id="guidance-preview" labelText="発表文（確認してからコピー）" rows={14} value={text} readOnly={!typedHike || !generated} onChange={event => setDraft(event.target.value)} />{!text && <InlineNotification kind="warning" title="発表文を作成できません" subtitle="応募フォーム連携済みの企画で参加者を確定してください。" hideCloseButton lowContrast />}</div></Modal>;
+  const typedProject = Boolean(eventType);
+  const [draft, setDraft] = useState(() => typedProject ? runtime.storage.read('announcementDraft') : null);
+  const generated = project.bodyText({ allowPlaceholder: true, typedProject });
+  const bodyRef = useRef(null);
+  const stale = Boolean(draft && draft.source !== generated);
+  const text = draft?.text ?? generated;
+
+  function updateDraft(next) {
+    setDraft(next);
+    try { runtime.storage.write('announcementDraft', next); } catch { onNotice('この端末に発表文の下書きを保存できませんでした。'); }
+  }
+
+  async function copy() {
+    if (!generated || stale || !text.trim()) return;
+    try {
+      await navigator.clipboard.writeText(text);
+      onNotice('参加者発表文をコピーしました。');
+    } catch {
+      onNotice('参加者発表文をコピーできませんでした。');
+    }
+  }
+
+  return <Modal className="app-modal" closeButtonLabel="閉じる" open size="lg" hasScrollingContent
+    modalHeading="参加者発表文を作成" primaryButtonText="発表文をコピー" secondaryButtonText="閉じる"
+    primaryButtonDisabled={!generated || stale || !text.trim()} onRequestSubmit={copy} onRequestClose={onClose}
+    preventCloseOnClickOutside selectorPrimaryFocus={typedProject ? '#guidance-preview' : '#guidance-date'}>
+    <div className="form-stack">
+      {!typedProject && <>
+        <div className="form-grid">
+          <TextInput id="guidance-date" type="date" labelText="実施日" value={fields.eventDate} onChange={event => setFields({ ...fields, eventDate: event.target.value })} />
+          <TextInput id="guidance-time" type="time" labelText="集合時間" value={fields.meetingTime} onChange={event => setFields({ ...fields, meetingTime: event.target.value })} />
+        </div>
+        <TextArea id="guidance-supplement" labelText="補足事項" rows={3} value={fields.supplement} onChange={event => setFields({ ...fields, supplement: event.target.value })} />
+      </>}
+      {stale && generated && <>
+        <InlineNotification kind="warning" title="下書きの作成後に名簿や企画情報が変わりました"
+          subtitle="最新の名簿で作り直すとコピーできます。編集した文章は前の下書きに残ります。" hideCloseButton lowContrast />
+        <div><Button kind="tertiary" size="sm"
+          onClick={() => {
+            updateDraft({ source: generated, text: generated, previousText: text });
+            bodyRef.current?.focus();
+          }}>最新の名簿で作り直す</Button></div>
+      </>}
+      <TextArea ref={bodyRef} id="guidance-preview" labelText="発表文（確認してからコピー）" rows={14} value={text}
+        readOnly={!typedProject || !generated || stale}
+        onChange={event => updateDraft({ source: generated, text: event.target.value, previousText: draft?.previousText })} />
+      {draft?.previousText && <details>
+        <summary>前の下書きを見る</summary>
+        <TextArea id="guidance-previous" labelText="前の下書き" rows={6} value={draft.previousText} readOnly />
+      </details>}
+      {!generated && <InlineNotification kind="warning" title="発表文を作成できません"
+        subtitle="応募フォーム連携済みの企画で参加者を確定してください。" hideCloseButton lowContrast />}
+    </div>
+  </Modal>;
 }
 
 export function ExportModal({ runtime, room, onClose, onNotice }) {
