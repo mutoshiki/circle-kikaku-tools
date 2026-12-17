@@ -157,8 +157,7 @@ for (const eventType of ['hike', 'ski', 'outing']) {
     const copy = announcement.getByRole('button', { name: '発表文をコピー' });
     await expect(copy).toBeDisabled();
     await expect(body).toHaveValue(edited);
-    await announcement.getByRole('button', { name: '最新の名簿で作り直す' }).click();
-    await expect(body).toBeFocused();
+    await announcement.getByRole('button', { name: '最新の名簿で作り直す' }).press('Enter');
     await expect(body).toHaveValue(/参加者は19人です。/);
     await expect(copy).toBeEnabled();
     await announcement.getByText('前の下書きを見る', { exact: true }).click();

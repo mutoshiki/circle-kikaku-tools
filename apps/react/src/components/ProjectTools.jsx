@@ -67,10 +67,7 @@ export function GuidanceModal({ runtime, room, onClose, onNotice, eventType }) {
         <InlineNotification kind="warning" title="下書きの作成後に名簿や企画情報が変わりました"
           subtitle="最新の名簿で作り直すとコピーできます。編集した文章は前の下書きに残ります。" hideCloseButton lowContrast />
         <div><Button kind="tertiary" size="sm"
-          onClick={() => {
-            updateDraft({ source: generated, text: generated, previousText: text });
-            requestAnimationFrame(() => document.getElementById('guidance-preview')?.focus());
-          }}>最新の名簿で作り直す</Button></div>
+          onClick={() => updateDraft({ source: generated, text: generated, previousText: text })}>最新の名簿で作り直す</Button></div>
       </>}
       <TextArea id="guidance-preview" labelText="発表文（確認してからコピー）" rows={14} value={text}
         readOnly={!typedProject || !generated || stale}
