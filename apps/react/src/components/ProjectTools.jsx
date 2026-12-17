@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import { useMemo, useState, useSyncExternalStore } from 'react';
 import { Button, InlineNotification, Modal, OverflowMenu, OverflowMenuItem, TextArea, TextInput } from '@carbon/react';
 import { Add, TrashCan } from '@carbon/icons-react';
 import { createProjectDomain } from '../services/project-domain.js';
@@ -33,7 +33,6 @@ export function GuidanceModal({ runtime, room, onClose, onNotice, eventType }) {
   const typedProject = Boolean(eventType);
   const [draft, setDraft] = useState(() => typedProject ? runtime.storage.read('announcementDraft') : null);
   const generated = project.bodyText({ allowPlaceholder: true, typedProject });
-  const bodyRef = useRef(null);
   const stale = Boolean(draft && draft.source !== generated);
   const text = draft?.text ?? generated;
 
@@ -70,10 +69,10 @@ export function GuidanceModal({ runtime, room, onClose, onNotice, eventType }) {
         <div><Button kind="tertiary" size="sm"
           onClick={() => {
             updateDraft({ source: generated, text: generated, previousText: text });
-            bodyRef.current?.focus();
+            requestAnimationFrame(() => document.getElementById('guidance-preview')?.focus());
           }}>最新の名簿で作り直す</Button></div>
       </>}
-      <TextArea ref={bodyRef} id="guidance-preview" labelText="発表文（確認してからコピー）" rows={14} value={text}
+      <TextArea id="guidance-preview" labelText="発表文（確認してからコピー）" rows={14} value={text}
         readOnly={!typedProject || !generated || stale}
         onChange={event => updateDraft({ source: generated, text: event.target.value, previousText: draft?.previousText })} />
       {draft?.previousText && <details>
