@@ -95,10 +95,10 @@ for (const [eventType, label] of [['hike', '登山'], ['ski', 'スキー・ス�
     await expect(page.getByRole('tablist')).toHaveCount(0);
     await expect(page.getByRole('button', { name: '回答表から名前を貼り付ける' })).toBeVisible();
     await page.getByRole('button', { name: '作業一覧' }).click();
-    for (const task of ['班割を確認', '登山計画書を開く', '学務担当への引き継ぎを開く']) {
+    for (const task of ['班割を開く', '登山計画書を開く', '学務担当への引き継ぎを開く']) {
       await expect(page.getByRole('button', { name: task, exact: true })).toHaveCount(eventType === 'hike' ? 1 : 0);
     }
-    for (const task of ['参加者を確認', '車割を確認', '精算を開く']) {
+    for (const task of ['参加者を登録', '車割を開く', '精算を開く']) {
       await expect(page.getByRole('button', { name: task, exact: true })).toBeVisible();
     }
     await page.getByRole('button', { name: '応募フォームを作る', exact: true }).focus();
@@ -159,9 +159,9 @@ test('preparation names the active car task even when team allocation has the sa
   });
   await page.goto(`/?room=${roomId}`);
   await expect(page.locator('.project-home__choice').getByText('車割 · 未割り当て 1人', { exact: true })).toBeVisible();
-  await expect(page.getByRole('button', { name: '班割を確認', exact: true })).toBeVisible();
-  await expect(page.getByRole('button', { name: '車割を確認', exact: true })).toHaveCount(1);
-  await page.getByRole('button', { name: '車割を確認', exact: true }).click();
+  await expect(page.getByRole('button', { name: '班割を設定', exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: '車割を設定', exact: true })).toHaveCount(1);
+  await page.getByRole('button', { name: '車割を設定', exact: true }).click();
   await expect(page.getByRole('heading', { name: '最初の車を登録する' })).toBeVisible();
   await expect(page.getByRole('button', { name: 'ランダムに割り当てる' })).toHaveCount(0);
   await page.getByRole('button', { name: '車を登録', exact: true }).click();
@@ -1056,7 +1056,7 @@ test('mountain-plan opens within the project and returns through project home', 
   await projectPage.getByRole('link', { name: '企画ホームへ', exact: true }).click();
   const workList = projectPage.getByRole('button', { name: '作業一覧' });
   if ((await workList.getAttribute('aria-expanded')) === 'false') await workList.click();
-  await projectPage.getByRole('button', { name: '参加者を確認', exact: true }).click();
+  await projectPage.getByRole('button', { name: '参加者を登録', exact: true }).click();
   await expect(projectPage.getByRole('heading', { name: '参加者を集める' })).toBeVisible();
   await expect(projectPage.getByRole('button', { name: '応募フォームを作成', exact: true })).toBeVisible();
   await expect(projectPage.getByRole('button', { name: '回答表から登録', exact: true })).toBeVisible();

@@ -23,7 +23,7 @@ function createUrl() {
 }
 
 const quickStarts = Object.freeze([
-  { id: 'application', label: '応募フォームで募集を始める', submitLabel: '作成してフォーム作成へ', view: 'application-form' },
+  { id: 'application', label: '応募フォームで募集を始める', submitLabel: '企画を作成して募集へ', view: 'application-form' },
   { id: 'participants', label: '参加者を登録する', submitLabel: '作成して参加者を登録', templateId: 'personal', view: 'participants', initialAction: 'register' },
   { id: 'settlement', label: '人数だけで精算する', submitLabel: '作成して人数を入力', templateId: 'personal', view: 'seisan', initialAction: 'count-only' },
 ]);

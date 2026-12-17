@@ -10,6 +10,11 @@ function assignmentStatus(room, domain, type, participants) {
   return waiting.length ? `未割り当て ${waiting.length}人` : '割り当て済み';
 }
 
+function assignmentLabel(tool, status, participants) {
+  const action = participants === 0 ? '開く' : status === '割り当て済み' ? '確認' : '設定';
+  return `${tool}を${action}`;
+}
+
 function settlementStatus(room, domain, roomStatus, { data, state }, eventType) {
   if (roomStatus?.pendingSettlementTransfer) return '受け渡しを共有保存中';
   if (!data.cars.length && !room.settlement?.funding && !Object.keys(room.settlement?.transferAccounts || {}).length) return '車の費用入力前';
@@ -57,15 +62,18 @@ export function getProjectProgress({ room, domain, eventType, roomStatus }) {
       : participants ? `登録 ${participants}人${application ? ' · 確定状況を確認' : ''}`
         : '参加者は未登録';
   const car = assignmentStatus(room, domain, 'car', participants);
+  const team = eventType === 'hike' ? assignmentStatus(room, domain, 'team', participants) : null;
+  const rosterLabel = application ? confirmed ? '参加者と発表文を確認' : '参加者を決める'
+    : participants ? '参加者を確認' : '参加者を登録';
   const settlementInput = domain.settlementInput(room);
   const settlement = settlementStatus(room, domain, roomStatus, settlementInput, eventType);
   const groups = [
     { title: '募集', tasks: [{ tool: 'application-form', label: application ? '応募フォームを開く' : '応募フォームを作る', status: recruitment }] },
-    { title: '参加者を決める', tasks: [{ tool: 'participants', label: confirmed && application ? '参加者と発表文を確認' : '参加者を確認', status: roster }] },
+    { title: '参加者を決める', tasks: [{ tool: 'participants', label: rosterLabel, status: roster }] },
     { title: '当日の準備', tasks: [
-      { tool: 'car', label: '車割を確認', status: car },
+      { tool: 'car', label: assignmentLabel('車割', car, participants), status: car },
       ...(eventType === 'hike' ? [
-        { tool: 'team', label: '班割を確認', status: assignmentStatus(room, domain, 'team', participants) },
+        { tool: 'team', label: assignmentLabel('班割', team, participants), status: team },
         { tool: 'mountain-plan', label: '登山計画書を開く', status: '作成状況は未確認' },
         { tool: 'submission-documents', label: '学務担当への引き継ぎを開く', status: '引き渡し状況は未確認' },
       ] : []),

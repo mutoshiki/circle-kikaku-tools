@@ -36,7 +36,7 @@ for (const fundingMode of ['later', 'same-day', 'zero']) {
     await expect(importDialog.getByText(passenger, { exact: true })).toBeVisible();
     await importDialog.getByRole('button', { name: '参加者を登録', exact: true }).click();
     await page.getByRole('link', { name: '企画ホームへ' }).click();
-    await page.getByRole('button', { name: '車割を確認', exact: true }).click();
+    await page.getByRole('button', { name: '車割を設定', exact: true }).click();
     await page.getByRole('button', { name: 'ランダムに割り当てる', exact: true }).click();
     await page.getByRole('dialog').getByRole('button', { name: '割り当てる', exact: true }).click();
     await expect(page.getByText('全員割り当て済み', { exact: true })).toBeVisible();
@@ -176,7 +176,7 @@ for (const eventType of ['hike', 'ski', 'outing']) {
       ['sanpo-react:v1:' + roomId + ':room', JSON.stringify(room)],
     ]);
     await page.goto('/?room=' + roomId);
-    await page.getByRole('button', { name: '参加者を確認', exact: true }).click();
+    await page.getByRole('button', { name: '参加者を決める', exact: true }).click();
     await page.getByRole('button', { name: '参加者を抽選', exact: true }).click();
     await page.getByRole('button', { name: '抽選する', exact: true }).click();
     await page.getByRole('button', { name: 'この20人で確定', exact: true }).click();
@@ -218,8 +218,8 @@ for (const eventType of ['hike', 'ski', 'outing']) {
     await page.keyboard.press('Escape');
     await page.getByRole('link', { name: '企画ホームへ', exact: true }).click();
     await expect(page.getByRole('button', { name: '発表文を作る', exact: true })).toBeVisible();
-    const tasks = ['車割を確認'];
-    if (eventType === 'hike') tasks.push('班割を確認', '登山計画書を開く', '学務担当への引き継ぎを開く');
+    const tasks = ['車割を設定'];
+    if (eventType === 'hike') tasks.push('班割を設定', '登山計画書を開く', '学務担当への引き継ぎを開く');
     for (const task of tasks) {
       await expect(page.getByRole('button', { name: task, exact: true })).toBeVisible();
     }

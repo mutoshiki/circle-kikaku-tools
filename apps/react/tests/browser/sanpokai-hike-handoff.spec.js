@@ -32,13 +32,13 @@ test('a confirmed hike reaches allocation, plan prefill, and local CSV export', 
   await page.getByRole('button', { name: 'この10人で確定', exact: true }).click();
   await expect(page.getByText('確定済み', { exact: true })).toBeVisible();
   await page.getByRole('link', { name: '企画ホームへ' }).click();
-  await page.getByRole('button', { name: '車割を確認', exact: true }).click();
+  await page.getByRole('button', { name: '車割を設定', exact: true }).click();
   await page.getByRole('button', { name: 'ランダムに割り当てる', exact: true }).click();
   await page.getByRole('dialog', { name: 'ランダム割り当て' }).getByRole('button', { name: '割り当てる', exact: true }).click();
   await expect.poll(() => page.evaluate(id => Object.values(JSON.parse(localStorage.getItem('sanpo-react:v1:' + id + ':room')).allocations.car.placements).filter(item => item.kind === 'member').length, roomId)).toBe(10);
 
   await page.getByRole('link', { name: '企画ホームへ' }).click();
-  await page.getByRole('button', { name: '班割を確認', exact: true }).click();
+  await page.getByRole('button', { name: '班割を設定', exact: true }).click();
   for (const [index, name] of ['佐藤 太郎', '鈴木 花子'].entries()) {
     await page.getByRole('button', { name: index === 0 ? '班を作る' : '班を追加', exact: true }).click();
     const team = page.getByRole('dialog', { name: '班を追加', exact: true });

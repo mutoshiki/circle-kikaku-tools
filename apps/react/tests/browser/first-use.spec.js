@@ -1,7 +1,7 @@
 import { test, expect } from '@playwright/test';
 
 const starts = [
-  { label: '応募フォームで募集を始める', submit: '作成してフォーム作成へ', start: 'application', route: 'application-form' },
+  { label: '応募フォームで募集を始める', submit: '企画を作成して募集へ', start: 'application', route: 'application-form' },
   { label: '参加者を登録する', submit: '作成して参加者を登録', start: 'participants', route: 'participants' },
   { label: '人数だけで精算する', submit: '作成して人数を入力', start: 'settlement', route: 'seisan' },
 ];
