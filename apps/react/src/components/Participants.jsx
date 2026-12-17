@@ -264,7 +264,7 @@ export default function Participants({ runtime, room, onNotice, onOpenCountOnlyS
       <h2 id="participants-post-confirm-title">名簿を出力</h2>
       <div className="participants-post-confirm__actions">
         <div className="participants-post-confirm__item"><div><h3>参加者を変更</h3><p>応募者からもう一度参加者を選びます。</p></div><Button kind="ghost" onClick={startLottery}>{needsIdentityReview ? '抽選前に応募者を確認' : 'もう一度抽選'}</Button></div>
-        <div className="participants-post-confirm__item"><div><h3>参加者への案内</h3><p>確定した参加者へ送る発表文を作成します。</p></div><Button kind="ghost" onClick={() => setToolModal('guidance')}>発表文を作成</Button></div>
+        <div className="participants-post-confirm__item"><div><h3>参加者への案内</h3><p>確定した参加者へ送る発表文を作成します。</p></div><Button kind="ghost" onClick={event => { modalLauncherRef.current = event.currentTarget; setToolModal('guidance'); }}>発表文を作成</Button></div>
         {room.meta?.participantSelectionMode === 'saved-roster'
           ? <div className="participants-post-confirm__item"><div><h3>手元の名簿をCSVで保存</h3><p>保存済みの参加者を、この端末に学籍番号なしで保存します。</p></div><Button kind="ghost" onClick={() => setToolModal('export')}>手元の名簿をCSVで保存</Button></div>
           : <div className="participants-post-confirm__item"><div><h3>学務書類用CSV</h3><p>確定した参加者をCSVで出力します。</p>{!handoffToken && <p className="participants-post-confirm__reason">フォームメーカーの作成結果から「企画ツールを開く」を選んでください。</p>}</div><Button kind="ghost" disabled={!handoffToken} onClick={() => setToolModal('export')}>学務書類用CSVを作成</Button></div>}
@@ -291,7 +291,7 @@ export default function Participants({ runtime, room, onNotice, onOpenCountOnlyS
         onNotice(error.message);
       }
     }} onRequestClose={() => setConfirmSavedRosterOpen(false)}><div className="form-stack"><InlineNotification kind="warning" title="旧形式の企画です" subtitle="応募者と参加者の対応が、確定操作で保存されたのか名簿を開いた際に推定されたのかを区別できません。" hideCloseButton lowContrast /><p>保存済みの参加者を現在の名簿として確定します。共有保存の完了後に発表文とCSVを利用できます。参加者、車割、班割、精算は変更しません。応募回答の学籍番号は照合しません。</p>{confirmSavedRosterPending && <p role="status">共有保存を確認しています…</p>}</div></Modal>}
-    {toolModal === 'guidance' && <GuidanceModal runtime={runtime} room={room} onNotice={onNotice} onClose={() => setToolModal('')} />}
+    {toolModal === 'guidance' && <GuidanceModal eventType={eventType} runtime={runtime} room={room} onNotice={onNotice} onClose={() => { setToolModal(''); focusAfterClose(modalLauncherRef.current); }} />}
     {toolModal === 'export' && <ExportModal runtime={runtime} room={room} onNotice={onNotice} onClose={() => setToolModal('')} />}
   </section>;
 }

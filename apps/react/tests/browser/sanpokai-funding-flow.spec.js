@@ -101,6 +101,13 @@ test('a ski organizer can resume a project waiting for club funds and finish set
 });
 
 test('a hike organizer confirms applicants and opens the announcement and preparation tasks', async ({ page }) => {
+  await page.addInitScript(() => {
+    let copied = '';
+    Object.defineProperty(navigator, 'clipboard', {
+      configurable: true,
+      value: { async writeText(value) { copied = value; }, async readText() { return copied; } },
+    });
+  });
   const roomId = 'SANPOKAI-HIKE-LOTTERY';
   const room = createNormalLotteryRoom({ cars: 4 });
   room.meta.applicationSync.formUrl = 'https://docs.google.com/forms/d/e/SyntheticTestForm/viewform';
@@ -120,12 +127,28 @@ test('a hike organizer confirms applicants and opens the announcement and prepar
   await page.getByRole('button', { name: '抽選する', exact: true }).click();
   await page.getByRole('button', { name: 'この20人で確定', exact: true }).click();
   await expect(page.getByText('確定済み', { exact: true })).toBeVisible();
-  await page.getByRole('link', { name: '企画ホームへ', exact: true }).click();
-  await page.getByRole('button', { name: '発表文を作る', exact: true }).click();
+  const launch = page.getByRole('button', { name: '発表文を作成', exact: true });
+  await launch.press('Enter');
   const announcement = page.getByRole('dialog', { name: '参加者発表文を作成' });
-  const draft = await announcement.getByRole('textbox', { name: '発表文（確認してからコピー）' }).inputValue();
-  for (const driver of normalDriverNames.slice(0, 4)) expect(draft).toContain(driver);
-  await announcement.getByRole('button', { name: '閉じる', exact: true }).last().click();
+  const body = announcement.getByRole('textbox', { name: '発表文（確認してからコピー）' });
+  await expect(body).toBeFocused();
+  const draft = await body.inputValue();
+  for (const driver of normalDriverNames.slice(0, 4)) expect(draft).toContain('○' + driver);
+  const confirmedNames = await page.evaluate(id => Object.values(JSON.parse(localStorage.getItem('sanpo-react:v1:' + id + ':room')).participants).map(person => person.name), roomId);
+  for (const { name } of Object.values(room.meta.applicationSync.applicants)) {
+    if (confirmedNames.includes(name)) expect(draft).toContain(name);
+    else expect(draft).not.toContain(name);
+  }
+  expect(draft).not.toContain('サークルボックス前');
+  const edited = draft.replace('集合時間：［記入］', '集合時間：08:40').replace('集合場所：［記入］', '集合場所：駅の東口').replace('補足：［必要に応じて記入］', '雨具を持参してください。');
+  await body.fill(edited);
+  await announcement.getByRole('button', { name: '発表文をコピー' }).press('Enter');
+  await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toBe(edited);
+  await page.keyboard.press('Escape');
+  await expect(announcement).toHaveCount(0);
+  await expect(launch).toBeFocused();
+  await page.getByRole('link', { name: '企画ホームへ', exact: true }).click();
+  await expect(page.getByRole('button', { name: '発表文を作る', exact: true })).toBeVisible();
   for (const task of ['車割を確認', '班割を確認', '登山計画書を開く', '学務担当への引き継ぎを開く']) {
     await expect(page.getByRole('button', { name: task, exact: true })).toBeVisible();
   }

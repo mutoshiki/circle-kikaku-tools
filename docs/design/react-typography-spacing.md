@@ -1,5 +1,13 @@
 # React UI typography and spacing contract
 
+### 登山企画の参加者発表文
+
+| 状態 | 確認 |
+| --- | --- |
+| 抽選・確定後に発表文を開く | `sanpokai-funding-flow.spec.js`。Chromium/WebKit、1280×900と390×844。Enterで開き、本文に初期フォーカス。確定名簿・実際の車出しを表示し、集合情報は入力欄を示す。 |
+| 本文を編集・コピーして閉じる | 集合時間・場所・補足を編集し、Enterでクリップボードへコピー。その後Escapeで閉じ、起点にフォーカスが戻る。コピーはテスト用クリップボードで確認。実端末・拡大・読み上げは未検証。 |
+
+
 ### 2026-12-16 response spreadsheet registration
 
 | Modal and state | Viewport / theme | Interaction and evidence |

@@ -375,7 +375,7 @@ export default function App({ runtime }) {
       <div className="user-guide"><p>{eventType ? '企画ホームから今の作業を開けます。' : '表示するタブは企画ごとに変更できます。'}</p><ul><li><strong>応募フォーム</strong><span>企画名と実施日を引き継いでフォームを作成します。回答から参加者を選べます。</span></li><li><strong>参加者</strong><span>参加者を登録し、応募者を参加者に確定します。</span></li><li><strong>車割・班割</strong><span>参加者を車や班に割り当てます。</span></li><li><strong>精算</strong><span>集金額と車ごとの支払額を計算します。人数だけでも精算できます。</span></li><li><strong>共有</strong><span>リンクから同じ企画を開けます。</span></li></ul></div>
     </Modal>}
     {globalModal === 'overview' && <OverviewModal runtime={runtime} room={room} onNotice={showNotice} onClose={() => setGlobalModal('')} />}
-    {globalModal === 'guidance' && <GuidanceModal runtime={runtime} room={room} onNotice={showNotice} onClose={() => {
+    {globalModal === 'guidance' && <GuidanceModal eventType={eventType} runtime={runtime} room={room} onNotice={showNotice} onClose={() => {
       setGlobalModal('');
       requestAnimationFrame(() => announcementLauncher.current?.focus());
     }} />}
