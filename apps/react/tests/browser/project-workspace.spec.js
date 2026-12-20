@@ -735,11 +735,19 @@ test('embedded form maker validates user fields before adding reserved project c
   const formMaker = projectPage.locator('.form-maker-page');
   await expect(formMaker.getByLabel('企画名')).toHaveValue('応募フォーム動作確認');
   await formMaker.getByLabel('編集者のメールアドレス').fill('editor@example.test');
-  await projectPage.getByRole('button', { name: '応募フォームを作成' }).click();
+  const submit = projectPage.getByRole('button', { name: '応募フォームを作成' });
+  const deadline = formMaker.getByLabel('応募締切日');
+  await expect(deadline).toHaveJSProperty('required', true);
+  await submit.click();
+  await expect(deadline).toBeFocused();
+  expect(await projectPage.evaluate(() => window.__formMakerTestJob || null)).toBeNull();
+  await deadline.fill('2030-06-01');
+  await submit.click();
   await expect.poll(() => projectPage.evaluate(() => window.__formMakerTestJob || null)).toMatchObject({
     input: {
       planName: '応募フォーム動作確認',
       editorEmail: 'editor@example.test',
+      deadline: '2030-06-01',
       targetRoomId: expect.any(String),
       targetRoomJobId: jobId,
       targetRoomCapability: token,

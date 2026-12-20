@@ -17,6 +17,7 @@ test('creating a project opens it in a new tab and leaves the project list avail
   await page.getByRole('link', { name: '新しい企画を作成', exact: true }).click();
   const projectTab = await createTabPromise;
   await expect(projectTab.getByRole('heading', { name: '新しい企画', exact: true })).toBeVisible();
+  await projectTab.locator('label[for="project-type-hike"]').click();
   await projectTab.getByLabel('企画名（任意）').fill('新しいタブの企画');
   await projectTab.getByRole('button', { name: '企画を作成', exact: true }).click();
   await expect(projectTab.getByRole('heading', { name: '新しいタブの企画', exact: true })).toBeVisible();
