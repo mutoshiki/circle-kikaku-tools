@@ -1,3 +1,5 @@
+import { normalizeProjectEventType } from './project-entry.js';
+
 export const PORTAL_HISTORY_KEY = 'sanpokai_portal_project_history_v1';
 const LAST_ROOM_KEY = 'syawari_last_room_id';
 const OPENED_AT_PREFIX = 'syawari_last_opened_at_';
@@ -49,7 +51,7 @@ export function recordPortalVisit(storage, { roomId, name = '', updatedAt = 0 } 
   } catch (error) { return { ok: false, error }; }
 }
 
-export function updatePortalProject(storage, { roomId, name = '', updatedAt = 0 } = {}) {
+export function updatePortalProject(storage, { roomId, name = '', updatedAt = 0, eventType, progressSummary } = {}) {
   const id = normalizedRoomId(roomId);
   if (!id) return { ok: false, error: new Error('Invalid room ID') };
   try {
@@ -60,6 +62,8 @@ export function updatePortalProject(storage, { roomId, name = '', updatedAt = 0 
     if (cleanName) project.name = cleanName;
     const updated = Number(updatedAt);
     if (Number.isFinite(updated) && Math.abs(updated) <= 8.64e15) project.updatedAt = updated;
+    if (normalizeProjectEventType(eventType)) project.eventType = eventType;
+    if (typeof progressSummary === 'string') project.progressSummary = progressSummary;
     writeProjects(storage, [project, ...projects.filter(item => item.roomId !== id)]);
     return { ok: true };
   } catch (error) { return { ok: false, error }; }
@@ -101,6 +105,8 @@ export function readPortalProjects(storage) {
       lastOpenedAt: normalizeDate(openedAt ?? data.lastOpenedAt ?? data.lastOpened),
       source,
       eventDate: String(data.eventDate || data.meta?.eventDate || data.meta?.applicationSync?.eventDate || ''),
+      eventType: source === 'registry' ? normalizeProjectEventType(data.eventType) : null,
+      progressSummary: source === 'registry' && typeof data.progressSummary === 'string' ? data.progressSummary : '',
       order: order++,
     });
     records.set(id, rows);
@@ -168,7 +174,13 @@ export function readPortalProjects(storage) {
     try { alias = String(storage.getItem(`${PROJECT_ALIAS_PREFIX}${encodeURIComponent(roomId)}`) || ''); }
     catch { errors.push('企画の別名を読み取れません'); }
     const dated = rows.filter(row => /^\d{4}-\d{2}-\d{2}$/.test(row.eventDate)).sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0) || sourcePriority[b.source] - sourcePriority[a.source])[0];
-    return { roomId, name: named?.name || '', alias, eventDate: dated?.eventDate || '', updatedAt: max('updatedAt'), lastOpenedAt: max('lastOpenedAt') };
+    const registry = rows.find(row => row.source === 'registry');
+    return {
+      roomId, name: named?.name || '', alias, eventDate: dated?.eventDate || '',
+      updatedAt: max('updatedAt'), lastOpenedAt: max('lastOpenedAt'),
+      ...(registry?.eventType ? { eventType: registry.eventType } : {}),
+      ...(registry?.progressSummary ? { progressSummary: registry.progressSummary } : {}),
+    };
   }).sort((a, b) => (b.lastOpenedAt ?? b.updatedAt ?? 0) - (a.lastOpenedAt ?? a.updatedAt ?? 0) || a.roomId.localeCompare(b.roomId));
   return { status: errors.length ? (projects.length ? 'partial' : 'unavailable') : found ? 'ready' : 'empty', projects, errors };
 }

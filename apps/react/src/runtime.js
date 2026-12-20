@@ -109,8 +109,11 @@ export function createLocalRuntime({ location, history, storage, crypto, transpo
           initial.lastUpdatedBy = clientId;
           initial.revision = 1;
           const result = await transport.createRoomIfAbsent(initial);
-          if (!result.created && !pendingCreate.roomCreated) throw new Error('企画IDが既に使われています。企画一覧から別の企画を作成してください。');
-          if (result.created) {
+          const previousAttempt = result.value?.lastUpdatedBy === clientId
+            && result.value?.revision === 1
+            && result.value?.roomName === initial.roomName;
+          if (!result.created && !pendingCreate.roomCreated && !previousAttempt) throw new Error('企画IDが既に使われています。企画一覧から別の企画を作成してください。');
+          if (!pendingCreate.roomCreated) {
             pendingCreate.roomCreated = true;
             storage.setItem(creationIntentKey(roomId), JSON.stringify(pendingCreate));
           }
@@ -124,6 +127,7 @@ export function createLocalRuntime({ location, history, storage, crypto, transpo
         }
         startWorkspace();
         await workspace.ensure(pendingCreate.workspace);
+        if (pendingCreate.eventType) await workspace.ensureEventType(pendingCreate.eventType);
         try { storage.removeItem(creationIntentKey(roomId)); } catch { /* A completed project can be reopened from browser history. */ }
         setProjectSetup('ready');
       } catch (error) {

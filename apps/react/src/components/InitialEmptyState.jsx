@@ -16,7 +16,7 @@ export default function InitialEmptyState({ headingId, title, description, prima
     <p>{description}</p>
     <div className="initial-empty-state__actions">
       <Button ref={primaryAction.buttonRef} onClick={primaryAction.onClick}>{primaryAction.label}</Button>
-      {alternateAction && <Button ref={alternateAction.buttonRef} kind="ghost" onClick={alternateAction.onClick}>{alternateAction.label}</Button>}
+      {alternateAction && <Button ref={alternateAction.buttonRef} kind="ghost" onClick={alternateAction.onClick} {...(alternateAction.href ? { href: alternateAction.href, target: '_blank', rel: 'noopener noreferrer' } : {})}>{alternateAction.label}</Button>}
       {tertiaryAction && <Button ref={tertiaryAction.buttonRef} kind="ghost" size="sm" onClick={tertiaryAction.onClick}>{tertiaryAction.label}</Button>}
     </div>
   </section>;

@@ -1,6 +1,49 @@
 import { test, expect } from '@playwright/test';
 import { fixture } from '../reference.mjs';
-import { createTemplateWorkspace, workspaceCacheKey } from '../../src/services/project-workspace.js';
+import { createEventWorkspace, createTemplateWorkspace, projectEventTypeCacheKey, workspaceCacheKey } from '../../src/services/project-workspace.js';
+import { createRoomStore } from '../../src/store/room-store.js';
+
+import { creationIntentKey } from '../../src/services/project-entry.js';
+
+for (const populated of [false, true]) {
+  test(`typed participant start exposes the source form responses (populated=${populated})`, async ({ page }, testInfo) => {
+    await page.emulateMedia({ colorScheme: testInfo.project.name.includes('mobile') ? 'dark' : 'light' });
+    const roomId = 'TYPED-FORM-RESPONSES';
+    const store = createRoomStore();
+    store.receiveApplicationMetadata({
+      kind: 'formApplicationSync', version: 2, projectId: roomId, formId: 'Synthetic-source-form',
+      formUrl: 'https://docs.google.com/forms/d/e/Synthetic-public-form/viewform', responseCount: populated ? 1 : 0,
+      applicants: populated ? { first: { name: 'テスト応募者', lineDisplayName: '山歩 テスト' } } : {},
+    });
+    await page.addInitScript(entries => {
+      for (const [key, value] of entries) localStorage.setItem(key, value);
+    }, [
+      [projectEventTypeCacheKey(roomId), 'ski'],
+      [workspaceCacheKey(roomId), JSON.stringify(createEventWorkspace('ski'))],
+      ['sanpo-react:v1:' + roomId + ':room', JSON.stringify(store.getSnapshot())],
+    ]);
+    await page.goto('/?room=' + roomId + '&view=participants');
+    const link = page.getByRole('link', { name: 'Googleフォームの回答を開く', exact: true });
+    await expect(link).toHaveAttribute('href', 'https://docs.google.com/forms/d/Synthetic-source-form/edit#responses');
+    await expect(link).toHaveAttribute('target', '_blank');
+    await link.focus();
+    await expect(link).toBeFocused();
+    if (populated) await expect(page.getByText(/LINE表示名 山歩 テスト/)).toBeVisible();
+    expect(await link.evaluate(element => Number.parseFloat(getComputedStyle(element).fontSize))).toBeGreaterThanOrEqual(14);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  });
+}
+
+async function reopenCustomProject(page) {
+  const roomId = 'LEGACY-CUSTOM-PROJECT';
+  await page.addInitScript(({ key, workspace }) => localStorage.setItem(key, JSON.stringify(workspace)), {
+    key: workspaceCacheKey(roomId),
+    workspace: createTemplateWorkspace({ templateId: 'custom', customTools: ['participants'] }),
+  });
+  await page.goto(`/?room=${roomId}&view=participants`);
+  await expect(page.getByRole('tab', { name: '参加者', exact: true })).toHaveAttribute('aria-selected', 'true');
+  return page;
+}
 
 const preferenceKey = 'sanpo-react:theme-preference:v1';
 
@@ -35,13 +78,113 @@ test('project entry ignores a legacy saved Carbon theme preference', async ({ pa
   await expect(application).toHaveClass(/cds--g10/);
 });
 
+for (const [eventType, label] of [['hike', '登山'], ['ski', 'スキー・スノーボード'], ['outing', 'お出かけ']]) {
+  test(`${label} creation routes home, keeps direct tool links, and lists the saved type`, async ({ page }) => {
+    await page.emulateMedia({ colorScheme: eventType === 'ski' ? 'dark' : 'light' });
+    await page.goto('/?screen=create');
+    await page.locator(`label[for="project-type-${eventType}"]`).click();
+    await page.getByRole('textbox', { name: '企画名（任意）' }).fill(`${label}の試験企画`);
+    await submitProjectCreation(page);
+    await expect(page.getByRole('heading', { name: '参加者を集める' })).toBeVisible();
+    const roomUrl = page.url();
+    await expect(page.getByRole('heading', { name: `${label}の試験企画`, exact: true })).toBeVisible();
+    await expect(page.locator('.application')).toHaveClass(eventType === 'ski' ? /cds--g100/ : /cds--g10/);
+    await expect(page.locator('#project-home-heading')).toHaveCSS('font-size', '28px');
+    await expect(page.locator('.project-home__metadata')).toHaveCSS('font-size', '14px');
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(await page.evaluate(() => window.innerWidth));
+    await expect(page.getByRole('tablist')).toHaveCount(0);
+    await expect(page.getByRole('button', { name: '回答表から名前を貼り付ける' })).toBeVisible();
+    await page.getByRole('button', { name: '作業一覧' }).click();
+    for (const task of ['班割を開く', '登山計画書を開く', '学務担当への引き継ぎを開く']) {
+      await expect(page.getByRole('button', { name: task, exact: true })).toHaveCount(eventType === 'hike' ? 1 : 0);
+    }
+    for (const task of ['参加者を登録', '車割を開く', '精算を開く']) {
+      await expect(page.getByRole('button', { name: task, exact: true })).toBeVisible();
+    }
+    await page.getByRole('button', { name: '応募フォームを作る', exact: true }).focus();
+    await page.keyboard.press('Enter');
+    await expect(page.getByRole('form', { name: '応募フォームの作成' })).toBeVisible();
+    await expect(page.getByRole('link', { name: '企画ホームへ' })).toBeVisible();
+    await expect(page.getByRole('heading', { level: 1 })).toHaveCount(1);
+    await page.goBack();
+    await expect(page.getByRole('heading', { name: '参加者を集める' })).toBeVisible();
+    await page.goto(`${roomUrl}&view=car`);
+    await expect(page.getByRole('heading', { name: '参加者を決める' })).toBeVisible();
+    await page.getByRole('button', { name: '参加者を開く', exact: true }).click();
+    await expect(page.getByRole('button', { name: '回答表から登録' })).toBeVisible();
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+    await page.goto(`${roomUrl}&view=seisan`);
+    await expect(page.getByRole('heading', { name: '先に参加者を決める' })).toBeVisible();
+    await expect(page.getByRole('button', { name: '人数だけで精算', exact: true })).toHaveCount(0);
+    await page.goto(roomUrl);
+    await expect(page.getByRole('heading', { name: '参加者を集める' })).toBeVisible();
+    await page.reload();
+    await expect(page.getByRole('heading', { name: '参加者を集める' })).toBeVisible();
+    await page.goto('/');
+    const entry = page.getByRole('listitem').filter({ hasText: `${label}の試験企画` });
+    await expect(entry.getByText(label, { exact: true })).toBeVisible();
+    await expect(entry.getByText('応募フォーム未作成', { exact: true })).toBeVisible();
+  });
+}
+
+test('a stored creation intent resumes as a typed project and is cleared after saving', async ({ page }) => {
+  const roomId = 'RESUME-TYPED-ROOM';
+  const key = creationIntentKey(roomId);
+  const intent = { roomId, roomName: '再開した登山企画', eventType: 'hike', workspace: createEventWorkspace('hike') };
+  await page.addInitScript(({ key, intent }) => {
+    if (sessionStorage.getItem('creation-test-initialized')) return;
+    localStorage.setItem(key, JSON.stringify(intent));
+    sessionStorage.setItem('creation-test-initialized', '1');
+  }, { key, intent });
+  await page.goto(`/?room=${roomId}`);
+  await expect(page.getByRole('heading', { name: '再開した登山企画' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: '参加者を集める' })).toBeVisible();
+  expect(await page.evaluate(key => localStorage.getItem(key), key)).toBeNull();
+  await page.reload();
+  await expect(page.getByRole('heading', { name: '参加者を集める' })).toBeVisible();
+});
+
+test('preparation names the active car task even when team allocation has the same status', async ({ page }) => {
+  const roomId = 'HOME-CAR-NEXT';
+  const store = createRoomStore();
+  store.command('rename', { name: '準備中の登山企画' });
+  store.command('addParticipants', { people: [{ name: 'テスト参加者' }] });
+  await page.addInitScript(({ roomId, room, eventTypeKey, workspaceKey, workspace }) => {
+    localStorage.setItem(eventTypeKey, 'hike');
+    localStorage.setItem(workspaceKey, JSON.stringify(workspace));
+    localStorage.setItem(`sanpo-react:v1:${roomId}:room`, JSON.stringify(room));
+  }, {
+    roomId, room: store.getSnapshot(), eventTypeKey: projectEventTypeCacheKey(roomId),
+    workspaceKey: workspaceCacheKey(roomId), workspace: createEventWorkspace('hike'),
+  });
+  await page.goto(`/?room=${roomId}`);
+  await expect(page.locator('.project-home__choice').getByText('車割 · 未割り当て 1人', { exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: '班割を設定', exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: '車割を設定', exact: true })).toHaveCount(1);
+  await page.getByRole('button', { name: '車割を設定', exact: true }).click();
+  await expect(page.getByRole('heading', { name: '最初の車を登録する' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'ランダムに割り当てる' })).toHaveCount(0);
+  await page.getByRole('button', { name: '車を登録', exact: true }).click();
+  const vehicle = page.getByRole('dialog', { name: '車を追加' });
+  await expect(vehicle.getByRole('combobox', { name: '運転手' })).toBeFocused();
+  await vehicle.getByRole('button', { name: '車を追加', exact: true }).click();
+  await expect(vehicle).toHaveCount(0);
+  await page.getByRole('link', { name: '企画ホームへ', exact: true }).press('Enter');
+  await page.getByRole('button', { name: '精算を開く', exact: true }).press('Enter');
+  await expect(page.getByRole('heading', { name: '車ごとの費用を入力する' })).toBeVisible();
+  await expect(page.getByRole('button', { name: '集金を記録する' })).toHaveCount(0);
+  await page.getByRole('button', { name: 'テスト参加者車の費用を入力' }).press('Enter');
+  await expect(page.getByRole('dialog', { name: 'テスト参加者車：費用一覧' })).toBeVisible();
+});
+
 test('root lists browser-local projects without generating a room id', async ({ page }) => {
   await page.goto('/');
   await expect(page.getByRole('heading', { name: '企画一覧', exact: true })).toBeVisible();
   expect(new URL(page.url()).searchParams.has('room')).toBe(false);
   await expect(page.getByRole('link', { name: '新しい企画を作成' })).toHaveAttribute('target', '_blank');
   await expect(page.getByRole('link', { name: '新しい企画を作成' })).toHaveAttribute('rel', 'noopener');
-  await expect(page.getByRole('heading', { name: '目的から始める' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: '最近開いた企画' })).toBeVisible();
+  await expect(page.getByRole('button', { name: '目的から始める' })).toBeVisible();
   await expect(page.getByRole('textbox', { name: '共有された企画リンク' })).toBeHidden();
   const headerBottom = await page.locator('.app-header').evaluate(element => element.getBoundingClientRect().bottom);
   const mainTop = await page.locator('#main-content').evaluate(element => element.getBoundingClientRect().top);
@@ -232,39 +375,46 @@ test('overflow arrows follow one, four, and all visible project tabs', async ({ 
   await expect(rightArrow).toHaveClass(/cds--tab--overflow-nav-button--hidden/);
 });
 
-test('create flow saves template intent once and starts a personal project on participants', async ({ page }) => {
+test('create flow requires a type and opens project home with tab editing available', async ({ page }) => {
   await page.goto('/?screen=create');
   await expect(page.getByText('個人利用でも非公開にはなりません。共有リンクを知っている人は企画を見られます。')).toHaveCount(0);
-  await expect(page.getByRole('radio', { name: '基本（参加者・車割・精算）' })).toBeHidden();
+  await submitProjectCreation(page);
+  await expect(page.getByRole('status').filter({ hasText: '企画の種類を選んでください。' })).toBeVisible();
+  await expect(page.getByRole('radio', { name: '登山', exact: true })).toBeFocused();
+  expect(new URL(page.url()).searchParams.has('room')).toBe(false);
+  await page.locator('label[for="project-type-ski"]').click();
   await page.getByLabel('企画名（任意）').fill('ブラウザ作成確認');
   const projectPage = await submitProjectCreation(page);
   await expect(projectPage.getByRole('heading', { name: 'ブラウザ作成確認' })).toBeVisible();
-  expect(new URL(projectPage.url()).searchParams.get('view')).toBe('participants');
-  await expect(projectPage.getByRole('tab', { name: '参加者' })).toBeVisible();
-  await expect(projectPage.getByRole('tab', { name: '車割' })).toBeVisible();
-  await expect(projectPage.getByRole('tab', { name: '参加者' })).toHaveAttribute('aria-selected', 'true');
+  expect(new URL(projectPage.url()).searchParams.get('view')).toBeNull();
+  await expect(projectPage.getByRole('heading', { name: '参加者を集める' })).toBeVisible();
   await projectPage.getByRole('button', { name: 'その他の操作' }).click();
   await projectPage.getByRole('menuitem', { name: '使い方' }).click();
   const guide = projectPage.getByRole('dialog', { name: '使い方' });
-  await expect(guide.getByText('表示するタブは企画ごとに変更できます。')).toBeVisible();
+  await expect(guide.getByText('企画ホームから今の作業を開けます。')).toBeVisible();
   await expect(guide.getByText(/人数だけでも精算できます/)).toBeVisible();
   await guide.getByRole('button', { name: '閉じる' }).click();
-  await openTabEditor(projectPage);
-  await expect(projectPage.getByRole('heading', { name: '表示するタブ' })).toBeVisible();
-  await expect(projectPage.getByRole('group', { name: '表示するタブ' })).toBeVisible();
+  async function openWorkSettings() {
+    await projectPage.getByRole('button', { name: 'その他の操作' }).click();
+    await projectPage.getByRole('menuitem', { name: '作業の表示設定' }).click();
+    await expect(projectPage.getByRole('heading', { name: '作業の表示設定', exact: true })).toBeVisible();
+  }
+  await openWorkSettings();
+  await expect(projectPage.getByRole('group', { name: '作業一覧に表示する項目' })).toBeVisible();
   await expect(projectPage.getByText('使うツールと、タブに表示するツールを選びます。')).toHaveCount(0);
   await expect(projectPage.locator('.project-tools-manager input[type="checkbox"]')).toHaveCount(7);
   await expect(projectPage.getByRole('button', { name: '設定を保存' })).toHaveCount(0);
   await expect(projectPage.getByRole('button', { name: '変更を取り消す' })).toHaveCount(0);
   await projectPage.locator('label[for="workspace-tab-visible-team"]').click();
   await expect(projectPage.locator('#workspace-tab-visible-team')).toBeChecked();
-  await projectPage.getByRole('button', { name: '企画へ戻る', exact: true }).click();
-  await expect(projectPage.getByRole('tab', { name: '班割' })).toBeVisible();
+  await projectPage.getByRole('link', { name: '企画ホームへ', exact: true }).click();
+  await projectPage.getByRole('button', { name: '作業一覧' }).click();
+  await expect(projectPage.getByRole('button', { name: '班割', exact: true })).toBeVisible();
   await expect(projectPage.getByRole('status').filter({ hasText: '保存しました' })).toHaveCount(0);
-  await openTabEditor(projectPage);
+  await openWorkSettings();
   await projectPage.locator('label[for="workspace-tab-visible-team"]').click();
-  await projectPage.getByRole('button', { name: '企画へ戻る', exact: true }).click();
-  await expect(projectPage.getByRole('tab', { name: '班割' })).toHaveCount(0);
+  await projectPage.getByRole('link', { name: '企画ホームへ', exact: true }).click();
+  await expect(projectPage.getByRole('button', { name: '班割', exact: true })).toHaveCount(0);
 });
 
 test('a hidden tool link opens its tab editor row without changing the saved setting', async ({ page }) => {
@@ -368,18 +518,8 @@ test('tab visibility save failure keeps the prior setting and explains the failu
   expect(await page.evaluate(() => window.__workspaceWriteAttempts)).toBe(1);
 });
 
-test('custom project adds optional features to the tab strip', async ({ page }) => {
-  await page.goto('/?screen=create');
-  await page.getByRole('button', { name: '使うタブを変更', exact: true }).click();
-  await page.locator('label[for="template-custom"]').click();
-  await page.getByRole('button', { name: '企画を作成', exact: true }).click();
-  await expect(page.getByRole('alert').filter({ hasText: '最初に使うタブを1つ以上選んでください。' })).toBeVisible();
-  expect(new URL(page.url()).searchParams.has('room')).toBe(false);
-  await page.locator('label[for="custom-tool-participants"]').click();
-  await expect(page.getByRole('group', { name: '最初に表示するタブ' })).toBeVisible();
-  await page.getByLabel('企画名（任意）').fill('カスタム企画');
-  const projectPage = await submitProjectCreation(page);
-  await expect(projectPage.getByRole('heading', { name: 'カスタム企画' })).toBeVisible();
+test('an existing custom project can add optional features to the tab strip', async ({ page }) => {
+  const projectPage = await reopenCustomProject(page);
   expect(new URL(projectPage.url()).searchParams.get('view')).toBe('participants');
   await openTabEditor(projectPage);
   await projectPage.locator('label[for="workspace-tab-visible-application-form"]').click();
@@ -404,12 +544,7 @@ test('offline form workspace does not contact the production form service', asyn
   page.on('request', request => {
     if (/identitytoolkit\.googleapis\.com|securetoken\.googleapis\.com|firebaseio\.com/i.test(request.url())) productionRequests.push(request.url());
   });
-  await page.goto('/?screen=create');
-  await page.getByRole('button', { name: '使うタブを変更', exact: true }).click();
-  await page.locator('label[for="template-custom"]').click();
-  await page.locator('label[for="custom-tool-participants"]').click();
-  await page.getByLabel('企画名（任意）').fill('ローカル確認');
-  const projectPage = await submitProjectCreation(page);
+  const projectPage = await reopenCustomProject(page);
   await openTabEditor(projectPage);
   await projectPage.locator('label[for="workspace-tab-visible-application-form"]').click();
   await expect(projectPage.locator('#workspace-tab-visible-application-form')).toBeChecked();
@@ -421,12 +556,7 @@ test('offline form workspace does not contact the production form service', asyn
 });
 
 test('hiding and restoring a mountain workspace preserves its draft', async ({ page }) => {
-  await page.goto('/?screen=create');
-  await page.getByRole('button', { name: '使うタブを変更', exact: true }).click();
-  await page.locator('label[for="template-custom"]').click();
-  await page.locator('label[for="custom-tool-participants"]').click();
-  await page.getByLabel('企画名（任意）').fill('下書き保持の確認');
-  const projectPage = await submitProjectCreation(page);
+  const projectPage = await reopenCustomProject(page);
   await openTabEditor(projectPage);
   if (!await projectPage.locator('#workspace-tab-visible-participants').isChecked()) {
     await projectPage.locator('label[for="workspace-tab-visible-participants"]').click();
@@ -598,19 +728,26 @@ test('embedded form maker validates user fields before adding reserved project c
   }, { jobId, token });
 
   await page.goto('/?screen=create');
-  await page.getByRole('button', { name: '使うタブを変更', exact: true }).click();
-  await page.locator('label[for="template-circle-event"]').click();
+  await page.locator('label[for="project-type-outing"]').click();
   await page.getByLabel('企画名（任意）').fill('応募フォーム動作確認');
   const projectPage = await submitProjectCreation(page);
-  await projectPage.getByRole('tab', { name: '応募フォーム' }).click();
+  await projectPage.getByRole('button', { name: '応募フォームを作る', exact: true }).click();
   const formMaker = projectPage.locator('.form-maker-page');
   await expect(formMaker.getByLabel('企画名')).toHaveValue('応募フォーム動作確認');
   await formMaker.getByLabel('編集者のメールアドレス').fill('editor@example.test');
-  await projectPage.getByRole('button', { name: '応募フォームを作成' }).click();
+  const submit = projectPage.getByRole('button', { name: '応募フォームを作成' });
+  const deadline = formMaker.getByLabel('応募締切日');
+  await expect(deadline).toHaveJSProperty('required', true);
+  await submit.click();
+  await expect(deadline).toBeFocused();
+  expect(await projectPage.evaluate(() => window.__formMakerTestJob || null)).toBeNull();
+  await deadline.fill('2030-06-01');
+  await submit.click();
   await expect.poll(() => projectPage.evaluate(() => window.__formMakerTestJob || null)).toMatchObject({
     input: {
       planName: '応募フォーム動作確認',
       editorEmail: 'editor@example.test',
+      deadline: '2030-06-01',
       targetRoomId: expect.any(String),
       targetRoomJobId: jobId,
       targetRoomCapability: token,
@@ -674,7 +811,8 @@ test('project form links stay scoped to the current project and remain available
   await page.getByRole('button', { name: '応募リンクをコピー', exact: true }).click();
   await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toBe(formUrl);
 
-  await page.getByRole('tab', { name: '車割', exact: true }).click();
+  await page.getByRole('tab', { name: '車割', exact: true }).press('Enter');
+  await expect(page.getByRole('tab', { name: '車割', exact: true })).toHaveAttribute('aria-selected', 'true');
   await page.getByRole('button', { name: '参加者タブへ', exact: true }).click();
   await expect(page.getByRole('tab', { name: '参加者', exact: true })).toHaveAttribute('aria-selected', 'true');
   await expect(page.getByRole('dialog', { name: '参加者を登録' })).toHaveCount(0);
@@ -845,11 +983,10 @@ test('offline form maker preview explains that creation is unavailable without i
     };
   });
   await page.goto('/?screen=create');
-  await page.getByRole('button', { name: '使うタブを変更', exact: true }).click();
-  await page.locator('label[for="template-circle-event"]').click();
+  await page.locator('label[for="project-type-outing"]').click();
   await page.getByLabel('企画名（任意）').fill('プレビュー確認');
   await submitProjectCreation(page);
-  await page.getByRole('tab', { name: '応募フォーム' }).click();
+  await page.getByRole('button', { name: '応募フォームを作る', exact: true }).click();
   await expect(page.getByRole('status').filter({ hasText: 'このプレビューではフォームを作成できません。' })).toBeVisible();
   await expect(page.getByText('現在、新しいフォームを作成できません')).toHaveCount(0);
   await expect(page.getByText(/時間をおいて/)).toHaveCount(0);
@@ -858,11 +995,10 @@ test('offline form maker preview explains that creation is unavailable without i
 
 test('embedded form name and project header stay in sync without committing during IME composition', async ({ page }) => {
   await page.goto('/?screen=create');
-  await page.getByRole('button', { name: '使うタブを変更', exact: true }).click();
-  await page.locator('label[for="template-circle-event"]').click();
+  await page.locator('label[for="project-type-outing"]').click();
   await page.getByLabel('企画名（任意）').fill('名前同期の確認');
   const projectPage = await submitProjectCreation(page);
-  await projectPage.getByRole('tab', { name: '応募フォーム' }).click();
+  await projectPage.getByRole('button', { name: '応募フォームを作る', exact: true }).click();
   const formName = projectPage.locator('.form-maker-page').getByLabel('企画名');
   await expect(formName).toHaveValue('名前同期の確認');
 
@@ -898,15 +1034,15 @@ test('project history labels whether its timestamp is the last visit or last upd
   await expect(page.getByText(/^最終更新：/)).toBeVisible();
 });
 
-test('mountain-plan opens inline without leaving the project tabs', async ({ page }) => {
+test('mountain-plan opens within the project and returns through project home', async ({ page }) => {
   const pageErrors = [];
   page.on('pageerror', error => pageErrors.push(error.message));
   await page.goto('/?screen=create');
-  await page.getByRole('button', { name: '使うタブを変更', exact: true }).click();
-  await page.locator('label[for="template-circle-mountain"]').click();
+  await page.locator('label[for="project-type-hike"]').click();
   await page.getByLabel('企画名（任意）').fill('登山メーカー入口確認');
   const projectPage = await submitProjectCreation(page);
-  await projectPage.getByRole('tab', { name: '登山計画書' }).click();
+  await projectPage.getByRole('button', { name: '作業一覧' }).click();
+  await projectPage.getByRole('button', { name: '登山計画書を開く', exact: true }).click();
   await expect(projectPage.locator('.mountain-plan-inline')).toBeVisible();
   await expect(projectPage.locator('.mountain-plan-workspace')).toHaveClass(/mountain-plan-workspace--embedded/);
   await expect.poll(() => projectPage.getByRole('heading', { name: '基本情報' }).evaluate(element => getComputedStyle(element).fontSize)).toBe('16px');
@@ -924,10 +1060,18 @@ test('mountain-plan opens inline without leaving the project tabs', async ({ pag
   expect(embeddedInsets.eventDateLeft).toBeGreaterThanOrEqual(16);
   expect(embeddedInsets.eventDateRight).toBeLessThanOrEqual(embeddedInsets.viewportWidth - 16);
   await expect(projectPage.getByRole('link', { name: '登山計画書を作成' })).toHaveCount(0);
-  await expect(projectPage.getByRole('tab', { name: 'タブを編集' })).toHaveCount(1);
-  await projectPage.getByRole('tab', { name: '参加者' }).click();
-  await expect(projectPage.getByRole('heading', { name: '参加者が登録されていません' })).toBeVisible();
-  await expect(projectPage.getByText('応募フォームを作成するか、参加者を手動で追加できます。', { exact: true })).toBeVisible();
-  await expect(projectPage.getByRole('button', { name: '参加者を手動で追加', exact: true })).toBeVisible();
+  await expect(projectPage.getByRole('tablist')).toHaveCount(0);
+  await projectPage.getByRole('link', { name: '企画ホームへ', exact: true }).click();
+  const workList = projectPage.getByRole('button', { name: '作業一覧' });
+  if ((await workList.getAttribute('aria-expanded')) === 'false') await workList.click();
+  await projectPage.getByRole('button', { name: '参加者を登録', exact: true }).click();
+  await expect(projectPage.getByRole('heading', { name: '参加者を集める' })).toBeVisible();
+  await expect(projectPage.getByRole('button', { name: '応募フォームを作成', exact: true })).toBeVisible();
+  await expect(projectPage.getByRole('button', { name: '回答表から登録', exact: true })).toBeVisible();
+  await projectPage.getByRole('link', { name: '企画ホームへ', exact: true }).press('Enter');
+  if ((await workList.getAttribute('aria-expanded')) === 'false') await workList.click();
+  await projectPage.getByRole('button', { name: '学務担当への引き継ぎを開く', exact: true }).press('Enter');
+  await expect(projectPage.getByRole('heading', { name: '学務担当への引き継ぎ', exact: true })).toBeVisible();
+  await expect(projectPage.getByRole('button', { name: 'CSVを作成', exact: true })).toHaveCount(0);
   expect(pageErrors).toEqual([]);
 });

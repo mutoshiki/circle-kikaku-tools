@@ -1,7 +1,7 @@
 import { test, expect } from '@playwright/test';
 
 const starts = [
-  { label: '応募フォームで募集を始める', submit: '作成してフォーム作成へ', start: 'application', route: 'application-form' },
+  { label: '応募フォームで募集を始める', submit: '企画を作成して募集へ', start: 'application', route: 'application-form' },
   { label: '参加者を登録する', submit: '作成して参加者を登録', start: 'participants', route: 'participants' },
   { label: '人数だけで精算する', submit: '作成して人数を入力', start: 'settlement', route: 'seisan' },
 ];
@@ -9,6 +9,7 @@ const starts = [
 for (const flow of starts) {
   test(`${flow.label} opens the matching creation path without requiring unrelated setup`, async ({ page }) => {
     await page.goto('/');
+    await page.getByRole('button', { name: '目的から始める' }).click();
     const action = page.getByRole('link', { name: flow.label, exact: true });
     await expect(action).toHaveAttribute('target', '_blank');
     const href = await action.getAttribute('href');
@@ -16,9 +17,14 @@ for (const flow of starts) {
     await page.goto(href);
     await expect(page.getByRole('heading', { name: flow.label, exact: true })).toBeVisible();
     await expect(page.getByRole('button', { name: '使うタブを変更' })).toHaveCount(0);
+    if (flow.start === 'application') await page.locator('label[for="project-type-outing"]').click();
     if (flow.start !== 'settlement') await page.getByRole('textbox', { name: '企画名（任意）' }).fill(`初回導線 ${flow.start}`);
     await page.getByRole('button', { name: flow.submit, exact: true }).click();
-    await expect(page.getByRole('tab', { name: flow.route === 'seisan' ? '精算' : flow.route === 'application-form' ? '応募フォーム' : '参加者', exact: true })).toHaveAttribute('aria-selected', 'true');
+    if (flow.start === 'application') {
+      await expect(page.getByRole('link', { name: '企画ホームへ' })).toBeVisible();
+    } else {
+      await expect(page.getByRole('tab', { name: flow.route === 'seisan' ? '精算' : '参加者', exact: true })).toHaveAttribute('aria-selected', 'true');
+    }
 
     if (flow.start === 'participants') {
       await expect(page.getByRole('dialog', { name: '参加者を登録' })).toBeVisible();
@@ -31,6 +37,7 @@ for (const flow of starts) {
       await page.getByRole('button', { name: '精算方法を変更' }).click();
       await expect(page.getByRole('radio', { name: '人数だけで精算', exact: true })).toBeChecked();
     } else {
+      await expect(page.getByRole('tablist')).toHaveCount(0);
       await expect(page.getByRole('form', { name: '応募フォームの作成' })).toBeVisible();
       await expect(page.getByRole('button', { name: '応募フォームを作成', exact: true })).toBeVisible();
     }
@@ -43,7 +50,7 @@ test('recent project is listed above creation choices on revisit', async ({ page
   await expect(page.getByRole('tab', { name: '参加者', exact: true })).toBeVisible();
   await page.goto('/');
   const recent = page.getByRole('link', { name: /を開く（別タブ）/ }).first();
-  const start = page.getByRole('link', { name: '人数だけで精算する', exact: true });
+  const start = page.getByRole('button', { name: '目的から始める', exact: true });
   await expect(recent).toHaveAttribute('href', /room=FIRST-USE-RECENT/);
   expect((await recent.boundingBox()).y).toBeLessThan((await start.boundingBox()).y);
   await expect(page.getByRole('textbox', { name: '共有された企画リンク' })).toBeHidden();

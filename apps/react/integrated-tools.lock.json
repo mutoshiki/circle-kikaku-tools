@@ -1,11 +1,11 @@
 {
   "formMaker": {
     "package": "@sanpokai/form-maker-workspace",
-    "version": "1.0.2",
+    "version": "1.0.23",
     "sourceRepository": "mutoshiki/sanpokai-kikaku-portal",
-    "sourceSha": "5e7fb414fa98d5f1d6845cf9b9fde6e1f9907a8a",
-    "archive": "vendor/sanpokai-form-maker-workspace-1.0.2.tgz",
-    "sha256": "CD104DE680B3EEADBD44BA1C20EB81D1015E29300A6B4CDEDAFE2008857265FA"
+    "sourceSha": "aa84c5fbe6e06b6b6013978e152b63cf11a3f8fb",
+    "archive": "vendor/sanpokai-form-maker-workspace-1.0.23.tgz",
+    "sha256": "7532D9ED1D07F54676A8A693535069777F5418BF252415B2F01F371CF33A4A0D"
   },
   "mountainPlan": {
     "package": "@sanpokai/mountain-plan-workspace",

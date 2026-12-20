@@ -1,6 +1,49 @@
 import { test, expect } from '@playwright/test';
 import { installOrdinaryRoom } from './ordinary-room-fixture.mjs';
 
+for (const eventType of ['hike', 'ski', 'outing']) {
+  test(`${eventType} Home registers names from an external response sheet`, async ({ page }) => {
+    await page.emulateMedia({ colorScheme: eventType === 'ski' ? 'dark' : 'light' });
+    await page.goto('/?screen=create');
+    await page.locator(`label[for="project-type-${eventType}"]`).click();
+    await page.getByRole('button', { name: '企画を作成', exact: true }).click();
+    await expect(page.getByRole('heading', { name: '参加者を集める' })).toBeVisible();
+    await expect(page.getByRole('button', { name: '応募フォームを作る', exact: true })).toBeVisible();
+    const importAction = page.getByRole('button', { name: '回答表から名前を貼り付ける', exact: true });
+    await importAction.focus();
+    await page.keyboard.press('Enter');
+
+    const dialog = page.getByRole('dialog', { name: '参加者を登録', exact: true });
+    await expect(dialog.getByRole('radio', { name: '回答表を貼り付け', exact: true })).toBeChecked();
+    const sheet = dialog.getByRole('textbox', { name: '回答表', exact: true });
+    await expect(sheet).toBeFocused();
+    const inputStyle = await sheet.evaluate(input => {
+      const { fontSize, lineHeight } = getComputedStyle(input);
+      return { fontSize: Number.parseFloat(fontSize), lineHeight: Number.parseFloat(lineHeight) };
+    });
+    expect(inputStyle.fontSize).toBeGreaterThanOrEqual(14);
+    expect(inputStyle.lineHeight).toBeGreaterThan(inputStyle.fontSize);
+    const bounds = await dialog.boundingBox();
+    const viewport = page.viewportSize();
+    expect(bounds.x).toBeGreaterThanOrEqual(0);
+    expect(Math.ceil(bounds.x + bounds.width)).toBeLessThanOrEqual(viewport.width);
+    if (eventType === 'ski') {
+      await dialog.getByRole('button', { name: '参加者を登録', exact: true }).click();
+      await expect(sheet).toHaveAttribute('aria-invalid', 'true');
+      await expect(sheet).toBeFocused();
+    }
+    await sheet.fill('氏名\n架空の参加者A\n架空の参加者B');
+    await dialog.getByRole('button', { name: '読み取り結果を確認', exact: true }).click();
+    await expect(dialog.getByText('架空の参加者A', { exact: true })).toBeVisible();
+    await expect(dialog.getByText('架空の参加者B', { exact: true })).toBeVisible();
+    await dialog.getByRole('button', { name: '参加者を登録', exact: true }).click();
+    await expect(dialog).toHaveCount(0);
+    await expect(page.getByRole('link', { name: '企画ホームへ' })).toBeVisible();
+    await expect(page.getByText('架空の参加者A', { exact: true })).toBeVisible();
+    await expect(page.getByText('架空の参加者B', { exact: true })).toBeVisible();
+  });
+}
+
 test('registration methods are explicit and manual attributes stay with their names', async ({ page }) => {
   await page.goto('/?room=REGISTRATION-METHODS&view=participants');
   await page.getByRole('button', { name: '参加者を追加', exact: true }).click();

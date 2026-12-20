@@ -248,7 +248,7 @@ jobs:
           cat > "$RUNNER_TEMP/react-emulators.json" <<EOF
           {"database":{"rules":"$GITHUB_WORKSPACE/firebase/database.rules.json","port":9008},"emulators":{"auth":{"port":9098},"database":{"port":9008},"ui":{"enabled":false}}}
           EOF
-          npx firebase-tools emulators:exec --config "$RUNNER_TEMP/react-emulators.json" --only auth,database --project demo-circle-react "npm --prefix apps/react run test:emulator"
+          ./node_modules/.bin/firebase emulators:exec --config "$RUNNER_TEMP/react-emulators.json" --only auth,database --project demo-circle-react "npm --prefix apps/react run test:emulator"
 
   shared-collaboration:
     name: Shared / Collaboration
@@ -266,11 +266,14 @@ jobs:
         with:
           node-version: 22
           cache: npm
-          cache-dependency-path: apps/react/package-lock.json
+          cache-dependency-path: |
+            package-lock.json
+            apps/react/package-lock.json
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: '21'
+      - run: npm ci --no-audit --no-fund
       - run: npm ci --no-audit --no-fund
         working-directory: apps/react
       - name: Install browser binaries for Chromium and WebKit projects
@@ -282,7 +285,7 @@ jobs:
           cat > "$RUNNER_TEMP/react-emulators.json" <<EOF
           {"database":{"rules":"$GITHUB_WORKSPACE/firebase/database.rules.json","port":9008},"emulators":{"auth":{"port":9098},"database":{"port":9008},"ui":{"enabled":false}}}
           EOF
-          npx firebase-tools emulators:exec --config "$RUNNER_TEMP/react-emulators.json" --only auth,database --project demo-circle-react "npm --prefix apps/react run test:browser:emulator"
+          ./node_modules/.bin/firebase emulators:exec --config "$RUNNER_TEMP/react-emulators.json" --only auth,database --project demo-circle-react "npm --prefix apps/react run test:browser:emulator"
 
   legacy-static:
     name: Legacy / Static

@@ -60,15 +60,20 @@ function normalizedName(value) {
     return String(value || '').normalize('NFKC').replace(/[\s\u3000]+/g, '').toLocaleLowerCase('ja');
   }
 
-function committedParticipants(room = canonical(), sync = applicationSync(room)) {
+function committedParticipants(room = canonical(), sync = applicationSync(room), useAssignedDrivers = false) {
     if (!room || !sync) return [];
+    function assignedDriver(id) {
+      const car = room.allocations?.car;
+      const placement = car?.placements?.[id];
+      return placement?.driver === true && car?.groups?.[placement.groupId]?.ownerId === id;
+    }
     if (room.meta?.participantSelectionMode === 'saved-roster') {
-      return Object.values(room.participants || {})
-        .filter(person => String(person?.name || '').trim())
-        .map(person => ({
+      return Object.entries(room.participants || {})
+        .filter(([, person]) => String(person?.name || '').trim())
+        .map(([id, person]) => ({
           name: String(person.name || '').trim(),
           grade: Math.max(0, Math.min(4, parseInt(person.grade, 10) || 0)),
-          canDrive: room.allocations?.car?.placements?.[person.id]?.driver === true
+          canDrive: useAssignedDrivers ? assignedDriver(id) : room.allocations?.car?.placements?.[person.id]?.driver === true
         }))
         .sort((a, b) => (b.grade - a.grade) || a.name.localeCompare(b.name, 'ja'));
     }
@@ -81,15 +86,15 @@ function committedParticipants(room = canonical(), sync = applicationSync(room))
       applicantsByName.set(key, entries);
     });
 
-    return Object.values(room.participants || {})
-      .filter(person => String(person?.name || '').trim())
-      .map(person => {
+    return Object.entries(room.participants || {})
+      .filter(([, person]) => String(person?.name || '').trim())
+      .map(([id, person]) => {
         const matches = applicantsByName.get(normalizedName(person.name)) || [];
         const applicant = matches.length === 1 ? matches[0] : null;
         return {
           name: String(person.name || '').trim(),
           grade: Math.max(0, Math.min(4, parseInt(person.grade ?? applicant?.grade, 10) || 0)),
-          canDrive: Boolean(applicant?.canDrive)
+          canDrive: useAssignedDrivers ? assignedDriver(id) : Boolean(applicant?.canDrive)
         };
       })
       .sort((a, b) => (b.grade - a.grade) || a.name.localeCompare(b.name, 'ja'));
@@ -165,11 +170,11 @@ function itineraryLine(entry) {
     return [entry.time, entry.step].filter(Boolean).join(' ');
   }
 
-function bodyText({ allowPlaceholder = false } = {}) {
+function bodyText({ allowPlaceholder = false, typedProject = false } = {}) {
     const room = canonical();
     const sync = applicationSync(room);
-    const participants = committedParticipants(room, sync);
-    if (!sync || !participants.length) return '';
+    const participants = committedParticipants(room, sync, typedProject);
+    if (!sync || !participants.length || (typedProject && room.meta?.participantSelectionConfirmed !== true)) return '';
 
     const time = fieldValue('announcementMeetingTime');
     const opening = fieldValue('announcementOpening');
@@ -188,7 +193,11 @@ function bodyText({ allowPlaceholder = false } = {}) {
     lines.push('', '【参加者】');
     if (hasDrivers(participants)) lines.push('○：車を出してくれる人');
     lines.push('', participantLines(participants), '', `参加者は${participants.length}人です。`);
-    lines.push('', `当日は${meetingTime}に${FIXED_MEETING_PLACE}に集合してください。`);
+    if (typedProject) {
+      lines.push('', '集合時間：［記入］', '集合場所：［記入］', '', '補足：［必要に応じて記入］');
+    } else {
+      lines.push('', `当日は${meetingTime}に${FIXED_MEETING_PLACE}に集合してください。`);
+    }
 
     if (itinerary.length) {
       lines.push('', '【当日の予定】');
@@ -199,6 +208,7 @@ function bodyText({ allowPlaceholder = false } = {}) {
         lines.push(line);
       });
     }
+    lines.push('', 'LINEグループ未参加の方は企画者へ連絡してください');
     if (contact) lines.push('', '質問がありましたら', `${contact} までお願いします。`);
     if (closing) lines.push('', closing);
     return lines.join('\n').replace(/\n{3,}/g, '\n\n').trim();

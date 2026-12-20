@@ -1,5 +1,35 @@
 # Integrated project screen and state matrix
 
+### 2026-12-16 山歩会の部費と後日精算
+
+| 状態 | 表示と次の操作 | 検証 |
+| --- | --- | --- |
+| 車の費用を入力中・確認前 | 未入力の車を開く。現在の金額を確認してから集金へ進む | `sanpokai-funding-flow.spec.js`。車割から距離・燃費・ガソリン単価・部費負担額を入力 |
+| 当日受領・後日連絡・一部受領 | 受取額入力とLINE用コピーを別にする。連絡済みでも受け取り待ちが残る | 同上。ChromiumとWebKitのモバイル幅で、架空データとテスト用のクリップボードを使用 |
+| 受け取り待ち・完了 | 費用確認・集金・部費・運転手への受け渡しを照合し、ホームと一覧に表示 | `project-progress.test.mjs` とブラウザーでの通し確認 |
+| 編集中に別端末で更新 | 開いたときの文面と入力を表示し、最新の金額で開き直せる案内を出す | `browser-emulator/settlement-funding.spec.js`。ChromiumとWebKitで別ブラウザーの更新と保存制御を確認 |
+
+### 2026-12-16 山歩会の企画ホームと作業画面
+
+山歩会の新規企画では、横並びのタブを表示せず、企画ホームの作業から開く。初回は応募フォーム作成と既存回答の取り込みを入口にする。作業中は上部の「企画ホームへ」で戻れる。共有URLの各作業と旧形式のタブ経路も検証対象。
+
+| 作業 | 初期状態で見せる操作 | 検証 |
+| --- | --- | --- |
+| 募集・参加者 | フォームを作る、既存回答を貼り付ける、発行済みリンクをコピーする | `project-workspace.spec.js`、`first-use.spec.js`、`registration.spec.js`。3企画種別、明暗テーマ、キーボードで遷移と貼り付け欄の初期フォーカスを確認 |
+| 初回の作業ラベル | 参加者の登録・選考・確認を区別し、車割と班割は名簿作成前・設定中・割り当て済みでラベルを変える | `project-workspace.spec.js`、`sanpokai-first-use-flow.spec.js`。架空の応募結果で精算完了まで通し、外部フォーム側の実送信は対象外 |
+| 車割・班割 | 名簿が空なら参加者へ。登録済みなら最初の車・班の追加から始める | `project-workspace.spec.js`。スマホ幅で架空の回答を取り込んだ後、最初の車を登録 |
+| 登山計画書・学務 | 計画書の入力を開始。学務の引き継ぎに必要なデータが不足しているときは先に行う作業を表示 | `project-workspace.spec.js`。ローカルの架空企画で確認。配布済みEXEの実行は検証範囲外 |
+| 精算 | 名簿・車がそろうまでは準備画面へ案内。費用未入力のときは車を選んで費用を開く | `project-workspace.spec.js`。車登録から費用ダイアログまで操作。既存の端末間共有と精算計算自体は別テストで扱う |
+
+| Screen and state | Owner and behavior | Verification |
+| --- | --- | --- |
+| Create and recent projects | `ProjectEntry.jsx` requires a project type for new projects and recruitment quick start. New creation and recent projects are visible immediately, with purpose shortcuts under 目的から始める. Browser-local recent entries show the saved type and most recently observed next-task status. Participant and count-only quick starts keep their direct destinations. | `project-workspace.spec.js`, `first-use.spec.js` cover required selection, three project types, interrupted creation, and existing shortcuts. |
+| New, loaded and unavailable project home | `ProjectHome.jsx` gives typed projects two starts, creating a form or pasting names after external recruitment. Later steps remain visible and their work links open under 作業一覧. Loaded projects with progress show one next action and the remaining work. Loading and initial read failure use `InitialEmptyState.jsx`. | `project-progress.test.mjs` covers new and loaded rooms by type, manual rosters, and unavailability. |
+| Recruitment, roster and settlement in progress | `project-progress.js` prioritizes sharing the issued application link before there are responses. A positive response count leads to roster review. Posting and handoff status remain independent. Settlement flags legacy records and unverified club funding. | `project-progress.test.mjs` covers generated URL, zero and positive response counts, pending roster save and unresolved settlement records. |
+
+`project-workspace.spec.js` checks keyboard navigation from the home action to the application form, typed project links and browser history on Chromium and WebKit at 390×844 and 1280×900 in light and dark. The project heading renders at 28px and metadata at 14px. The rendered app stays within the viewport width. The Auth/RTDB Emulator case `project-event-type.spec.js` verifies a second client opening the typed home after an authenticated tabs write in the old workspace schema.
+| Spreadsheet registration from a typed project | `ProjectHome.jsx` offers a secondary action when no linked form exists. `Participants.jsx` opens `RegistrationModal.jsx` in paste mode and focuses the response-table field. Existing registration still opens in manual mode. | `registration.spec.js` covers the three project types and the linked-form boundary. `registration-input.test.mjs` covers duplicate-name handling. |
+
 ### 2026-12-13 site review follow-up
 
 | Screen and state | Owner and behavior | Verification |
@@ -42,6 +72,7 @@ Owner: `ParticipantLottery.jsx`, `Participants.jsx`, `App.jsx`, `AppHeader.jsx`.
 | Screen / workflow | Owner and content | Verified boundaries | Remaining limits |
 |---|---|---|---|
 | Populated participant roster | `Participants.jsx`; add another person, show confirmed participants, reopen all applicants for selection | `site-audit-fixes.spec.js`, `site-audit-boundaries.spec.js`; populated manual and form-linked rooms, mobile/desktop, light/dark reflow, registration cancel focus | Physical-device and screen-reader behavior untested |
+| 山歩会の参加者 | 応募リンクをコピーし、連携済みのGoogleフォームで回答を開く。受信済みの回答にはLINE表示名を表示する | `Participants.jsx`、`project-workspace.spec.js`。回答なし・あり、Chromium/WebKitのデスクトップ・390px幅、明暗テーマ、リンクのフォーカスと横はみ出しを確認 | Googleフォームの閲覧権限と実フォームへの遷移は未検証 |
 | Spreadsheet registration | `RegistrationModal.jsx`, `registration-input.js`; row-specific display names for duplicate names, original grades/driving answers retained | `registration.spec.js`, `registration-input.test.mjs`; unresolved, resolved, invalid, separate saved participants, modal scroll/footer, cancel, Chromium/WebKit mobile/desktop | Repeated rows for one person require removal from the pasted table |
 | Vehicle payment tracking | `Settlement.jsx`, `SettlementPaymentRow.jsx`; existing payment state shown and toggled outside the expense disclosure | `site-audit-fixes.spec.js`, `settlement.spec.js`; existing paid state, record/unrecord/reload, independent collection state, keyboard access, collapsed/expanded costs | Live multi-client Firebase synchronization untested in this change |
 | Project alias dialog | `ProjectEntry.jsx`, `portal-history.js`; browser-local alias, original name, project ID, available event date | `site-audit-fixes.spec.js`, `site-audit-boundaries.spec.js`, `portal-history.test.mjs`; empty/populated alias, cancel/focus return, saved alias/reload, storage failure/input retained, light/dark mobile/desktop | Manual zoom, screen reader, and physical devices untested |

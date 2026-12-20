@@ -114,6 +114,40 @@ try {
         'participantTombstones/deleted-user': null
     }));
 
+    // Event types are optional, write-once scalar sidecars for existing rooms.
+    const eventTypePath = roomId => `projectEventTypesV1/${roomId}`;
+    const eventTypeRef = owner.ref(eventTypePath(validRoomId));
+    const teammate = env.authenticatedContext('teammate').database();
+    const missingEventType = await mustPass('legacy room without event type', () => eventTypeRef.once('value'));
+    assert.equal(missingEventType.exists(), false);
+
+    for (const value of ['mountain', 'Hike', '', 0, true, { type: 'hike' }, ['hike']]) {
+        await mustFail(`invalid event type ${JSON.stringify(value)}`, () => eventTypeRef.set(value));
+    }
+    for (const [roomId, type] of [[validRoomId, 'hike'], ['RULES67SKI', 'ski'], ['RULES67OUT', 'outing']]) {
+        if (roomId !== validRoomId) {
+            await mustPass('create typed project room', () => owner.ref(`rooms/${roomId}`).set(canonicalRoom()));
+        }
+        const path = eventTypePath(roomId);
+        await assert.doesNotReject(() => owner.ref(path).set(type));
+        assert.equal((await teammate.ref(path).once('value')).val(), type);
+        await assert.doesNotReject(() => teammate.ref(path).set(type));
+    }
+    await mustFail('event type change', () => eventTypeRef.set('ski'));
+    await mustFail('event type removal', () => eventTypeRef.remove());
+    await mustFail('event type descendant write', () => eventTypeRef.child('type').set('hike'));
+    await mustFail('unauthenticated event type read', () => stranger.ref(eventTypePath(validRoomId)).once('value'));
+    await mustFail('unauthenticated event type write', () => stranger.ref(eventTypePath(validRoomId)).set('hike'));
+    await mustFail('event type collection read', () => owner.ref('projectEventTypesV1').once('value'));
+    await mustFail('event type collection replace', () => owner.ref('projectEventTypesV1').set({ [validRoomId]: 'hike' }));
+    await mustFail('event type write for missing room', () => owner.ref(eventTypePath('RULES67MISSING')).set('hike'));
+    await mustFail('event type read for missing room', () => owner.ref(eventTypePath('RULES67MISSING')).once('value'));
+    await env.withSecurityRulesDisabled(async context => {
+        await context.database().ref('rooms/bad').set(canonicalRoom());
+    });
+    await mustFail('event type write for invalid room ID', () => owner.ref(eventTypePath('bad')).set('hike'));
+    await mustFail('event type read for invalid room ID', () => owner.ref(eventTypePath('bad')).once('value'));
+
     // Bug reports are private, append-only client submissions. Notification status is server-only.
     const reportRef = owner.ref('bugReports/REPORT001');
     await mustPass('authenticated bug report create', () => reportRef.set(canonicalBugReport()));
@@ -283,8 +317,9 @@ try {
     await mustPass('authenticated reset', () => roomRef.set(null));
     const afterReset = await roomRef.once('value');
     assert.equal(afterReset.exists(), false, 'reset must remove room');
+    await mustFail('event type read after room deletion', () => eventTypeRef.once('value'));
 
-    console.log('Firebase Emulator Rules v67: PASS (rooms + private bug reports + atomic notification lease + retry + terminal sent)');
+    console.log('Firebase Emulator Rules v67: PASS (rooms + project event types + private bug reports + atomic notification lease + retry + terminal sent)');
 } finally {
     await env.cleanup();
 }

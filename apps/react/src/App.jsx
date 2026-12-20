@@ -3,19 +3,24 @@ import {
   Button, Column, Grid, Modal, Theme, Tabs, TabList, Tab,
   TabPanels, TabPanel, ToastNotification, InlineLoading,
 } from '@carbon/react';
+import { ArrowLeft } from '@carbon/icons-react';
 import AppHeader from './components/AppHeader.jsx';
 import useSystemTheme from './hooks/useSystemTheme.js';
 import Participants from './components/Participants.jsx';
+import ProjectHome from './components/ProjectHome.jsx';
 import Allocation from './components/Allocation.jsx';
 import Settlement from './components/Settlement.jsx';
 import SettlementSettingsModal from './components/SettlementSettingsModal.jsx';
-import { BugModal, HistoryModal, OverviewModal } from './components/ProjectTools.jsx';
+import { BugModal, GuidanceModal, HistoryModal, OverviewModal } from './components/ProjectTools.jsx';
 import SampleProjectsModal from './components/SampleProjectsModal.jsx';
 import { beginSettlementEdit } from './components/settlement/edit.js';
 import { ToolManager, ExternalToolWorkspace } from './components/ProjectToolsWorkspace.jsx';
 import { resolveWorkspaceSelection, requestedToolFromView, workspaceTabs } from './services/project-workspace-routing.js';
 import { TOOL_REGISTRY } from './services/project-workspace.js';
 import { readLastProjectTool, resolveProjectStart, writeLastProjectTool } from './services/project-start.js';
+import { getProjectProgress } from './services/project-progress.js';
+import { updatePortalProject } from './services/portal-history.js';
+import { parseApplicationFormUrl } from './services/form-maker-workspace.js';
 
 const legacyToolIds = ['participants', 'car', 'team', 'settlement'];
 const optionalTools = TOOL_REGISTRY.filter(tool => !tool.system);
@@ -35,7 +40,8 @@ export default function App({ runtime }) {
   const startResolvedRef = useRef(false);
   const legacyEntry = new URL(location.href).searchParams.get('legacy') === '1';
   const standaloneMode = room.settlement?.standalone?.enabled === true;
-  const availableTabs = workspaceTabs(workspaceSnapshot.workspace);
+  const eventType = !legacyEntry && !standaloneMode ? workspaceSnapshot.eventType : null;
+  const availableTabs = workspaceTabs(workspaceSnapshot.workspace, eventType);
   const tabs = legacyEntry
     ? [...legacyToolIds, 'tools'].map(id => ({ id, label: ({ participants: '参加者', car: '車割', team: '班割', settlement: '精算', tools: 'タブを編集' })[id], view: id === 'settlement' ? 'seisan' : id }))
     : standaloneMode
@@ -43,9 +49,16 @@ export default function App({ runtime }) {
       : availableTabs;
   const selection = standaloneMode
     ? { tabId: activeToolId === 'tools' ? 'tools' : 'settlement', toolId: null, hiddenToolId: null }
-    : resolveWorkspaceSelection(workspaceSnapshot.workspace, activeToolId);
+    : resolveWorkspaceSelection(workspaceSnapshot.workspace, activeToolId, eventType);
   const selectedIndex = Math.max(0, tabs.findIndex(tool => tool.id === selection.tabId));
   const selectedTabId = tabs[selectedIndex]?.id || 'tools';
+  const homeSelected = startResolved && selectedTabId === 'home';
+  const activeWorkLabel = selectedTabId === 'tools' ? '作業の表示設定' : tabs[selectedIndex]?.label;
+  const additionalTools = eventType && eventType !== 'hike'
+    ? tabs.filter(tool => ['team', 'mountain-plan', 'submission-documents'].includes(tool.id))
+    : [];
+  const focusNextTypedView = useRef(false);
+  const announcementLauncher = useRef(null);
   const scrollTabsToBoundary = (event, direction) => {
     // Carbon also scrolls on the button's native click. Handle it once,
     // in capture, so the tab boundary wins consistently in WebKit.
@@ -87,7 +100,7 @@ export default function App({ runtime }) {
     return () => { cancelAnimationFrame(frame); window.removeEventListener('resize', revealSelected); observer?.disconnect(); };
   }, [selectedTabId, startResolved]);
   useEffect(() => {
-    if (startResolvedRef.current || workspaceSnapshot.status !== 'ready' || syncStatus.hasLoadedRoom === false || projectSetup.status === 'creating') return;
+    if (startResolvedRef.current || workspaceSnapshot.status !== 'ready' || workspaceSnapshot.eventTypeStatus === 'loading' || syncStatus.hasLoadedRoom === false || projectSetup.status === 'creating') return;
     const legacyRequested = legacyEntry && !explicitToolId ? legacyToolIds[runtime.initialView ?? 3] : null;
     const start = resolveProjectStart({
       requestedToolId: explicitToolId || legacyRequested,
@@ -97,18 +110,34 @@ export default function App({ runtime }) {
       room,
       lastToolId: readLastProjectTool(window.localStorage, runtime.roomId),
       isNewProject: runtime.isNewProject,
+      eventType,
     });
     startResolvedRef.current = true;
     setActiveToolId(start.toolId);
-    const resolvedSelection = standaloneMode ? { tabId: start.toolId === 'tools' ? 'tools' : 'settlement' } : resolveWorkspaceSelection(workspaceSnapshot.workspace, start.toolId);
-      if (resolvedSelection.tabId !== 'tools') lastProjectToolId.current = resolvedSelection.tabId;
+    const resolvedSelection = standaloneMode ? { tabId: start.toolId === 'tools' ? 'tools' : 'settlement' } : resolveWorkspaceSelection(workspaceSnapshot.workspace, start.toolId, eventType);
+    if (resolvedSelection.tabId !== 'tools') lastProjectToolId.current = resolvedSelection.tabId;
     setVisitedToolIds(current => current.has(resolvedSelection.tabId) ? current : new Set([...current, resolvedSelection.tabId]));
     writeLastProjectTool(window.localStorage, runtime.roomId, resolvedSelection.tabId);
     setStartResolved(true);
-  }, [explicitToolId, legacyEntry, standaloneMode, workspaceSnapshot.status, workspaceSnapshot.workspace, syncStatus.hasLoadedRoom, projectSetup.status, room, runtime]);
+  }, [explicitToolId, legacyEntry, standaloneMode, workspaceSnapshot, syncStatus.hasLoadedRoom, projectSetup.status, room, runtime, eventType]);
+  useEffect(() => {
+    if (!eventType || !startResolved || syncStatus.hasLoadedRoom === false || syncStatus.kind === 'error') return;
+    const progress = getProjectProgress({ eventType, room, domain: runtime.store.domain, roomStatus: syncStatus });
+    updatePortalProject(runtime.preferenceStorage, {
+      roomId: runtime.roomId, name: room.roomName, updatedAt: room.lastUpdatedAt, eventType,
+      progressSummary: progress?.summary,
+    });
+  }, [eventType, room, runtime, startResolved, syncStatus]);
   useEffect(() => {
     setVisitedToolIds(current => current.has(selectedTabId) ? current : new Set([...current, selectedTabId]));
   }, [selectedTabId]);
+  useEffect(() => {
+    if (!eventType || !focusNextTypedView.current) return;
+    focusNextTypedView.current = false;
+    const headingId = homeSelected ? 'project-home-heading' : 'project-work-location';
+    const frame = requestAnimationFrame(() => document.getElementById(headingId)?.focus());
+    return () => cancelAnimationFrame(frame);
+  }, [activeToolId, eventType, homeSelected, selectedTabId]);
   const [notice, setNotice] = useState('');
   const [noticeTimeout, setNoticeTimeout] = useState(2600);
   const pendingResetNotice = useRef(null);
@@ -122,6 +151,7 @@ export default function App({ runtime }) {
   const [countOnlySettlementRequest, setCountOnlySettlementRequest] = useState(initialCountOnlyRequest);
   const countOnlySettlementRequestId = useRef(initialCountOnlyRequest || 0);
   const [participantRegistrationRequest, setParticipantRegistrationRequest] = useState(initialRegistrationRequest);
+  const [registrationMethod, setRegistrationMethod] = useState('manual');
   const participantRegistrationRequestId = useRef(initialRegistrationRequest || 0);
   const participantRosterFocusPending = useRef(false);
   const [participantNavigationRequestId, setParticipantNavigationRequestId] = useState(0);
@@ -147,8 +177,9 @@ export default function App({ runtime }) {
     catch { showNotice('リンクをコピーできませんでした'); }
   }
   function openGlobalModal(name) { setGlobalModal(name); }
-  function changeView(nextToolId) {
+  function changeView(nextToolId, { focus = true } = {}) {
     if (typeof nextToolId === 'number') nextToolId = tabs[nextToolId]?.id || 'tools';
+    if (eventType && nextToolId !== activeToolId) focusNextTypedView.current = focus;
     if (nextToolId === 'tools' && selection.tabId !== 'tools') lastProjectToolId.current = selection.tabId;
     else if (nextToolId !== 'tools') lastProjectToolId.current = nextToolId;
     setActiveToolId(nextToolId);
@@ -157,14 +188,15 @@ export default function App({ runtime }) {
     const url = new URL(location.href);
     url.searchParams.delete('allocation');
     const requested = TOOL_REGISTRY.find(tool => tool.id === nextToolId);
-    url.searchParams.set('view', requested?.view || (nextToolId === 'tools' ? 'tools' : 'seisan'));
-    const editorNavigation = nextToolId === 'tools' || activeToolId === 'tools';
-    history[editorNavigation ? 'pushState' : 'replaceState'](history.state, '', `${url.pathname}${url.search}${url.hash}`);
+    if (nextToolId === 'home') url.searchParams.delete('view');
+    else url.searchParams.set('view', requested?.view || 'seisan');
+    const leavesOrEntersSection = ['home', 'tools'].some(id => id === nextToolId || id === activeToolId);
+    if (url.href !== location.href) history[eventType || leavesOrEntersSection ? 'pushState' : 'replaceState'](history.state, '', `${url.pathname}${url.search}${url.hash}`);
   }
   function openApplicants() {
     participantRosterFocusPending.current = true;
     setParticipantNavigationRequestId(current => current + 1);
-    changeView('participants');
+    changeView('participants', { focus: false });
   }
   useEffect(() => {
     if (!participantRosterFocusPending.current || activeToolId !== 'participants') return;
@@ -203,11 +235,16 @@ export default function App({ runtime }) {
     const onPopState = () => {
       const url = new URL(location.href);
       const requested = url.searchParams.get('view') === 'tools' ? 'tools' : requestedToolFromView(url.searchParams.get('view'));
-      const resolved = requested ? resolveProjectStart({ requestedToolId: requested, standalone: standaloneMode, workspace: workspaceSnapshot.workspace, room, isNewProject: false }) : resolveProjectStart({ standalone: standaloneMode, workspace: workspaceSnapshot.workspace, room, lastToolId: readLastProjectTool(window.localStorage, runtime.roomId) });
+      const resolved = resolveProjectStart({
+        requestedToolId: requested, legacyEntry, standalone: standaloneMode, workspace: workspaceSnapshot.workspace,
+        room, eventType, lastToolId: readLastProjectTool(window.localStorage, runtime.roomId),
+      });
       const next = standaloneMode
         ? { tabId: resolved.toolId === 'tools' ? 'tools' : 'settlement', toolId: null }
-        : resolveWorkspaceSelection(workspaceSnapshot.workspace, resolved.toolId);
-      setActiveToolId(resolved.toolId || next.tabId);
+        : resolveWorkspaceSelection(workspaceSnapshot.workspace, resolved.toolId, eventType);
+      const destination = resolved.toolId || next.tabId;
+      if (eventType && destination !== activeToolId) focusNextTypedView.current = true;
+      setActiveToolId(destination);
       writeLastProjectTool(window.localStorage, runtime.roomId, next.tabId);
       const selected = next.tabId;
       if (selected !== 'tools') lastProjectToolId.current = selected;
@@ -215,26 +252,24 @@ export default function App({ runtime }) {
     };
     window.addEventListener('popstate', onPopState);
     return () => window.removeEventListener('popstate', onPopState);
-  }, [workspaceSnapshot.workspace, standaloneMode, room, runtime.roomId]);
+  }, [workspaceSnapshot.workspace, standaloneMode, room, runtime.roomId, eventType, legacyEntry, activeToolId]);
   function openCountOnlySettlement() {
-    changeView('settlement');
+    changeView('settlement', { focus: false });
     const requestId = ++countOnlySettlementRequestId.current;
     setCountOnlySettlementRequest(requestId);
   }
-  function openParticipantRegistration() {
-    changeView('participants');
+  function openParticipantRegistration(method = 'manual') {
+    setRegistrationMethod(method === 'spreadsheet' ? 'spreadsheet' : 'manual');
     const currentRoom = runtime.store.getSnapshot();
-    if (runtime.store.domain.applicants.validApplicationSync(currentRoom.meta?.applicationSync)) return;
+    const hasApplication = runtime.store.domain.applicants.validApplicationSync(currentRoom.meta?.applicationSync);
+    changeView('participants', { focus: hasApplication });
+    if (hasApplication) return;
     const requestId = ++participantRegistrationRequestId.current;
     setParticipantRegistrationRequest(requestId);
   }
   async function copyApplicationLink() {
     const application = runtime.store.domain.applicants.validApplicationSync(room.meta?.applicationSync) ? room.meta.applicationSync : null;
-    let formUrl = '';
-    try {
-      const candidate = new URL(String(application?.formUrl || ''));
-      if (candidate.protocol === 'https:' && candidate.hostname === 'docs.google.com' && /^\/forms\/d\/(?:e\/)?[A-Za-z0-9_-]+\/viewform\/?$/.test(candidate.pathname)) formUrl = candidate.href;
-    } catch { /* Older project snapshots may not include a public URL. */ }
+    const formUrl = parseApplicationFormUrl(application?.formUrl);
     if (!formUrl) { showNotice('この企画の応募リンクを確認できません。'); return; }
     try {
       await navigator.clipboard.writeText(formUrl);
@@ -249,27 +284,65 @@ export default function App({ runtime }) {
   }
   function returnFromTabEditor() {
     const preferred = lastProjectToolId.current;
-    const latestTabs = workspaceTabs(runtime.workspace.getSnapshot().workspace);
+    const latestTabs = workspaceTabs(runtime.workspace.getSnapshot().workspace, eventType);
     const target = latestTabs.some(tool => tool.id === preferred) ? preferred : latestTabs[0]?.id;
     if (!target) return;
     changeView(target);
   }
   function renderParticipants() {
-    return <Participants runtime={runtime} room={room} onNotice={showNotice} onOpenCountOnlySettlement={openCountOnlySettlement} onOpenApplicationForm={() => changeView('application-form')} onCopyApplicationLink={copyApplicationLink} formToolEnabled={workspaceSnapshot.workspace.tools['application-form']?.enabled === true} openRegistrationRequestId={participantRegistrationRequest} onRegistrationRequestHandled={consumeParticipantRegistrationRequest} participantNavigationRequestId={participantNavigationRequestId} participantStartRef={participantStartRef} roomStatus={syncStatus} />;
+    return <Participants runtime={runtime} room={room} eventType={eventType} onNotice={showNotice} onOpenCountOnlySettlement={openCountOnlySettlement} onOpenApplicationForm={() => changeView('application-form')} onCopyApplicationLink={copyApplicationLink} formToolEnabled={workspaceSnapshot.workspace.tools['application-form']?.enabled === true} openRegistrationRequestId={participantRegistrationRequest} registrationMethod={registrationMethod} onRegistrationRequestHandled={consumeParticipantRegistrationRequest} participantNavigationRequestId={participantNavigationRequestId} participantStartRef={participantStartRef} roomStatus={syncStatus} />;
+  }
+  function renderWork(toolId, active) {
+    if (toolId === 'participants') return renderParticipants();
+    if (toolId === 'car' || toolId === 'team') {
+      return <Allocation runtime={runtime} room={room} type={toolId} eventType={eventType} onNotice={showNotice} onParticipants={openParticipantRegistration} onChooseParticipants={() => changeView('participants')} roomStatus={syncStatus} />;
+    }
+    if (toolId === 'settlement') {
+      return <Settlement runtime={runtime} room={room} eventType={eventType} onNotice={showNotice} onOpenParticipantRegistration={openParticipantRegistration} onChooseParticipants={() => changeView('participants')} onOpenSettings={openSettlementSettings} onOpenCarSetup={() => changeView('car')} carTabEnabled={tabs.some(item => item.id === 'car')} participantStartRef={participantStartRef} openSettingsRequestId={countOnlySettlementRequest} onSettingsRequestHandled={consumeCountOnlySettlementRequest} roomStatus={syncStatus} />;
+    }
+    return <ExternalToolWorkspace toolId={toolId} runtime={runtime} room={room} eventType={eventType} onNotice={showNotice} onViewApplicants={openApplicants} onRegisterParticipants={openParticipantRegistration} onImportParticipants={() => openParticipantRegistration('spreadsheet')} active={active} />;
+  }
+  function renderToolManager() {
+    return <ToolManager workspaceSnapshot={workspaceSnapshot} workspaceSync={runtime.workspace} hasProjectHome={Boolean(eventType)} highlightedToolId={selection.hiddenToolId} onReturnToProject={returnFromTabEditor} />;
+  }
+  function renderTypedProject() {
+    return <div className="project-workflow">
+      {!homeSelected && <nav aria-label="企画内の移動" className="project-work-nav">
+        <Button kind="ghost" size="md" renderIcon={ArrowLeft} href={runtime.createShareUrl()} onClick={event => {
+          if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+          event.preventDefault();
+          changeView('home');
+        }}>企画ホームへ</Button>
+        <span id="project-work-location" tabIndex={-1} aria-current="page">{activeWorkLabel}</span>
+      </nav>}
+      {visitedToolIds.has('home') && <div hidden={!homeSelected}>
+        <ProjectHome runtime={runtime} room={room} roomStatus={syncStatus} eventType={eventType} onOpenTool={changeView} onImportParticipants={() => openParticipantRegistration('spreadsheet')} onCopyApplicationLink={copyApplicationLink} onOpenAnnouncement={event => {
+          announcementLauncher.current = event.currentTarget;
+          setGlobalModal('guidance');
+        }} additionalTools={additionalTools} />
+      </div>}
+      {visitedToolIds.has('tools') && <div className="project-work-panel" hidden={selectedTabId !== 'tools'}>{renderToolManager()}</div>}
+      {optionalTools.filter(tool => visitedToolIds.has(tool.id)).map(tool => {
+        const isSelected = selectedTabId === tool.id;
+        const showHiddenWork = selection.hiddenToolId === tool.id && !['car', 'team', 'settlement'].includes(tool.id);
+        return <div className="project-work-panel" key={tool.id} hidden={!isSelected && !showHiddenWork}>{renderWork(tool.id, isSelected)}</div>;
+      })}
+    </div>;
   }
   return <Theme theme={theme} className="application">
     <Theme theme={theme} className="app-header-theme">
-      <AppHeader projectName={room.roomName} theme={theme} utilityModalOpen={globalModal === 'sample'} onShare={share} onRename={name => runtime.store.command('rename', { name })} onOpenUtility={openGlobalModal} onNavigateToProjects={() => window.location.assign(new URL(import.meta.env.BASE_URL, window.location.href))} debugSample={runtime.debugSample} />
+      <AppHeader projectName={room.roomName} theme={theme} utilityModalOpen={globalModal === 'sample'} onShare={share} onRename={name => runtime.store.command('rename', { name })} onOpenUtility={openGlobalModal} onNavigateToProjects={() => window.location.assign(new URL(import.meta.env.BASE_URL, window.location.href))} onOpenProjectSettings={eventType ? () => changeView('tools') : undefined} debugSample={runtime.debugSample} />
     </Theme>
     <Theme theme={contentTheme} className="main-surface" data-floating-menu-container>
-    <main id="main-content" tabIndex={-1} aria-labelledby="project-heading">
-    <h1 id="project-heading" className="cds--visually-hidden">{room.roomName || '企画名未設定'}</h1>
+    <main id="main-content" tabIndex={-1} aria-labelledby={homeSelected ? 'project-home-heading' : eventType && startResolved ? 'project-work-location' : 'project-heading'}>
+    {!homeSelected && (!eventType || !startResolved) && <h1 id="project-heading" className="cds--visually-hidden">{room.roomName || '企画名未設定'}</h1>}
     {syncStatus.rejectedUpdate && <div className="project-sync-status" role="alert"><span>{syncStatus.rejectedUpdate}</span><Button kind="ghost" size="sm" onClick={() => runtime.sync.clearRejection?.()}>確認しました</Button></div>}
     {syncStatus.kind === 'error' && !syncStatus.rejectedUpdate && <div className="project-sync-status"><span className="sync-status sync-status--prominent" role="status">{syncStatus.message}</span></div>}
     <Grid fullWidth className="content-grid"><Column sm={4} md={8} lg={{ span: 12, start: 3 }} xlg={{ span: 12, start: 3 }} max={{ span: 12, start: 3 }}><div className="main-content">
-      {projectSetup.status === 'creating' && <ToastNotification kind="info" title="企画を作成しています" subtitle="最初に表示するタブを準備しています。" timeout={0} lowContrast />}
+      {projectSetup.status === 'creating' && <ToastNotification kind="info" title="企画を作成しています" timeout={0} lowContrast />}
       {projectSetup.status === 'error' && <ToastNotification kind="error" title="企画を作成できませんでした" subtitle={projectSetup.error?.includes('企画IDが既に使われています') ? '企画一覧に戻り、新しい企画を作成してください。' : '通信状態を確認して、再読み込みしてください。'} timeout={0} lowContrast />}
-      {workspaceSnapshot.status !== 'ready' || !startResolved ? <div className="workspace-loading" role="status"><InlineLoading description="企画を読み込んでいます" /></div> : <>
+      {workspaceSnapshot.eventTypeStatus === 'error' && <div className="project-sync-status" role="status">企画の種類を読み込めません。通信状態を確認してください。</div>}
+      {projectSetup.status !== 'error' && (workspaceSnapshot.status !== 'ready' || !startResolved ? <div className="workspace-loading" role="status"><InlineLoading description="企画を読み込んでいます" /></div> : eventType ? renderTypedProject() : <>
         <div className="project-tools-tabs-surface">
           <Tabs selectedIndex={selectedIndex} onChange={({ selectedIndex: index }) => changeView(tabs[index]?.id || 'tools')}>
             <TabList aria-label="企画のタブ" contained className="project-tool-tabs"
@@ -281,30 +354,31 @@ export default function App({ runtime }) {
               {tabs.map(tool => <TabPanel className="app-tab-panel" key={tool.id}>
                 {!visitedToolIds.has(tool.id) ? null : <>
                 {tool.id === 'tools' ? (<div className="project-tools-panel">
-          <ToolManager workspaceSnapshot={workspaceSnapshot} workspaceSync={runtime.workspace} highlightedToolId={selection.hiddenToolId} onReturnToProject={returnFromTabEditor} />
+          {renderToolManager()}
           {selection.hiddenToolId === 'participants' && <div className="project-tool-panel">{renderParticipants()}</div>}
           {optionalTools.filter(item => visitedToolIds.has(item.id) && workspaceSnapshot.workspace.tools[item.id]?.pinned !== true).map(item => <div className="project-tool-panel" key={item.id} hidden={selection.hiddenToolId !== item.id}>
             <ExternalToolWorkspace toolId={item.id} runtime={runtime} room={room} onNotice={showNotice} onViewApplicants={openApplicants} onRegisterParticipants={openParticipantRegistration} active={false} />
           </div>)}
-        </div>) : tool.id === 'participants' ? renderParticipants()
-                : tool.id === 'car' || tool.id === 'team' ? <Allocation runtime={runtime} room={room} type={tool.id} onNotice={showNotice} onParticipants={openParticipantRegistration} roomStatus={syncStatus} />
-                : tool.id === 'settlement' ? <Settlement runtime={runtime} room={room} onNotice={showNotice} onOpenParticipantRegistration={openParticipantRegistration} onOpenSettings={openSettlementSettings} onOpenCarSetup={() => changeView('car')} carTabEnabled={tabs.some(item => item.id === 'car')} participantStartRef={participantStartRef} openSettingsRequestId={countOnlySettlementRequest} onSettingsRequestHandled={consumeCountOnlySettlementRequest} roomStatus={syncStatus} />
-                : <ExternalToolWorkspace toolId={tool.id} runtime={runtime} room={room} onNotice={showNotice} onViewApplicants={openApplicants} onRegisterParticipants={openParticipantRegistration} active={tool.id === activeToolId} />}
+        </div>) : renderWork(tool.id, tool.id === activeToolId)}
                 </>}
               </TabPanel>)}
             </TabPanels>
           </Tabs>
         </div>
 
-      </>}
+      </>)}
     </div></Column></Grid>
     </main>
     </Theme>
     {settlementSettingsEdit && <SettlementSettingsModal runtime={runtime} edit={settlementSettingsEdit} launcherButtonRef={settlementSettingsLauncher} onNotice={showNotice} onClose={closeSettlementSettings} />}
     {globalModal === 'guide' && <Modal className="app-modal" open passiveModal size="md" closeButtonLabel="閉じる" modalHeading="使い方" onRequestClose={() => setGlobalModal('')}>
-      <div className="user-guide"><p>表示するタブは企画ごとに変更できます。</p><ul><li><strong>応募フォーム</strong><span>企画名と実施日を引き継いでフォームを作成します。回答から参加者を選べます。</span></li><li><strong>参加者</strong><span>参加者を登録し、応募者を参加者に確定します。</span></li><li><strong>車割・班割</strong><span>参加者を車や班に割り当てます。</span></li><li><strong>精算</strong><span>集金額と車ごとの支払額を計算します。人数だけでも精算できます。</span></li><li><strong>共有</strong><span>リンクから同じ企画を開けます。</span></li></ul></div>
+      <div className="user-guide"><p>{eventType ? '企画ホームから今の作業を開けます。' : '表示するタブは企画ごとに変更できます。'}</p><ul><li><strong>応募フォーム</strong><span>企画名と実施日を引き継いでフォームを作成します。回答から参加者を選べます。</span></li><li><strong>参加者</strong><span>参加者を登録し、応募者を参加者に確定します。</span></li><li><strong>車割・班割</strong><span>参加者を車や班に割り当てます。</span></li><li><strong>精算</strong><span>集金額と車ごとの支払額を計算します。人数だけでも精算できます。</span></li><li><strong>共有</strong><span>リンクから同じ企画を開けます。</span></li></ul></div>
     </Modal>}
     {globalModal === 'overview' && <OverviewModal runtime={runtime} room={room} onNotice={showNotice} onClose={() => setGlobalModal('')} />}
+    {globalModal === 'guidance' && <GuidanceModal eventType={eventType} runtime={runtime} room={room} onNotice={showNotice} onClose={() => {
+      setGlobalModal('');
+      requestAnimationFrame(() => announcementLauncher.current?.focus());
+    }} />}
     {globalModal === 'history' && <HistoryModal runtime={runtime} onNotice={showNotice} onClose={() => setGlobalModal('')} />}
     {globalModal === 'sample' && <SampleProjectsModal onClose={() => setGlobalModal('')} />}
     {globalModal === 'bug' && <BugModal runtime={runtime} room={room} onNotice={showNotice} onClose={() => setGlobalModal('')} />}

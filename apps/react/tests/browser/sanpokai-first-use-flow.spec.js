@@ -1,0 +1,73 @@
+import { test, expect } from '@playwright/test';
+import { collect, collectionDialog } from './transfer-actions.js';
+
+test('a first-time organizer follows the project home from recruitment to settlement', async ({ page }) => {
+  const name = '架空の初めてのスキー企画';
+  await page.goto('/?screen=create');
+  await page.getByRole('textbox', { name: '企画名（任意）' }).fill(name);
+  await page.locator('label[for="project-type-ski"]').click();
+  await page.getByRole('button', { name: '企画を作成', exact: true }).click();
+  await expect(page.getByRole('heading', { name, exact: true })).toBeVisible();
+  const url = new URL(page.url());
+  const home = () => page.getByRole('link', { name: '企画ホームへ', exact: true }).click();
+  const open = label => page.getByRole('button', { name: label, exact: true }).click();
+
+  await open('応募フォームを作る');
+  await expect(page.getByRole('form', { name: '応募フォームの作成' })).toBeVisible();
+  await expect(page.getByRole('status').filter({ hasText: 'このプレビューではフォームを作成できません。' })).toBeVisible();
+  await expect(page.getByRole('button', { name: '応募フォームを作成', exact: true })).toBeDisabled();
+  await expect(page.getByRole('button', { name: '回答表から名前を貼り付ける' })).toBeVisible();
+
+  // Emulate a completed link and incoming answers. Nothing contacts Google.
+  const formUrl = 'https://docs.google.com/forms/d/e/SyntheticFirstUse/viewform';
+  await page.evaluate(({ id, formUrl }) => {
+    const key = 'sanpo-react:v1:' + id + ':room';
+    const room = JSON.parse(localStorage.getItem(key));
+    room.meta = { ...room.meta, participantSelectionConfirmed: false, applicationSync: {
+      kind: 'formApplicationSync', version: 2, formId: 'SyntheticFirstUseSource', projectId: id, formUrl,
+      eventDate: '2027-02-14', responseCount: 2, applicants: {
+        driver: { name: '架空の運転手', grade: 4, canDrive: true, capacity: 3 },
+        passenger: { name: '架空の同乗者', grade: 2, canDrive: false },
+      },
+    } };
+    localStorage.setItem(key, JSON.stringify(room));
+  }, { id: url.searchParams.get('room'), formUrl });
+  await home();
+  await page.reload();
+  await open('参加者を決める');
+  await expect(page.getByRole('link', { name: 'Googleフォームの回答を開く' })).toHaveAttribute('href', /SyntheticFirstUseSource/);
+  await open('参加者を抽選');
+  await open('抽選する');
+  await open('この2人で確定');
+  await expect(page.getByText('確定済み', { exact: true })).toBeVisible();
+  await open('発表文を作成');
+  const announcement = page.getByRole('dialog', { name: '参加者発表文を作成' });
+  await expect(announcement.getByRole('textbox', { name: '発表文（確認してからコピー）' })).toHaveValue(/架空の同乗者/);
+  await page.keyboard.press('Escape');
+  await expect(announcement).toHaveCount(0);
+
+  await home();
+  await open('車割を設定');
+  await open('ランダムに割り当てる');
+  await page.getByRole('dialog', { name: 'ランダム割り当て' }).getByRole('button', { name: '割り当てる', exact: true }).click();
+  await expect(page.getByText('全員割り当て済み', { exact: true })).toBeVisible();
+  await home();
+  await open('精算を開く');
+  await page.getByRole('button', { name: /の費用を入力$/ }).first().click();
+  const expense = page.getByRole('dialog');
+  await expense.getByRole('button', { name: /ガソリン代の計算条件を(?:入力|編集)/ }).click();
+  await expense.getByLabel('移動距離（km）').fill('100');
+  await expense.getByLabel('燃費（km/L）').fill('10');
+  await expense.getByLabel('ガソリン単価（円/L）').fill('200');
+  await expense.getByRole('button', { name: '保存', exact: true }).click();
+  await expense.locator('.cds--modal-footer').getByRole('button', { name: '閉じる', exact: true }).click();
+  await open('費用と精算額を確認した');
+  await open('集金を記録する');
+  await collect(page, '架空の同乗者');
+  await collectionDialog(page).getByRole('button', { name: '閉じる', exact: true }).last().click();
+  await open('支払いを記録');
+  await expect(page.getByText('精算が完了しました', { exact: true })).toBeVisible();
+  await home();
+  await expect(page.getByText('精算完了', { exact: true }).first()).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+});

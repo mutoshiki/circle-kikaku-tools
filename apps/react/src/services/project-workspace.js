@@ -1,3 +1,5 @@
+import { normalizeProjectEventType } from './project-entry.js';
+
 export const TOOL_REGISTRY = Object.freeze([
   { id: 'application-form', label: '応募フォーム', view: 'application-form' },
   { id: 'submission-documents', label: '学務書類', view: 'submission-documents' },
@@ -34,6 +36,20 @@ export function createTemplateWorkspace({ templateId, customTools = [], now = Da
     createdAt: timestamp,
     updatedAt: timestamp,
   };
+}
+
+export function createEventWorkspace(eventType) {
+  if (!normalizeProjectEventType(eventType)) throw new Error('企画の種類を選んでください。');
+  if (eventType === 'hike') {
+    return {
+      ...createTemplateWorkspace({ templateId: 'circle-mountain' }),
+      tabOrder: ['application-form', 'participants', 'car', 'team', 'mountain-plan', 'submission-documents', 'settlement'],
+    };
+  }
+  return createTemplateWorkspace({
+    templateId: 'custom',
+    customTools: ['application-form', 'participants', 'car', 'settlement'],
+  });
 }
 
 export function legacyWorkspace() {
@@ -91,22 +107,38 @@ export function resolveInitialTool(workspace) {
 }
 
 export const workspaceCacheKey = roomId => `sanpo-workspace:v1:${encodeURIComponent(String(roomId || '').trim())}`;
+export const projectEventTypeCacheKey = roomId => `sanpo-project-event-type:v1:${encodeURIComponent(String(roomId || '').trim())}`;
 
 export function createWorkspaceSync({ roomId, transport = null, storage }) {
   const cacheKey = workspaceCacheKey(roomId);
+  const eventTypeKey = projectEventTypeCacheKey(roomId);
   let started = false;
   let unsubscribe;
+  let unsubscribeEventType;
   let storageListener;
   const listeners = new Set();
-  let snapshot = Object.freeze({ status: 'loading', workspace: legacyWorkspace(), error: null });
+  let snapshot = Object.freeze({
+    status: 'loading', workspace: legacyWorkspace(), error: null,
+    eventType: null, eventTypeStatus: 'loading',
+  });
 
   function publish(status, workspace, error = null) {
-    snapshot = Object.freeze({ status, workspace: normalizeWorkspace(workspace), error: error ? String(error.message || error) : null });
+    snapshot = Object.freeze({ ...snapshot, status, workspace: normalizeWorkspace(workspace), error: error ? String(error.message || error) : null });
     // A legacy fallback is virtual: caching it before first explicit save would
     // turn the old four-tab view into persisted settings and override new templates.
     if (!workspace?.virtual) {
       try { storage?.setItem(cacheKey, JSON.stringify(snapshot.workspace)); } catch { /* Cache is optional; the remote remains authoritative. */ }
     }
+    for (const listener of listeners) listener();
+  }
+
+  function publishEventType(value, eventTypeStatus = 'ready') {
+    const eventType = normalizeProjectEventType(value);
+    snapshot = Object.freeze({ ...snapshot, eventType, eventTypeStatus });
+    try {
+      if (eventType) storage?.setItem(eventTypeKey, eventType);
+      else if (eventTypeStatus === 'ready') storage?.removeItem(eventTypeKey);
+    } catch { /* Cache is optional; the remote remains authoritative. */ }
     for (const listener of listeners) listener();
   }
 
@@ -118,6 +150,10 @@ export function createWorkspaceSync({ roomId, transport = null, storage }) {
   }
 
   function onStorage(event) {
+    if (event.key === eventTypeKey && !transport?.subscribeProjectEventType) {
+      publishEventType(event.newValue);
+      return;
+    }
     if (event.key !== cacheKey || !event.newValue) return;
     let incoming;
     try { incoming = normalizeWorkspace(JSON.parse(event.newValue)); }
@@ -134,6 +170,16 @@ export function createWorkspaceSync({ roomId, transport = null, storage }) {
       globalThis.addEventListener('storage', storageListener);
     }
     const cached = cachedWorkspace();
+    let cachedEventType;
+    try { cachedEventType = storage?.getItem(eventTypeKey); } catch { /* Cache is optional. */ }
+    if (transport?.subscribeProjectEventType) {
+      unsubscribeEventType = transport.subscribeProjectEventType(
+        value => publishEventType(value),
+        () => publishEventType(cachedEventType, 'error'),
+      );
+    } else {
+      publishEventType(cachedEventType);
+    }
     if (cached) publish('loading', cached);
     if (transport?.subscribeWorkspace) {
       unsubscribe = transport.subscribeWorkspace(value => {
@@ -142,6 +188,18 @@ export function createWorkspaceSync({ roomId, transport = null, storage }) {
     } else {
       publish('ready', cached || legacyWorkspace());
     }
+  }
+
+  async function ensureEventType(value) {
+    const eventType = normalizeProjectEventType(value);
+    if (!started || !eventType) throw new Error('企画の種類を保存できませんでした。');
+    if (transport?.ensureProjectEventType) await transport.ensureProjectEventType(eventType);
+    else {
+      const existing = normalizeProjectEventType(storage?.getItem(eventTypeKey));
+      if (existing && existing !== eventType) throw new Error('企画の種類がすでに設定されています。');
+      storage?.setItem(eventTypeKey, eventType);
+    }
+    publishEventType(eventType);
   }
 
   async function ensure(initialWorkspace) {
@@ -202,9 +260,11 @@ export function createWorkspaceSync({ roomId, transport = null, storage }) {
   function dispose() {
     unsubscribe?.();
     unsubscribe = null;
+    unsubscribeEventType?.();
+    unsubscribeEventType = null;
     if (storageListener) globalThis.removeEventListener?.('storage', storageListener);
     storageListener = null;
     started = false;
   }
-  return Object.freeze({ start, dispose, ensure, save, getSnapshot: () => snapshot, subscribe(listener) { listeners.add(listener); return () => listeners.delete(listener); } });
+  return Object.freeze({ start, dispose, ensure, ensureEventType, save, getSnapshot: () => snapshot, subscribe(listener) { listeners.add(listener); return () => listeners.delete(listener); } });
 }

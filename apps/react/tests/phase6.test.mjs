@@ -76,3 +76,19 @@ test('guidance and handoff CSV preserve application metadata ownership and parti
   assert.equal(project.buildParticipantCsv([{ studentId: '123', name: '山田 "花子"' }]), '\uFEFF"学籍番号","氏名"\r\n"123","山田 ""花子"""\r\n');
   assert.equal(room.meta.applicationSync.title, '紅葉');
 });
+
+test('hike announcement marks vehicle ownership per participant ID', () => {
+  const room = {
+    participants: { driver: participant('同じ名前'), passenger: participant('同じ名前') },
+    allocations: { car: { groups: { car: { ownerId: 'driver' } }, placements: { driver: { driver: true, groupId: 'car' } } } },
+    meta: { participantSelectionConfirmed: true, applicationSync: {
+      kind: 'formApplicationSync', version: 2, applicants: { other: { name: '未確定の応募者', canDrive: true } },
+    } },
+  };
+  const project = createProjectDomain({ getRoom: () => room, settlement: createDomain().settlement });
+  assert.match(project.bodyText({ typedProject: true }), /○同じ名前 {3}同じ名前/);
+  assert.ok(project.bodyText({ typedProject: true }).split('\n').includes('LINEグループ未参加の方は企画者へ連絡してください'));
+  assert.doesNotMatch(project.bodyText({ typedProject: true }), /未確定の応募者/);
+  room.meta.participantSelectionConfirmed = false;
+  assert.equal(project.bodyText({ typedProject: true }), '');
+});

@@ -1,5 +1,22 @@
 # React UI typography and spacing contract
 
+### 山歩会の参加者発表文
+
+| 状態 | 確認 |
+| --- | --- |
+| 抽選・確定後に発表文を開く | `sanpokai-funding-flow.spec.js`。Chromium/WebKit、1280×900と390×844。Enterで開き、本文に初期フォーカス。確定名簿・実際の車出しを表示し、集合情報は入力欄を示す。 |
+| 本文を編集・コピーして閉じる | 集合時間・場所・補足を編集し、Enterでクリップボードへコピー。その後Escapeで閉じ、起点にフォーカスが戻る。コピーはテスト用クリップボードで確認。実端末・拡大・読み上げは未検証。 |
+| 名簿を再確定した後に同じ下書きを開く | 登山・スキー・お出かけでコピーを停止し、最新名簿で作り直すと再開。編集した以前の下書きは同じ画面で確認できる。 |
+
+
+### 2026-12-16 response spreadsheet registration
+
+| Modal and state | Viewport / theme | Interaction and evidence |
+| --- | --- | --- |
+| Open from a typed project home with no linked form | Browser coverage in `registration.spec.js` | Enter on the home action opens the existing registration dialog in paste mode. The response table receives initial focus. |
+| Name header and populated preview | Browser coverage in `registration.spec.js` | A header and two fictitious name rows can be previewed, registered and read in the participant roster. |
+| Manual registration and ambiguous spreadsheet input | Existing `registration.spec.js` and `registration-input.test.mjs` coverage | The ordinary launch uses the manual method. Duplicate names still require explicit resolution before save. |
+
 ### 2026-12-10 sample projects modal
 
 The sample-project modal presents two prepared ordinary rooms, one form-linked and one manually registered. It explains that names and costs are fictional, the links open in new tabs, and edits are shared. The Carbon `heading-compact-01` title rendered at 14px/600/approximately 18px; body copy rendered at 14px/400/20px with 0.16px letter spacing. Chromium and WebKit tests covered 390×667 and 1280×900 in light/dark themes, initial link focus, link activation, Escape and focus return, modal scrolling, and no horizontal overflow. Test evidence: `sample-projects.spec.js`, 4/4 passed. In the WebKit test profile, sequential Tab skipped anchors; both links were individually focused and activated with Enter. Tab/Shift+Tab between links was verified in Chromium. Physical devices, manual zoom, screen-reader output, and actual Safari keyboard-navigation preferences were not tested.

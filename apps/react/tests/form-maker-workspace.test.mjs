@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createFormMakerWorkspaceProps } from '../src/services/form-maker-workspace.js';
+import { applicationResponsesUrl, createFormMakerWorkspaceProps } from '../src/services/form-maker-workspace.js';
 
 test('form workspace keeps reservation explicit and scopes its callbacks to the current room', async () => {
   const calls = [];
@@ -107,4 +107,25 @@ test('all-tools sample provides editable form input values and never enables ext
     description: '集合場所：新宿駅西口。集合時刻：6:30。持ち物：雨具・飲料・昼食。雨天時は前日18時までに連絡します。',
   });
   assert.equal((await props.session.prepare()).accepting, false);
+});
+
+
+test('typed projects hand off their type and stored application deadline', () => {
+  const runtime = { roomId: 'ROOM-TYPED', external: {} };
+  for (const eventType of ['hike', 'ski', 'outing']) {
+    const room = { roomName: 'Test', meta: { eventDate: '2027-01-12', applicationDeadline: '2027-01-10' } };
+    const props = createFormMakerWorkspaceProps({ runtime, room, eventType });
+    assert.deepEqual(props.project, { roomId: 'ROOM-TYPED', projectName: 'Test', eventDate: '2027-01-12', eventType, deadline: '2027-01-10' });
+  }
+  assert.equal(createFormMakerWorkspaceProps({ runtime, room: {}, eventType: 'ski' }).project.deadline, '');
+});
+
+test('Google responses use the same-project source form ID, not applicant-supplied URLs', () => {
+  assert.equal(
+    applicationResponsesUrl({ formId: 'test_id-1', projectId: 'ROOM-TYPED', formUrl: 'https://docs.google.com/forms/d/e/public/viewform' }, 'ROOM-TYPED'),
+    'https://docs.google.com/forms/d/test_id-1/edit#responses',
+  );
+  assert.equal(applicationResponsesUrl({ formId: 'wrong-room', projectId: 'OTHER' }, 'ROOM-TYPED'), '');
+  assert.equal(applicationResponsesUrl({ formId: '../wrong' }, 'ROOM-TYPED'), '');
+  assert.equal(applicationResponsesUrl({ editUrl: 'https://docs.google.com/forms/d/test/edit' }, 'ROOM-TYPED'), '');
 });

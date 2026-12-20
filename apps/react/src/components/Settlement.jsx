@@ -14,6 +14,8 @@ import InitialEmptyState from './InitialEmptyState.jsx';
 import StandaloneDriverNameModal from './StandaloneDriverNameModal.jsx';
 import TransferDialog, { transferAction } from './settlement/TransferDialog.jsx';
 import { settlementTransfers, saveTransfer, transferView } from '../services/settlement-transfers.js';
+import SettlementFunding from './settlement/SettlementFunding.jsx';
+import { settlementFunding, saveSettlementFunding } from '../services/settlement-funding.js';
 import SettlementPaymentRow from './settlement/SettlementPaymentRow.jsx';
 import { getSettlementOverview } from './settlement/overview.js';
 import { getMovementInputStatus, getVehicleExpenseStatus } from './settlement/presentation.js';
@@ -442,11 +444,17 @@ function CollectionPrompt({ value, onChange, onSave, onClose }) {
   </Modal>;
 }
 
-export default function Settlement({ runtime, room, onNotice, onOpenParticipantRegistration, onOpenSettings, onOpenCarSetup, carTabEnabled = false, participantStartRef, openSettingsRequestId = null, onSettingsRequestHandled, roomStatus }) {
+export default function Settlement({ runtime, room, eventType, onNotice, onOpenParticipantRegistration, onChooseParticipants, onOpenSettings, onOpenCarSetup, carTabEnabled = false, participantStartRef, openSettingsRequestId = null, onSettingsRequestHandled, roomStatus }) {
   const { data, state } = runtime.store.domain.settlementInput(room);
   const isMobile = useMediaQuery('(max-width: 671px)');
   const settlement = runtime.store.domain.settlement;
   const result = settlement.calculateSettlement(data, state);
+  const funding = eventType && !result.isStandaloneSettlement && !room.settlement?.standalone?.enabled
+    ? settlementFunding(room, runtime.store.domain) : null;
+  const [approvalSaving, setApprovalSaving] = useState(false);
+  const [approvalError, setApprovalError] = useState('');
+  const requiresCurrentApproval = view => Boolean(funding && view.known && view.remaining !== 0 && !view.archived);
+  const approvalBlocksTransfer = view => requiresCurrentApproval(view) && !funding.approvalCurrent;
   const hasFormApplication = runtime.store.domain.applicants.validApplicationSync(room.meta?.applicationSync);
   const issues = settlement.getSettlementIssues(data, state, result);
   const transfers = settlementTransfers(room, runtime.store.domain);
@@ -578,7 +586,14 @@ export default function Settlement({ runtime, room, onNotice, onOpenParticipantR
   async function recordTransfer(view, options = {}, launcher, returnToCollection = false) {
     setTransferSaving(true); setTransferError('');
     try {
-      await saveTransfer(runtime, view, options);
+      const recordingNewAmount = options.confirmActual === undefined && !options.cancelId;
+      if (recordingNewAmount && requiresCurrentApproval(view)) {
+        if (!funding.approvalCurrent) throw new Error('費用と精算額を確認してください。');
+        const approval = funding.precondition.find(condition => condition.path === 'settlement/funding');
+        await saveTransfer(runtime, { ...view, precondition: [...view.precondition, approval] }, options);
+      } else {
+        await saveTransfer(runtime, view, options);
+      }
       if (transferDialog?.returnCollection) setCollectionOpen(true);
       const returnTarget = transferDialog?.launcher?.current || launcher;
       setTransferDialog(null);
@@ -601,7 +616,7 @@ export default function Settlement({ runtime, room, onNotice, onOpenParticipantR
   }
   function setCollectionStatus(person, checked, event) {
     const view = transfers.collections.find(view => view.name === person.name);
-    if (!view.known || view.remaining === 0) return openTransfer(view, event);
+    if (!view.known || view.remaining === 0 || approvalBlocksTransfer(view)) return openTransfer(view, event);
     if (result.isStandaloneSettlement && view.remaining > 0) {
       setCollector({ name: person.name, value: state.paidBy[person.name] || '' }); setCollectionOpen(false); return;
     }
@@ -622,20 +637,90 @@ export default function Settlement({ runtime, room, onNotice, onOpenParticipantR
   function openMemoEditor() { memoFocusReturn.current = false; setMemo(state.memo || ''); setMemoEditing(true); }
   function closeMemoEditor() { memoFocusReturn.current = true; setMemo(null); setMemoEditing(false); }
   const countOnlyNeedsCounts = room.settlement?.standalone?.enabled === true && !result.isStandaloneSettlement;
-  if ((countOnlyNeedsCounts || (!result.participants.length && !result.isStandaloneSettlement)) && !Object.keys(room.settlement?.transferAccounts || {}).length) return <section className="settlement-page">
+  const hasTransferRecords = funding?.hasRecords || Object.keys(room.settlement?.transferAccounts || {}).length > 0
+    || Object.values(state.paid || {}).some(Boolean) || Object.values(state.driverPaid || {}).some(Boolean);
+  const guidedStart = eventType && !result.isStandaloneSettlement && !countOnlyNeedsCounts && !hasTransferRecords;
+  if (guidedStart && (!result.participants.length || !data.cars.length)) {
+    const hasPeople = result.participants.length > 0;
+    return <section className="settlement-page"><InitialEmptyState
+      headingId="settlement-initial-heading"
+      title={hasPeople ? '先に車を登録する' : '先に参加者を決める'}
+      description={hasPeople ? '車割で運転手と車を登録すると、ここで車ごとの費用を入力できます。' : '参加者と車が決まると、車ごとの費用を入力できます。'}
+      primaryAction={hasPeople ? { label: '車割を開く', onClick: onOpenCarSetup } : { label: '参加者を開く', onClick: onChooseParticipants }}
+      roomStatus={roomStatus}
+    /></section>;
+  }
+  if ((countOnlyNeedsCounts || (!result.participants.length && !result.isStandaloneSettlement)) && !Object.keys(room.settlement?.transferAccounts || {}).length && !funding?.hasRecords) return <section className="settlement-page">
     {room.settlement?.standalone?.enabled === true
       ? <div className="initial-empty-state" aria-labelledby="settlement-counts-missing-heading"><h2 id="settlement-counts-missing-heading">人数を設定してください</h2><p>人数だけで精算するには、運転手または同乗者の人数を設定します。</p><Button ref={settlementStartRef} onClick={() => onOpenSettings?.({ standalone: true, launcherButtonRef: settlementStartRef })}>人数を設定</Button><Button kind="ghost" onClick={() => onOpenSettings?.({ launcherButtonRef: settlementStartRef })}>通常の精算に切り替える</Button></div>
       : <InitialEmptyState headingId="settlement-initial-heading" title="精算" description="参加者を登録するか、人数を入力して精算できます。" primaryAction={{ label: '人数だけで精算', buttonRef: settlementStartRef, onClick: () => onOpenSettings?.({ standalone: true, launcherButtonRef: settlementStartRef }) }} alternateAction={{ label: hasFormApplication ? '参加者タブへ' : '参加者を追加', onClick: onOpenParticipantRegistration }} roomStatus={roomStatus} />}
   </section>;
   const memoText = state.memo?.trim();
   const unpaidPeople = result.participants.filter(person => { const view = transfers.collections.find(view => view.name === person.name); return !view.known || view.remaining !== 0; });
+  const complete = !overview.provisional && transfers.complete && !transferBlocked
+    && (!funding || funding.valid && funding.approvalCurrent && funding.complete);
+  const focusSection = id => document.getElementById(id)?.focus();
+  async function approveExpenses() {
+    setApprovalSaving(true);
+    setApprovalError('');
+    try {
+      await saveSettlementFunding(runtime, funding, { action: 'approve' });
+      onNotice('費用と精算額の確認を記録しました。');
+      requestAnimationFrame(() => focusSection('settlement-approval'));
+    } catch (error) {
+      setApprovalError(error.message || '確認を保存できませんでした。');
+    } finally {
+      setApprovalSaving(false);
+    }
+  }
+  const startWithExpenses = guidedStart && !memoText && !memoEditing
+    && data.cars.every(car => !getVehicleExpenseStatus(state.cars?.[car.name] || {}, settlement).hasSavedExpenses);
+  const incompleteVehicle = overview.incomplete > 0 && data.cars.find(car => {
+    const expense = getVehicleExpenseStatus(state.cars?.[car.name] || {}, settlement);
+    return !expense.hasSavedExpenses || expense.hasPartialExpenses || expense.movement.kind === 'invalid'
+      || (expense.movement.missingFields.length > 0 && expense.movement.missingFields.length < expense.movement.fields.length);
+  });
   return <section className="settlement-page" aria-label="精算">
+    {startWithExpenses ? <section className="project-expense-start" aria-labelledby="settlement-expense-start-heading">
+      <h2 id="settlement-expense-start-heading">車ごとの費用を入力する</h2>
+      <p>運転手は自分の車を選びます。費用を確認してから参加者の集金に進みます。</p>
+      <ul>{data.cars.map(car => <li key={car.name}><Button kind={data.cars.length === 1 ? 'primary' : 'tertiary'} onClick={event => openCar(car, event, settlementStartRef)}>{car.name}車の費用を入力</Button></li>)}</ul>
+      <Button ref={settlementStartRef} kind="ghost" size="sm" onClick={() => onOpenSettings?.({ launcherButtonRef: settlementStartRef })}>精算設定</Button>
+    </section> : <>
     {visibleIssues.map(message => <InlineNotification key={message} kind={message.includes('集金対象外にする企画者を') ? 'info' : 'error'} title="設定を確認してください" subtitle={message} hideCloseButton lowContrast />)}
-    {!overview.provisional && transfers.complete && !transferBlocked && <InlineNotification kind="success" title="精算が完了しました" subtitle="現在の予定額と受け渡し済み額が一致しています。" hideCloseButton lowContrast />}
+    {complete && <InlineNotification kind="success" title="精算が完了しました" subtitle={funding ? "集金、部費、運転手への支払いを確認しました。" : "現在の予定額と受け渡し済み額が一致しています。"} hideCloseButton lowContrast />}
     {roomStatus?.pendingSettlementTransfer && <InlineNotification kind="warning" title="受け渡し記録を保存待ちです" subtitle="共有が完了するまで、新しい受け渡し記録を追加できません。" hideCloseButton lowContrast />}
     {roomStatus?.pendingSettlementTransfer && roomStatus?.kind === 'error' && <Button kind="tertiary" onClick={() => runtime.sync.flush().catch(error => onNotice(error.message))}>未送信の記録を再送</Button>}
     <Grid condensed className="settlement-overview-grid"><Column sm={4} md={8} lg={16}>
-    <Tile role="region" aria-label="参加者から集金" className="settlement-card settlement-collection-card">
+    {funding && <Tile id="settlement-approval" tabIndex={-1} className="settlement-card settlement-workflow-card" aria-labelledby="settlement-approval-heading">
+      <h2 id="settlement-approval-heading">車ごとの費用を確認する</h2>
+      {funding.approvalCurrent
+        ? <p role="status">費用と精算額は確認済みです。</p>
+        : <><p>{funding.approvalRecorded
+          ? '確認後に費用や精算の内訳が変わりました。現在の金額を確認してください。'
+          : funding.approvalReady
+            ? '各車が入力した費用と、集金・部費・支払いに使う金額を確認してください。'
+            : '費用の入力が終わっていない車や精算設定を確認してください。'}</p>
+          <dl className="settlement-totals">
+            <div><dt>1人あたりの集金額</dt><dd>{money(result.perPerson)}</dd></div>
+            <div><dt>部費の必要額</dt><dd>{money(funding.planned)}</dd></div>
+            <div><dt>運転手との受け渡し（差引）</dt><dd>{money(result.driverTotal)}</dd></div>
+          </dl>
+          {approvalError && <InlineNotification kind="error" title="確認を保存できませんでした" subtitle={approvalError} hideCloseButton lowContrast />}
+          <div className="settlement-workflow-actions">
+            {incompleteVehicle
+              ? <Button size="sm" onClick={event => openCar(incompleteVehicle, event, settlementSettingsTriggerRef)}>未入力の費用を開く</Button>
+              : <Button size="sm" disabled={approvalSaving || transferBlocked || !funding.approvalReady || !funding.valid} onClick={() => void approveExpenses()}>費用と精算額を確認した</Button>}
+            <Button size="sm" kind="tertiary" onClick={() => focusSection('settlement-vehicles')}>車ごとの内訳を見る</Button>
+          </div></>}
+      {!funding.valid && <InlineNotification kind="error" title="部費の記録を読み取れません" subtitle="現在の記録を確認してください。" hideCloseButton lowContrast />}
+      {funding.approvalCurrent && !complete && <div className="settlement-workflow-actions">
+        {unpaidPeople.length > 0 ? <Button size="sm" kind="tertiary" onClick={() => focusSection('settlement-collection')}>集金を確認する</Button>
+          : !funding.complete ? <Button size="sm" kind="tertiary" onClick={() => focusSection('settlement-funding')}>{funding.requestCurrent ? '受け取り待ちの部費を確認する' : '部費を確認する'}</Button>
+            : transfers.pending > 0 ? <Button size="sm" kind="tertiary" onClick={() => focusSection('settlement-vehicles')}>運転手への支払いを確認する</Button> : null}
+      </div>}
+    </Tile>}
+    <Tile id="settlement-collection" tabIndex={funding ? -1 : undefined} role="region" aria-label="参加者から集金" className="settlement-card settlement-collection-card">
       <div className="settlement-collection-summary">
         <div className="settlement-collection-summary__header">
           <h2 className="settlement-summary-label">参加者からの集金</h2>
@@ -643,13 +728,7 @@ export default function Settlement({ runtime, room, onNotice, onOpenParticipantR
         </div>
         <div className="settlement-amount-line"><strong className="settlement-collection-summary__amount">{money(result.perPerson)}</strong><span> / 人{overview.provisional ? "（暫定）" : ""}</span></div>
         {result.payerCount > 0 && <><ProgressBar label="集金済み" hideLabel value={transfers.paidCount} max={result.payerCount} status={transfers.paidCount === result.payerCount ? 'finished' : 'active'} /><p className="settlement-collection-summary__progress" role="status">{result.payerCount}人中{transfers.paidCount}人から集金済み</p></>}
-        {overview.incomplete > 0 && <Button kind="primary" size="md" onClick={event => {
-          const car = data.cars.find(car => {
-            const expense = getVehicleExpenseStatus(state.cars?.[car.name] || {}, settlement);
-            return !expense.hasSavedExpenses || expense.hasPartialExpenses || expense.movement.kind === 'invalid' || (expense.movement.missingFields.length > 0 && expense.movement.missingFields.length < expense.movement.fields.length);
-          });
-          if (car) openCar(car, event, settlementSettingsTriggerRef);
-        }}>未入力の費用を確認</Button>}
+        {!funding && incompleteVehicle && <Button kind="primary" size="md" onClick={event => openCar(incompleteVehicle, event, settlementSettingsTriggerRef)}>未入力の費用を確認</Button>}
         {overview.provisional && <InlineNotification kind="warning" title={overview.incomplete ? `${overview.incomplete}台の費用を確認してください` : '精算設定を確認してください'} subtitle="入力・設定を直すと集金額が変わる可能性があります。" hideCloseButton lowContrast />}
         {result.payerCount === 0 && result.participants.length > 0 && <div className="settlement-collection-summary__excluded" role="status"><p>全員が集金対象外です</p><Button kind="ghost" size="sm" onClick={() => onOpenSettings?.({ launcherButtonRef: settlementSettingsTriggerRef })}>精算設定</Button></div>}
         <Button ref={collectionTriggerRef} className="settlement-collection-trigger" kind={overview.provisional ? "tertiary" : "primary"} size="md" aria-expanded={collectionOpen} aria-controls="settlement-collection-modal" onClick={() => setCollectionOpen(true)}>集金を記録する</Button>
@@ -657,7 +736,8 @@ export default function Settlement({ runtime, room, onNotice, onOpenParticipantR
     </Tile>
     </Column></Grid>
     <Grid condensed className="settlement-overview-grid"><Column sm={4} md={8} lg={16}>
-    <Tile ref={paymentHeadingRef} tabIndex="-1" className="settlement-card settlement-vehicles-card">
+    {funding && <SettlementFunding runtime={runtime} roomName={room.roomName} funding={funding} blocked={transferBlocked || approvalSaving || !funding.valid} onNotice={onNotice} />}
+    <Tile id="settlement-vehicles" ref={paymentHeadingRef} tabIndex="-1" className="settlement-card settlement-vehicles-card">
       {data.cars.length === 0 ? <div className="settlement-cars-empty"><p>車が登録されていません</p>{result.isStandaloneSettlement
         ? result.standaloneCounts?.memberCount > 0 && result.standaloneCounts?.driverCount === 0 && <Button ref={emptyVehicleActionRef} kind="primary" onClick={() => onOpenSettings?.({ launcherButtonRef: emptyVehicleActionRef })}>運転手の人数を設定</Button>
         : <Button kind="primary" onClick={onOpenCarSetup}>{carTabEnabled ? '車割を開く' : '車割の表示設定を開く'}</Button>}</div> : <>
@@ -724,9 +804,9 @@ export default function Settlement({ runtime, room, onNotice, onOpenParticipantR
           <span>{!transfer.known ? '以前の記録金額を確認してください' : transfer.actual !== 0 ? `受け渡し済み ${money(transfer.actual)}` : showUnentered ? '費用を入力してください' : transfer.planned === 0 ? '支払い不要' : transfer.planned < 0 ? '未受取' : '未払い'}</span>
           {transfer.known && transfer.actual !== 0 && transfer.remaining !== 0 && <strong>差額 {money(transfer.remaining)}</strong>}
           {(!transfer.known || transfer.remaining !== 0 || transfer.events.length > 0) && <Button kind="ghost" size="sm" disabled={transferBlocked || (transfer.known && transfer.remaining !== 0 && !transfer.ready)} onClick={event => {
-            if (!transfer.known || transfer.remaining === 0) openTransfer(transfer, event);
+            if (!transfer.known || transfer.remaining === 0 || approvalBlocksTransfer(transfer)) openTransfer(transfer, event);
             else { const launcher = event.currentTarget; void recordTransfer(transfer, {}, launcher); }
-          }}>{transferAction(transfer)}</Button>}
+          }}>{approvalBlocksTransfer(transfer) ? '受け渡し記録を確認' : transferAction(transfer)}</Button>}
         </div>;
         return <SettlementPaymentRow key={Number.isInteger(car.standaloneIndex) ? `standalone-${car.standaloneIndex}` : car.name}
           transferUI={transferUI} transferDetails={<Button kind="ghost" size="sm" disabled={transferBlocked} onClick={event => openTransfer(transfer, event)}>受け渡し履歴を確認</Button>} rowId={String(carId)} carLabel={carLabel} carName={`${car.name}車`} rentalLabel={calc.usesTimesRental ? '（レンタカー）' : ''} driverNames={calc.driverNames}
@@ -746,7 +826,7 @@ export default function Settlement({ runtime, room, onNotice, onOpenParticipantR
         <div><dt>集金・返金の実績（差引）</dt><dd>{transfers.collected === null ? '金額未確認' : money(transfers.collected)}</dd></div>
         <div><dt>運転手との受け渡し実績（差引）</dt><dd>{transfers.transferred === null ? '金額未確認' : money(transfers.transferred)}</dd></div>
         <div><dt>集金から受け渡しを差し引いた実残高</dt><dd>{transfers.known ? money(transfers.collected - transfers.transferred) : '金額未確認'}</dd></div>
-      </dl><p>部費の支出は予定額です。受け渡し済み額は記録した実績を表示します。</p>
+      </dl>{funding ? <p>上の受取済み額に部費の実績を表示します。</p> : <p>部費の支出は予定額です。受け渡し済み額は記録した実績を表示します。</p>}
     </AccordionItem></Accordion>
     {transfers.archived.some(view => !view.known || view.actual !== 0) && <section aria-label="対象外の受け渡し記録"><h2>対象外の受け渡し記録</h2><p>名簿や車割から外れた人の記録です。返金・精算を確認してください。</p>{transfers.archived.filter(view => !view.known || view.actual !== 0).map(view => <div key={view.key}>{view.name}　{view.known ? money(view.actual) : '金額未確認'}<Button kind="ghost" size="sm" disabled={transferBlocked} onClick={event => openTransfer(view, event)}>記録と返金を確認</Button></div>)}</section>}
     <Tile className="settlement-card settlement-memo-card">
@@ -757,6 +837,7 @@ export default function Settlement({ runtime, room, onNotice, onOpenParticipantR
           : <Button ref={memoActionRef} className="settlement-memo-add-action" kind="ghost" size="sm" renderIcon={Add} onClick={openMemoEditor}>精算メモを追加</Button>}
     </Tile>
     </Column></Grid>
+    </>}
     <Modal id="settlement-collection-modal" className="app-modal settlement-collection-modal" open={collectionOpen} size="sm" hasScrollingContent modalHeading="集金状況" closeButtonLabel="閉じる" primaryButtonText="閉じる" secondaryButtonText={unpaidPeople.length > 0 ? '未精算の人をコピー' : undefined} onSecondarySubmit={copyUnpaid} onRequestSubmit={() => setCollectionOpen(false)} onRequestClose={() => setCollectionOpen(false)} launcherButtonRef={collectionTriggerRef} selectorPrimaryFocus=".settlement-collection-modal .cds--content-switcher-btn">
       <div className="settlement-collection-modal-content">
         <ContentSwitcher aria-label="集金対象者の表示" size="sm" lowContrast selectedIndex={collectionView === 'unpaid' ? 1 : 0} onChange={({ name }) => setCollectionView(name)}><Switch name="all" text="すべて" /><Switch name="unpaid" text={`未精算（${unpaidPeople.length}）`} /></ContentSwitcher>
@@ -767,13 +848,13 @@ export default function Settlement({ runtime, room, onNotice, onOpenParticipantR
           const view = transfers.collections.find(view => view.name === person.name);
           const excluded = result.excludedNames.has(person.name);
           const needsRecord = !view.known || view.remaining !== 0;
-          return <ContainedListItem className={`settlement-collection-row${excluded && view.known && view.actual === 0 ? " excluded" : ""}`} key={view.key} action={excluded && view.known && view.actual === 0 ? undefined : <Button kind="ghost" size="sm" disabled={transferBlocked} onClick={event => setCollectionStatus(person, true, event)}>{transferAction(view)}</Button>}>
+          return <ContainedListItem className={`settlement-collection-row${excluded && view.known && view.actual === 0 ? " excluded" : ""}`} key={view.key} action={excluded && view.known && view.actual === 0 ? undefined : <Button kind="ghost" size="sm" disabled={transferBlocked} onClick={event => setCollectionStatus(person, true, event)}>{approvalBlocksTransfer(view) ? '受け渡し記録を確認' : transferAction(view)}</Button>}>
             <span><strong>{result.isStandaloneSettlement ? state.paidBy[person.name] || person.name : person.name}</strong>{excluded && result.driverNames.has(person.name) && result.driverCollectionOffset && <small>支払額から差し引き</small>}<small>{!view.known ? '金額未確認' : excluded && view.actual === 0 ? '集金不要' : needsRecord ? `残り ${money(view.remaining)}` : '集金済み'}</small>{view.known && view.actual !== 0 && <small>受け渡し済み {money(view.actual)}</small>}</span><strong>{money(view.planned)}</strong>
           </ContainedListItem>;
         })}{collectionView === 'unpaid' && unpaidPeople.length === 0 && <ContainedListItem>未精算の人はいません</ContainedListItem>}</ContainedList>
       </div>
     </Modal>
-    {transferDialog && <TransferDialog view={transferDialog.view} saving={transferSaving} pending={Boolean(roomStatus?.pendingSettlementTransfer)} onRetry={async () => { setTransferSaving(true); try { await runtime.sync.flush(); if (!runtime.sync.getSnapshot().pendingSettlementTransfer && runtime.sync.getSnapshot().kind !== 'error') { const target = transferDialog.launcher?.current; if (transferDialog.returnCollection) setCollectionOpen(true); setTransferDialog(null); requestAnimationFrame(() => { if (target?.isConnected) target.focus(); }); onNotice('受け渡し記録を共有しました。'); } } catch (error) { setTransferError(error.message); } finally { setTransferSaving(false); } }} error={transferError} launcherButtonRef={transferDialog.launcher} onClose={() => { const target = transferDialog.launcher?.current; if (transferDialog.returnCollection) setCollectionOpen(true); setTransferDialog(null); requestAnimationFrame(() => { if (target?.isConnected) target.focus(); }); }} onSave={options => recordTransfer(transferDialog.view, options)} />}
+    {transferDialog && <TransferDialog view={transferDialog.view} approvalRequired={approvalBlocksTransfer(transferDialog.view)} saving={transferSaving} pending={Boolean(roomStatus?.pendingSettlementTransfer)} onRetry={async () => { setTransferSaving(true); try { await runtime.sync.flush(); if (!runtime.sync.getSnapshot().pendingSettlementTransfer && runtime.sync.getSnapshot().kind !== 'error') { const target = transferDialog.launcher?.current; if (transferDialog.returnCollection) setCollectionOpen(true); setTransferDialog(null); requestAnimationFrame(() => { if (target?.isConnected) target.focus(); }); onNotice('受け渡し記録を共有しました。'); } } catch (error) { setTransferError(error.message); } finally { setTransferSaving(false); } }} error={transferError} launcherButtonRef={transferDialog.launcher} onClose={() => { const target = transferDialog.launcher?.current; if (transferDialog.returnCollection) setCollectionOpen(true); setTransferDialog(null); requestAnimationFrame(() => { if (target?.isConnected) target.focus(); }); }} onSave={options => recordTransfer(transferDialog.view, options)} />}
     {carEdit && <CarEditor runtime={runtime} edit={carEdit} onEditChange={setCarEdit} launcherButtonRef={carLauncherButtonRef} onNotice={onNotice} onClose={closeCarEditor} />}
     {driverNameEdit && <StandaloneDriverNameModal runtime={runtime} edit={driverNameEdit.edit} launcherButtonRef={driverNameEdit.launcherButtonRef} onNotice={onNotice} onClose={saved => closeEdit(setDriverNameEdit, driverNameEdit.edit, saved)} />}
     {collector && <CollectionPrompt value={collector.value} onChange={value => setCollector(current => ({ ...current, value }))} onSave={markCollected} onClose={() => { setCollector(null); setCollectionOpen(true); }} />}

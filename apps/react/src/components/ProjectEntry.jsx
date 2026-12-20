@@ -1,22 +1,15 @@
 import { useMemo, useState } from 'react';
 import {
-  Accordion, AccordionItem, Button, Checkbox, Column, ContainedList, ContainedListItem, Grid, Header,
+  Accordion, AccordionItem, Button, Column, ContainedList, ContainedListItem, Grid, Header,
   HeaderName, InlineNotification, RadioButton, RadioButtonGroup, SkipToContent,
   TextInput, Theme,
 } from '@carbon/react';
-import { createTemplateWorkspace, resolveInitialTool, TEMPLATE_REGISTRY, TOOL_REGISTRY } from '../services/project-workspace.js';
-import { creationIntentKey, resolveEntryScreen } from '../services/project-entry.js';
+import { createEventWorkspace, createTemplateWorkspace } from '../services/project-workspace.js';
+import { creationIntentKey, PROJECT_EVENT_TYPES, resolveEntryScreen } from '../services/project-entry.js';
 import { readPortalProjects } from '../services/portal-history.js';
 import SectionHeading from './ui/SectionHeading.jsx';
 import useSystemTheme from '../hooks/useSystemTheme.js';
 
-const templateLabels = {
-  personal: '基本（参加者・車割・精算）',
-  'circle-event': '応募フォームと班割も使う',
-  'circle-mountain': '登山計画書と学務書類も使う',
-  custom: 'タブを自分で選ぶ',
-};
-const viewForTool = new Map(TOOL_REGISTRY.map(tool => [tool.id, tool.view]));
 function projectUrl(roomId) {
   const url = new URL(import.meta.env.BASE_URL, window.location.href);
   url.searchParams.set('room', roomId);
@@ -30,7 +23,7 @@ function createUrl() {
 }
 
 const quickStarts = Object.freeze([
-  { id: 'application', label: '応募フォームで募集を始める', submitLabel: '作成してフォーム作成へ', templateId: 'circle-event', view: 'application-form' },
+  { id: 'application', label: '応募フォームで募集を始める', submitLabel: '企画を作成して募集へ', view: 'application-form' },
   { id: 'participants', label: '参加者を登録する', submitLabel: '作成して参加者を登録', templateId: 'personal', view: 'participants', initialAction: 'register' },
   { id: 'settlement', label: '人数だけで精算する', submitLabel: '作成して人数を入力', templateId: 'personal', view: 'seisan', initialAction: 'count-only' },
 ]);
@@ -76,13 +69,11 @@ function formatProjectActivity(project) {
 export default function ProjectEntry({ storage = window.localStorage, crypto = window.crypto }) {
   const mode = resolveEntryScreen(window.location.href) || 'list';
   const quickStart = selectedQuickStart();
+  const requiresEventType = !quickStart?.templateId;
   const theme = useSystemTheme();
-  const [templateId, setTemplateId] = useState(() => quickStart?.templateId || 'personal');
+  const [eventType, setEventType] = useState('');
   const [roomName, setRoomName] = useState('');
-  const [customTools, setCustomTools] = useState([]);
   const [error, setError] = useState('');
-  const [invalidTools, setInvalidTools] = useState(false);
-  const [templateOpen, setTemplateOpen] = useState(false);
   const [sharedLink, setSharedLink] = useState('');
   const { href: sharedProjectHref, error: sharedProjectError } = validateSharedProjectLink(sharedLink);
   const index = useMemo(() => readPortalProjects(storage), [storage]);
@@ -108,10 +99,9 @@ export default function ProjectEntry({ storage = window.localStorage, crypto = w
   function createProject(event) {
     event.preventDefault();
     setError('');
-    if (templateId === 'custom' && customTools.length === 0) {
-      setTemplateOpen(true);
-      setInvalidTools(true);
-      window.requestAnimationFrame(() => document.getElementById('custom-tool-application-form')?.focus());
+    if (requiresEventType && !eventType) {
+      setError('企画の種類を選んでください。');
+      document.getElementById('project-type-hike')?.focus();
       return;
     }
     try {
@@ -120,14 +110,16 @@ export default function ProjectEntry({ storage = window.localStorage, crypto = w
         return;
       }
       const roomId = crypto.randomUUID().replaceAll('-', '').slice(0, 8).toUpperCase();
-      const workspace = createTemplateWorkspace({ templateId, customTools });
+      const workspace = requiresEventType ? createEventWorkspace(eventType) : createTemplateWorkspace({ templateId: quickStart.templateId });
       const intentKey = creationIntentKey(roomId);
-      const requestedToolId = TOOL_REGISTRY.find(tool => tool.view === quickStart?.view)?.id;
-      const startingToolId = requestedToolId || resolveInitialTool(workspace);
       const initialAction = quickStart?.initialAction;
-      storage.setItem(intentKey, JSON.stringify({ roomId, roomName: roomName.trim(), workspace, ...(initialAction ? { initialAction } : {}) }));
+      storage.setItem(intentKey, JSON.stringify({
+        roomId, roomName: roomName.trim(), workspace,
+        ...(requiresEventType ? { eventType } : {}),
+        ...(initialAction ? { initialAction } : {}),
+      }));
       const url = projectUrl(roomId);
-      url.searchParams.set('view', viewForTool.get(startingToolId) || 'tools');
+      if (quickStart) url.searchParams.set('view', quickStart.view);
       window.location.assign(url);
     } catch {
       setError('企画を作成できませんでした。ブラウザーの保存設定を確認してください。');
@@ -145,13 +137,11 @@ export default function ProjectEntry({ storage = window.localStorage, crypto = w
           {mode === 'create' ? <section className="project-entry-panel" aria-labelledby="project-entry-heading">
             <SectionHeading as="h1" className="project-entry-heading" id="project-entry-heading" title={quickStart?.label || '新しい企画'} actions={<Button kind="ghost" size="sm" href={new URL(import.meta.env.BASE_URL, window.location.href).href}>企画一覧へ戻る</Button>} />
             <form className="project-create-form" onSubmit={createProject}>
+              {requiresEventType && <RadioButtonGroup legendText="企画の種類" name="project-event-type" valueSelected={eventType}
+                onChange={value => { setEventType(String(value)); setError(''); }} orientation="vertical">
+                {Object.entries(PROJECT_EVENT_TYPES).map(([id, label]) => <RadioButton key={id} id={`project-type-${id}`} labelText={label} value={id} />)}
+              </RadioButtonGroup>}
               <TextInput id="new-project-name" labelText="企画名（任意）" helperText="あとから変更できます。" placeholder="例：春の交流会" value={roomName} onChange={event => setRoomName(event.target.value)} />
-              {!quickStart && <Accordion><AccordionItem title="使うタブを変更" open={templateOpen} onHeadingClick={({ isOpen }) => setTemplateOpen(isOpen)}>
-                <RadioButtonGroup legendText="タブの構成" name="project-template" valueSelected={templateId} onChange={value => { setTemplateId(String(value)); setInvalidTools(false); }} orientation="vertical">
-                  {Object.values(TEMPLATE_REGISTRY).map(template => <RadioButton key={template.id} id={`template-${template.id}`} labelText={templateLabels[template.id]} value={template.id} />)}
-                </RadioButtonGroup>
-                {templateId === 'custom' && <fieldset className="project-custom-tools"><legend>最初に表示するタブ</legend>{TOOL_REGISTRY.filter(tool => !tool.system).map(tool => <Checkbox key={tool.id} id={`custom-tool-${tool.id}`} labelText={tool.label} checked={customTools.includes(tool.id)} onChange={(_, { checked }) => { setInvalidTools(false); setCustomTools(current => checked ? [...new Set([...current, tool.id])] : current.filter(id => id !== tool.id)); }} />)}{invalidTools && <p role="alert">最初に使うタブを1つ以上選んでください。</p>}</fieldset>}
-              </AccordionItem></Accordion>}
               {error && <InlineNotification kind="error" title={error} hideCloseButton />}
               <Button type="submit" kind="primary">{quickStart?.submitLabel || '企画を作成'}</Button>
             </form>
@@ -159,21 +149,22 @@ export default function ProjectEntry({ storage = window.localStorage, crypto = w
             <SectionHeading as="h1" className="project-entry-heading" id="project-entry-heading" title="企画一覧" actions={<Button kind="primary" href={createUrl()} target="_blank" rel="noopener">新しい企画を作成</Button>} />
             {index.status === 'unavailable' && <InlineNotification kind="error" title="企画履歴を読み取れません" subtitle="共有リンクから企画を開いてください。" hideCloseButton />}
             {index.status === 'partial' && <InlineNotification kind="warning" title="企画履歴の一部を読み取れません" subtitle="表示されない企画は、共有リンクから直接開いてください。" hideCloseButton />}
-            {index.projects.length > 0 && <><ContainedList label="最近開いた企画" kind="on-page">{index.projects.map(project => <ContainedListItem key={project.roomId}>
+            <section aria-labelledby="recent-projects-heading">{index.projects.length ? <ContainedList label={<h2 id="recent-projects-heading">最近開いた企画</h2>} kind="on-page">{index.projects.map(project => <ContainedListItem key={project.roomId}>
               <div className="project-list-item">
                 <div className="project-list-item__copy"><strong>{displayNames.get(project.roomId)}</strong>
+                  {project.eventType && <small>{PROJECT_EVENT_TYPES[project.eventType]}</small>}
                   {project.eventDate && <small>実施日 {project.eventDate}</small>}
+                  {project.progressSummary && <small>{project.progressSummary}</small>}
                   <small>企画ID {project.roomId}</small><small>{formatProjectActivity(project)}</small>
                 </div>
                 <Button kind="tertiary" size="md" href={openProject(project.roomId)} target="_blank" rel="noopener"
                   aria-label={`${displayNames.get(project.roomId)}を開く（別タブ）`}>開く</Button>
               </div>
-            </ContainedListItem>)}</ContainedList><p className="project-entry-local-label">このブラウザーで開いた企画の履歴です。</p></>}
-            <section className="project-entry-quick-start" aria-labelledby="project-entry-quick-start-heading">
-              <h2 id="project-entry-quick-start-heading">目的から始める</h2>
-              <div className="project-entry-quick-start-actions">{quickStarts.map(item => <Button key={item.id} kind="ghost" href={quickStartUrl(item.id)} target="_blank" rel="noopener">{item.label}</Button>)}</div>
+            </ContainedListItem>)}</ContainedList> : <><h2 id="recent-projects-heading">最近開いた企画</h2><p className="project-entry-local-label">このブラウザーで開いた企画はまだありません。</p></>}
             </section>
-            <Accordion><AccordionItem title="共有リンクから開く">
+            <Accordion><AccordionItem title="目的から始める">
+              <div className="project-entry-quick-start-actions">{quickStarts.map(item => <Button key={item.id} kind="ghost" href={quickStartUrl(item.id)} target="_blank" rel="noopener">{item.label}</Button>)}</div>
+            </AccordionItem><AccordionItem title="共有リンクから開く">
               <div className="project-entry-shared-link">
                 <TextInput id="shared-project-link" labelText="共有された企画リンク" placeholder="https://…/?room=…" value={sharedLink} invalid={Boolean(sharedProjectError)} invalidText={sharedProjectError} onChange={event => setSharedLink(event.target.value)} />
                 {sharedProjectHref

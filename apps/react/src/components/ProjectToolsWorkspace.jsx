@@ -1,6 +1,7 @@
 import { lazy, Suspense, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { Button, Checkbox, InlineLoading, InlineNotification } from '@carbon/react';
 import { ExportModal } from './ProjectTools.jsx';
+import InitialEmptyState from './InitialEmptyState.jsx';
 import SectionHeading from './ui/SectionHeading.jsx';
 import { movePinnedTool, setToolTabVisibility } from '../services/project-workspace-actions.js';
 import { TOOL_REGISTRY } from '../services/project-workspace.js';
@@ -14,7 +15,7 @@ const release = 'https://github.com/mutoshiki/sampokai-submission-builder/releas
 const FormMakerWorkspace = lazy(loadFormMakerWorkspace);
 const MountainPlanWorkspace = lazy(loadMountainPlanWorkspace);
 
-export function ToolManager({ workspaceSnapshot, workspaceSync, highlightedToolId = null, onReturnToProject = () => {} }) {
+export function ToolManager({ workspaceSnapshot, workspaceSync, hasProjectHome = false, highlightedToolId = null, onReturnToProject = () => {} }) {
   const [message, setMessage] = useState('');
   const [saving, setSaving] = useState(false);
   const [reordering, setReordering] = useState(false);
@@ -52,13 +53,13 @@ export function ToolManager({ workspaceSnapshot, workspaceSync, highlightedToolI
   const orderedTools = workspace.tabOrder.map(id => tools.find(tool => tool.id === id)).filter(Boolean);
 
   return <section className="project-tools-workspace" aria-labelledby="tab-editor-heading" aria-busy={saving}>
-    <SectionHeading ref={headingRef} titleTabIndex={-1} className="project-tools-workspace__heading" id="tab-editor-heading" title="タブを編集" actions={hasVisibleTool ? <Button kind="ghost" size="sm" disabled={saving} onClick={onReturnToProject}>企画へ戻る</Button> : null} />
+    <SectionHeading ref={headingRef} titleTabIndex={-1} className="project-tools-workspace__heading" id="tab-editor-heading" title={hasProjectHome ? '作業の表示設定' : 'タブを編集'} actions={!hasProjectHome && hasVisibleTool ? <Button kind="ghost" size="sm" disabled={saving} onClick={onReturnToProject}>企画へ戻る</Button> : null} />
     {message && <InlineNotification kind="error" title={message} hideCloseButton />}
     {workspaceSnapshot.status === 'loading' && <div className="project-tool-loading" role="status"><InlineLoading description="タブを読み込んでいます" /></div>}
     {workspaceSnapshot.status === 'error' && <InlineNotification kind="error" title="タブを読み込めませんでした" subtitle="通信状態を確認してください。" hideCloseButton />}
     {ready && <div className="project-tools-manager">
-      <h3 id="tab-editor-list-heading">表示するタブ</h3>
-      {!hasVisibleTool && <p role="status">企画画面に戻るには、表示するタブを1つ以上選んでください。</p>}
+      <h3 id="tab-editor-list-heading">{hasProjectHome ? '作業一覧に表示する項目' : '表示するタブ'}</h3>
+      {!hasVisibleTool && !hasProjectHome && <p role="status">企画画面に戻るには、表示するタブを1つ以上選んでください。</p>}
       {(orderedTools.length > 1 || reordering) && <Button kind="ghost" size="sm" aria-expanded={reordering} aria-controls="tab-editor-list" onClick={() => setReordering(value => !value)}>{reordering ? '順番の変更を終える' : '順番を変更'}</Button>}
       <fieldset className="project-tools-manager__group" aria-labelledby="tab-editor-list-heading" disabled={saving}>
         <ul id="tab-editor-list" className="project-tools-manager__list">
@@ -86,18 +87,40 @@ export function ToolManager({ workspaceSnapshot, workspaceSync, highlightedToolI
   </section>;
 }
 
-export function ExternalToolWorkspace({ toolId, runtime, room, onNotice, onViewApplicants = () => {}, onRegisterParticipants, active = true }) {
+export function ExternalToolWorkspace({ toolId, runtime, room, eventType, onNotice, onViewApplicants = () => {}, onRegisterParticipants, onImportParticipants, active = true }) {
   const handoffToken = useSyncExternalStore(runtime.handoffCapability?.subscribe || (() => () => {}), () => runtime.handoffCapability?.getSnapshot().token ?? runtime.handoffToken ?? '');
   const [showExport, setShowExport] = useState(false);
   const labels = new Map(tools.map(tool => [tool.id, tool.label]));
   if (toolId === 'application-form') {
     const linkedApplication = runtime.store.domain.applicants.validApplicationSync(room.meta?.applicationSync);
     return <>
-      <Suspense fallback={<div className="project-tool-loading" role="status"><InlineLoading description="フォームメーカーを読み込んでいます" /></div>}><FormMakerWorkspace {...createFormMakerWorkspaceProps({ runtime, room, active, onNotice, onViewApplicants })} /></Suspense>
-      {!linkedApplication && onRegisterParticipants && <div className="form-maker-manual-registration"><p>応募フォームを使わない場合は、参加者を直接登録できます。</p><Button kind="ghost" onClick={onRegisterParticipants}>フォームを使わず参加者を登録</Button></div>}
+      <Suspense fallback={<div className="project-tool-loading" role="status"><InlineLoading description="フォームメーカーを読み込んでいます" /></div>}><FormMakerWorkspace {...createFormMakerWorkspaceProps({ runtime, room, eventType, active, onNotice, onViewApplicants })} /></Suspense>
+      {!linkedApplication && (eventType
+        ? <aside className="form-maker-manual-registration"><h2>すでに別のフォームで募集した場合</h2><Button kind="tertiary" onClick={onImportParticipants}>回答表から名前を貼り付ける</Button></aside>
+        : onRegisterParticipants && <div className="form-maker-manual-registration"><p>応募フォームを使わない場合は、参加者を直接登録できます。</p><Button kind="ghost" onClick={onRegisterParticipants}>フォームを使わず参加者を登録</Button></div>)}
     </>;
   }
-  if (toolId === 'submission-documents') return <section className="external-tool-workspace"><h2>{labels.get(toolId)}</h2><p>{runtime.debugSample ? 'サンプル参加者のCSV内容を確認できます。ファイル作成や外部送信は行いません。' : '確定した参加者のCSVを作成します。'}</p><Button kind="primary" disabled={!runtime.debugSample && !handoffToken} onClick={() => setShowExport(true)}>{runtime.debugSample ? 'CSVをプレビュー' : 'CSVを作成'}</Button>{!runtime.debugSample && !handoffToken && <p>フォームメーカーの作成結果にある「企画ツールを開く」から、この企画を開いてください。</p>}{!runtime.debugSample && <p><a href={release} target="_blank" rel="noreferrer">学務書類作成ツールをダウンロード</a></p>}{showExport && <ExportModal runtime={runtime} room={room} onNotice={onNotice} onClose={() => setShowExport(false)} />}</section>;
+  if (toolId === 'submission-documents') {
+    if (eventType && room.meta?.participantSelectionConfirmed !== true) {
+      const linked = runtime.store.domain.applicants.validApplicationSync(room.meta?.applicationSync);
+      if (linked) return <InitialEmptyState headingId="submission-initial-heading"
+        title="先に参加者を確定する"
+        description="学務担当に渡すデータには、確定した参加者を使います。"
+        primaryAction={{ label: '参加者を開く', onClick: onViewApplicants }} />;
+      return <section className="initial-empty-state" aria-labelledby="submission-initial-heading">
+        <h2 id="submission-initial-heading">学務担当への引き継ぎ</h2>
+        <p>ツールで作成した応募フォームの回答と、確定した名簿がそろうと、学務担当に渡すデータを作れます。</p>
+      </section>;
+    }
+    return <section className="external-tool-workspace">
+      <h2>{eventType ? '学務担当に渡すデータを作る' : labels.get(toolId)}</h2>
+      <p>{runtime.debugSample ? 'サンプル参加者のCSV内容を確認できます。ファイル作成や外部送信は行いません。' : '確定した参加者のCSVを作成します。'}</p>
+      <Button kind="primary" disabled={!runtime.debugSample && !handoffToken} onClick={() => setShowExport(true)}>{runtime.debugSample ? 'CSVをプレビュー' : 'CSVを作成'}</Button>
+      {!runtime.debugSample && !handoffToken && <p>フォームメーカーの作成結果にある「企画ツールを開く」から、この企画を開いてください。</p>}
+      {!runtime.debugSample && <p><a href={release} target="_blank" rel="noreferrer">学務書類作成ツールをダウンロード</a></p>}
+      {showExport && <ExportModal runtime={runtime} room={room} onNotice={onNotice} onClose={() => setShowExport(false)} />}
+    </section>;
+  }
   if (toolId === 'mountain-plan') return <Suspense fallback={<div className="project-tool-loading" role="status"><InlineLoading description="登山計画書を読み込んでいます" /></div>}><MountainPlanWorkspace {...createMountainPlanWorkspaceProps({ runtime, room, active, onNotice })} /></Suspense>;
   return <section className="external-tool-workspace"><h2>このツールを開けません</h2><Button kind="ghost" onClick={() => window.location.reload()}>画面を再読み込み</Button></section>;
 }
