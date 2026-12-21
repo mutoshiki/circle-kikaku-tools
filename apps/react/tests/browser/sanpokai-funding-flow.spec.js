@@ -219,10 +219,10 @@ for (const eventType of ['hike', 'ski', 'outing']) {
     await page.keyboard.press('Escape');
     await page.getByRole('link', { name: '企画ホームへ', exact: true }).click();
     await expect(page.getByRole('button', { name: /発表文を(?:作る|編集・コピー)/ })).toBeVisible();
-    const tasks = ['車割を作る'];
-    if (eventType === 'hike') tasks.push('班割を作る', '登山計画書を作る・確認する', '学務担当への引き継ぎを作る');
+    const tasks = ['車割'];
+    if (eventType === 'hike') tasks.push('班割', '登山計画書', '学務の引き継ぎ');
     for (const task of tasks) {
-      await expect(page.getByRole('button', { name: task, exact: true })).toBeVisible();
+      await expect(page.getByRole('navigation', { name: '企画内の移動' }).getByRole('link', { name: task, exact: true })).toBeVisible();
     }
   });
 }

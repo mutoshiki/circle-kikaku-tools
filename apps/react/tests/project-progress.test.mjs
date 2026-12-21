@@ -114,7 +114,7 @@ test('application receipts do not advance recruitment on or before the deadline 
   assert.equal(read({ room: linked, now: Date.parse('2026-12-21T00:00:00Z') }).phase, 0);
 });
 
-test('an announcement copied on this device advances to preparation, and a stale draft can be reopened', () => {
+test('preparation remains available with or without copying an announcement', () => {
   const linked = {
     ...room,
     meta: {
@@ -124,8 +124,9 @@ test('an announcement copied on this device advances to preparation, and a stale
     participants: { guest: { id: 'guest', name: '参加者1' } },
   };
   const progress = announcementState => read({ room: linked, eventType: 'hike', announcementState });
-  assert.equal(progress().next.kind, 'announcement');
+  assert.equal(progress().next.tool, 'car');
   assert.equal(progress('copied').next.tool, 'car');
   assert.match(progress('copied').groups[1].tasks[1].status, /投稿は未確認/);
-  assert.match(progress('stale').next.label, /最新の名簿/);
+  assert.equal(progress('stale').next.tool, 'car');
+  assert.match(progress('stale').groups[1].tasks[1].label, /最新の名簿/);
 });

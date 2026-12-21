@@ -51,7 +51,7 @@ test('a confirmed hike reaches allocation, plan prefill, and local CSV export', 
   await expect.poll(() => page.evaluate(id => Object.values(JSON.parse(localStorage.getItem('sanpo-react:v1:' + id + ':room')).allocations.team.placements).filter(item => item.kind === 'member').length, roomId)).toBe(10);
 
   await page.getByRole('link', { name: '企画ホームへ' }).click();
-  await page.getByRole('button', { name: '登山計画書を作る・確認する', exact: true }).click();
+  await page.getByRole('link', { name: '登山計画書', exact: true }).click();
   await expect(page.locator('#eventDate')).toHaveValue('2027-04-25');
   await page.evaluate(() => {
     const values = {
@@ -85,7 +85,7 @@ test('a confirmed hike reaches allocation, plan prefill, and local CSV export', 
   await expect(page.locator('#document-preview')).toContainText('架空登山口');
 
   await page.getByRole('link', { name: '企画ホームへ' }).click();
-  await page.getByRole('button', { name: '学務担当への引き継ぎを作る', exact: true }).click();
+  await page.getByRole('link', { name: '学務の引き継ぎ', exact: true }).click();
   await page.getByRole('button', { name: 'CSVを作成', exact: true }).click();
   const exported = page.waitForEvent('download');
   await page.getByRole('dialog', { name: '学務書類用CSV' }).getByRole('button', { name: 'CSVを作成', exact: true }).click();

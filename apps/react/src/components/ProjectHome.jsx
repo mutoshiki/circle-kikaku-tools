@@ -9,7 +9,7 @@ import './project-home.scss';
 
 const dateText = value => String(value).replace(/^(\d{4})-(\d{2})-(\d{2})$/, (_, year, month, day) => `${year}年${Number(month)}月${Number(day)}日`);
 
-export default function ProjectHome({ runtime, room, roomStatus, eventType, onOpenTool, onImportParticipants, onCopyApplicationLink, onOpenAnnouncement, additionalTools = [] }) {
+export default function ProjectHome({ runtime, room, roomStatus, eventType, onOpenTool, onImportParticipants, onCopyApplicationLink }) {
   const domain = runtime.store.domain;
   const [draft, setDraft] = useState(() => runtime.storage.read('announcementDraft'));
   useEffect(() => {
@@ -37,21 +37,15 @@ export default function ProjectHome({ runtime, room, roomStatus, eventType, onOp
   const eventDate = room.meta?.eventDate || room.meta?.applicationSync?.eventDate || room.eventDate;
   const typeLabel = PROJECT_EVENT_TYPES[eventType] || '種別未設定';
   const canImport = Boolean(PROJECT_EVENT_TYPES[eventType]) && !progress.linked && phase === 0 && Boolean(onImportParticipants);
-  const showParallelPrep = (phase === 1 && progress.canAnnounce) || phase === 2;
-  const hikingDocuments = phase === 3 && eventType === 'hike' && progress.hasReadyRoster;
-  const parallel = showParallelPrep
-    ? groups[2].tasks.filter(task => task !== next && !task.done)
-    : hikingDocuments ? groups[2].tasks.filter(task => task.tool === 'mountain-plan' || task.tool === 'submission-documents') : [];
   const otherBalances = details.filter(detail => detail !== summary && detail !== headline);
 
-  const openTask = (task, event) => {
-    if (task.kind === 'announcement' && onOpenAnnouncement) onOpenAnnouncement(event);
-    else if (task.kind === 'copy' && onCopyApplicationLink) onCopyApplicationLink();
-    else onOpenTool(task.tool, { sectionId: task.sectionId });
+  const openTask = task => {
+    if (task.kind === 'copy' && onCopyApplicationLink) onCopyApplicationLink();
+    else onOpenTool(task.tool, { sectionId: task.sectionId, target: task.tool === 'participants' && !progress.hasReadyRoster ? 'applicants' : undefined });
   };
   const renderTask = (task, kind = 'ghost') => <Button
     className="project-home__action" kind={kind} size="lg" renderIcon={task.kind === 'copy' ? Copy : ArrowRight}
-    onClick={event => openTask(task, event)}>{task.label}</Button>;
+    onClick={() => openTask(task)}>{task.label}</Button>;
 
   return <Grid as="section" className="project-home" aria-labelledby="project-home-heading">
     <Column sm={4} md={8} lg={16}>
@@ -78,11 +72,6 @@ export default function ProjectHome({ runtime, room, roomStatus, eventType, onOp
           </div>}
         </section>
 
-        {parallel.length > 0 && <section className="project-home__parallel" aria-labelledby="project-home-parallel-heading">
-          <h2 id="project-home-parallel-heading">{hikingDocuments ? '登山の書類' : 'あわせて進められる準備'}</h2>
-          <ul>{parallel.map(task => <li key={task.tool}>{renderTask(task)}</li>)}</ul>
-        </section>}
-
         <section className="project-home__progress" aria-labelledby="project-home-progress-heading">
           <h2 id="project-home-progress-heading">企画の進み具合</h2>
           <ol>
@@ -94,16 +83,7 @@ export default function ProjectHome({ runtime, room, roomStatus, eventType, onOp
               <span className="project-home__step-status">{status}</span>
             </li>)}
           </ol>
-          <details className="project-home__tasks">
-            <summary>作業一覧</summary>
-            {[...groups, ...(additionalTools.length ? [{ title: '追加の作業', tasks: additionalTools.map(({ id, label }) => ({ tool: id, label })) }] : [])]
-              .map(({ title, tasks }) => ({ title, tasks: tasks.filter(task => (task !== next || next.done) && !parallel.includes(task)) }))
-              .filter(({ tasks }) => tasks.length > 0)
-              .map(({ title, tasks }) => <section key={title}>
-                <h3>{title}</h3>
-                <ul>{tasks.map(task => <li key={`${task.tool}-${task.kind}`}>{renderTask(task)}</li>)}</ul>
-              </section>)}
-          </details>
+
         </section>
       </div>
     </Column>

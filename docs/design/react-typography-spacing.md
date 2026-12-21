@@ -108,6 +108,15 @@ For any React UI change involving these roles, review the affected path and at l
 
 Record any intentionally different role or untested viewport/theme/state in the change summary. This checklist supplements the repository's release and browser-verification gates; it does not replace them.
 
+## 企画内の移動と精算のショートカット
+
+| 画面 | 状態 | 幅とテーマ | 操作と結果 |
+| --- | --- | --- | --- |
+| 精算 / 集金 | 共通ナビから精算へ移動し、集金・返金を開く | Chromiumの390pxダークと1280pxライト | Enterで開き、Escapeで閉じ、呼び出しボタンにフォーカスが戻った。共通ナビの文字14px、行高18px、操作領域48px。横スクロールなし |
+| 精算 / 集金 | 費用の変更で差額が出た状態 | Chromium・WebKitの390px | 未精算タブから開き、すべてに切り替えて受け渡し済み額と履歴を確認。費用確認前の新規記録の制限も確認 |
+
+実機、拡大表示、スクリーンリーダーの読み上げは未確認。
+
 ## Modal inventory and review evidence
 
 When a UI change touches a modal, keep a review record that identifies the rendered state and test evidence. A checkbox alone is not evidence that the state was exercised. List app-owned modals that can be opened through the current UI; for a modal that cannot be reached with safe synthetic data, record why it was not reached and do not mark it passed.

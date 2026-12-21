@@ -53,10 +53,6 @@ body { margin: 0; font-family: 'IBM Plex Sans JP', 'IBM Plex Sans', sans-serif; 
 .initial-empty-state > p { color: var(--cds-text-secondary); }
 .initial-empty-state__actions { display: flex; flex-direction: column; align-items: flex-start; gap: layout.$spacing-03; }
 .initial-empty-state__actions .cds--btn { max-inline-size: 100%; white-space: normal; text-align: start; }
-.project-work-nav { position: sticky; inset-block-start: 3rem; z-index: 2; display: flex; flex-wrap: wrap; align-items: center; gap: layout.$spacing-03; padding-block: layout.$spacing-03; border-block-end: 1px solid var(--cds-border-subtle-01); background: var(--cds-layer-01); }
-.project-work-nav > span { @include carbon-type.type-style('body-compact-01'); color: var(--cds-text-secondary); }
-.project-work-nav .cds--btn { display: inline-flex; flex-direction: row-reverse; align-items: center; justify-content: flex-end; gap: layout.$spacing-03; padding-inline: layout.$spacing-04; }
-.project-work-nav .cds--btn__icon { position: static; }
 .project-work-panel:not([hidden]) { padding: layout.$spacing-04 var(--sanpo-ui-page-inset, #{layout.$spacing-05}) 0; }
 .project-work-panel .initial-empty-state { padding: layout.$spacing-06 layout.$spacing-05; }
 .project-work-panel .form-maker-manual-registration h2 { @include carbon-type.type-style('heading-compact-02'); margin: 0; }
@@ -169,6 +165,23 @@ body { margin: 0; font-family: 'IBM Plex Sans JP', 'IBM Plex Sans', sans-serif; 
 .waiting-section { margin-top: 1rem; }
 .allocation-add-area { display: grid; justify-items: start; gap: .5rem; }
 .allocation-add-area .cds--inline-notification { max-inline-size: 32rem; margin: 0; }
+.settlement-shortcuts {
+  background: var(--cds-layer);
+  ul { list-style: none; padding: 0; margin: 0; }
+  li {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0 layout.$spacing-03;
+    justify-content: space-between;
+    align-items: center;
+    border-block-end: 1px solid var(--cds-border-subtle);
+  }
+  span {
+    @include carbon-type.type-style('body-compact-01');
+    padding-inline: layout.$spacing-05;
+    color: var(--cds-text-secondary);
+  }
+}
 .settlement-page { display: grid; gap: layout.$spacing-06; padding-top: layout.$spacing-02; }
 .settlement-card { min-width: 0; margin: 0; padding: layout.$spacing-04 0; border: 0; background: var(--cds-layer-01, var(--cds-layer)); }
 .settlement-section-heading { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--sanpo-ui-field-gap, #{layout.$spacing-05}); margin-block-end: var(--sanpo-ui-group-gap, #{layout.$spacing-06}); }

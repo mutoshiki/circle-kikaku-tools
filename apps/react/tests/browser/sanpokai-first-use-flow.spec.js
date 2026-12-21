@@ -50,7 +50,7 @@ test('a first-time organizer follows the project home from recruitment to settle
   await open('この2人で確定');
   await expect(page.getByText('確定済み', { exact: true })).toBeVisible();
   await home();
-  await next('発表文を作る');
+  await open('発表文を作る');
   const announcement = page.getByRole('dialog', { name: '参加者発表文を作成' });
   await expect(announcement.getByRole('textbox', { name: '発表文（確認してからコピー）' })).toHaveValue(/架空の同乗者/);
   await announcement.getByRole('button', { name: '発表文をコピー', exact: true }).click();
@@ -82,7 +82,6 @@ test('a first-time organizer follows the project home from recruitment to settle
   await open('費用と精算額を確認した');
   await home();
   await next('集金・返金を記録する');
-  await open('集金を記録する');
   await collect(page, '架空の同乗者');
   await collectionDialog(page).getByRole('button', { name: '閉じる', exact: true }).last().click();
   await home();

@@ -11,7 +11,7 @@ const stages = [
   ['issued', '募集', '応募リンクをコピー'],
   ['recruiting', '募集', '応募者を見る'],
   ['closed', '確定・発表', '応募者を確認して参加者を決める'],
-  ['confirmed', '確定・発表', '発表文を作る'],
+  ['confirmed', '当日準備', '車割を作る'],
   ['prep', '当日準備'],
   ['expenses', '集金・精算', '車の費用を入力する'],
   ['collection', '集金・精算', '集金・返金を記録する'],
@@ -70,8 +70,8 @@ for (const example of examples) {
           await expect(next).toContainText('最後の回答');
         }
         if (stage === 'prep' || stage === 'expenses') {
-          for (const task of ['登山計画書を作る・確認する', '学務担当への引き継ぎを作る']) {
-            await expect(page.getByRole('button', { name: task, exact: true })).toHaveCount(example.type === 'hike' ? 1 : 0);
+          for (const task of ['登山計画書', '学務の引き継ぎ']) {
+            await expect(page.getByRole('navigation', { name: '企画内の移動' }).getByRole('link', { name: task, exact: true })).toHaveCount(example.type === 'hike' ? 1 : 0);
           }
         }
         if (stage === 'funding') await expect(next).toContainText('部費の受け取り待ち');

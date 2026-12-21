@@ -3,7 +3,7 @@ import {
   Button, Column, Grid, Modal, Theme, Tabs, TabList, Tab,
   TabPanels, TabPanel, ToastNotification, InlineLoading,
 } from '@carbon/react';
-import { ArrowLeft } from '@carbon/icons-react';
+import ProjectWorkflowNav from './components/ProjectWorkflowNav.jsx';
 import ProjectDebugControls from './components/ProjectDebugControls.jsx';
 import AppHeader from './components/AppHeader.jsx';
 import useSystemTheme from './hooks/useSystemTheme.js';
@@ -58,6 +58,7 @@ export default function App({ runtime }) {
     ? tabs.filter(tool => ['team', 'mountain-plan', 'submission-documents'].includes(tool.id))
     : [];
   const focusNextTypedView = useRef(false);
+  const [openCollectionRequestId, setOpenCollectionRequestId] = useState(0);
   const announcementLauncher = useRef(null);
   const scrollTabsToBoundary = (event, direction) => {
     // Carbon also scrolls on the button's native click. Handle it once,
@@ -183,7 +184,13 @@ export default function App({ runtime }) {
   function openGlobalModal(name) { setGlobalModal(name); }
   function changeView(nextToolId, { focus = true, sectionId } = {}) {
     if (typeof nextToolId === 'number') nextToolId = tabs[nextToolId]?.id || 'tools';
-    if (eventType && nextToolId !== activeToolId) focusNextTypedView.current = focus && (sectionId || true);
+    const openCollection = eventType && nextToolId === 'settlement' && sectionId === 'settlement-collection';
+    if (openCollection) setOpenCollectionRequestId(value => value + 1);
+    if (!openCollection && eventType && focus && nextToolId === activeToolId && sectionId) {
+      document.getElementById(sectionId)?.focus();
+      return;
+    }
+    if (eventType && nextToolId !== activeToolId) focusNextTypedView.current = !openCollection && focus && (sectionId || true);
     if (nextToolId === 'tools' && selection.tabId !== 'tools') lastProjectToolId.current = selection.tabId;
     else if (nextToolId !== 'tools') lastProjectToolId.current = nextToolId;
     setActiveToolId(nextToolId);
@@ -302,7 +309,7 @@ export default function App({ runtime }) {
       return <Allocation runtime={runtime} room={room} type={toolId} eventType={eventType} onNotice={showNotice} onParticipants={openParticipantRegistration} onChooseParticipants={() => changeView('participants')} roomStatus={syncStatus} />;
     }
     if (toolId === 'settlement') {
-      return <Settlement runtime={runtime} room={room} eventType={eventType} onNotice={showNotice} onOpenParticipantRegistration={openParticipantRegistration} onChooseParticipants={() => changeView('participants')} onOpenSettings={openSettlementSettings} onOpenCarSetup={() => changeView('car')} carTabEnabled={tabs.some(item => item.id === 'car')} participantStartRef={participantStartRef} openSettingsRequestId={countOnlySettlementRequest} onSettingsRequestHandled={consumeCountOnlySettlementRequest} roomStatus={syncStatus} />;
+      return <Settlement openCollectionRequestId={openCollectionRequestId} onCollectionRequestHandled={id => setOpenCollectionRequestId(current => current === id ? 0 : current)} runtime={runtime} room={room} eventType={eventType} onNotice={showNotice} onOpenParticipantRegistration={openParticipantRegistration} onChooseParticipants={() => changeView('participants')} onOpenSettings={openSettlementSettings} onOpenCarSetup={() => changeView('car')} carTabEnabled={tabs.some(item => item.id === 'car')} participantStartRef={participantStartRef} openSettingsRequestId={countOnlySettlementRequest} onSettingsRequestHandled={consumeCountOnlySettlementRequest} roomStatus={syncStatus} />;
     }
     return <ExternalToolWorkspace toolId={toolId} runtime={runtime} room={room} eventType={eventType} onNotice={showNotice} onViewApplicants={openApplicants} onRegisterParticipants={openParticipantRegistration} onImportParticipants={() => openParticipantRegistration('spreadsheet')} active={active} />;
   }
@@ -311,19 +318,18 @@ export default function App({ runtime }) {
   }
   function renderTypedProject() {
     return <div className="project-workflow">
-      {!homeSelected && <nav aria-label="企画内の移動" className="project-work-nav">
-        <Button kind="ghost" size="md" renderIcon={ArrowLeft} href={runtime.createShareUrl()} onClick={event => {
-          if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
-          event.preventDefault();
-          changeView('home');
-        }}>企画ホームへ</Button>
-        <span id="project-work-location" tabIndex={-1} aria-current="page">{activeWorkLabel}</span>
-      </nav>}
+      <ProjectWorkflowNav eventType={eventType} activeTool={selectedTabId} additionalTools={additionalTools}
+        currentUrl={location.href} onNavigate={changeView}
+        onOpenAnnouncement={!syncStatus.pendingParticipantConfirmation && room.meta?.participantSelectionConfirmed === true
+          && Object.keys(room.participants || {}).length > 0
+          && runtime.store.domain.applicants.validApplicationSync(room.meta?.applicationSync)
+          ? event => {
+            announcementLauncher.current = event.currentTarget;
+            setGlobalModal('guidance');
+          } : null} />
+      {!homeSelected && <p id="project-work-location" className="cds--visually-hidden" tabIndex={-1}>{activeWorkLabel}</p>}
       {visitedToolIds.has('home') && <div hidden={!homeSelected}>
-        <ProjectHome runtime={runtime} room={room} roomStatus={syncStatus} eventType={eventType} onOpenTool={changeView} onImportParticipants={() => openParticipantRegistration('spreadsheet')} onCopyApplicationLink={copyApplicationLink} onOpenAnnouncement={event => {
-          announcementLauncher.current = event.currentTarget;
-          setGlobalModal('guidance');
-        }} additionalTools={additionalTools} />
+        <ProjectHome runtime={runtime} room={room} roomStatus={syncStatus} eventType={eventType} onOpenTool={(tool, options) => options.target === 'applicants' ? openApplicants() : changeView(tool, options)} onImportParticipants={() => openParticipantRegistration('spreadsheet')} onCopyApplicationLink={copyApplicationLink} />
       </div>}
       {visitedToolIds.has('tools') && <div className="project-work-panel" hidden={selectedTabId !== 'tools'}>{renderToolManager()}</div>}
       {optionalTools.filter(tool => visitedToolIds.has(tool.id)).map(tool => {

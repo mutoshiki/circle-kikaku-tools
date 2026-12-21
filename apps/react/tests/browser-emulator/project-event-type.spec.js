@@ -34,8 +34,7 @@ test('a new typed project opens on another device and survives a legacy workspac
     await collaborator.goto(url.href);
     await expect(collaborator.getByRole('heading', home)).toBeVisible();
     await expect(collaborator.getByRole('heading', { name: '共有するお出かけ' })).toBeVisible();
-    await collaborator.getByRole('button', { name: '作業一覧' }).click();
-    await expect(collaborator.getByRole('button', { name: '班割を確認' })).toHaveCount(0);
+    await expect(collaborator.getByRole('link', { name: '班割', exact: true })).toHaveCount(0);
     url.searchParams.set('view', 'car');
     await collaborator.goto(url.href);
     await expect(collaborator.getByRole('heading', { name: '参加者を決める', exact: true })).toBeVisible();

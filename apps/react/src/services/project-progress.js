@@ -38,7 +38,7 @@ function settlementWork(room, domain, roomStatus, eventType) {
   else if (collections) next = settlement('集金・返金を記録する', `集金・返金の確認が残り ${collections}人`, 'settlement-collection');
   else if (funding && (!funding.valid || funding.remaining < 0)) next = settlement('部費の記録を確認する', '部費の受取額と必要額を確認してください。', 'settlement-funding');
   else if (funding?.remaining > 0) next = settlement(funding.requestCurrent ? '部費の受け取りを記録する' : '部費を確認する', funding.requestCurrent ? '部費の受け取り待ち' : '部費が未受領', 'settlement-funding');
-  else if (payments) next = settlement('ドライバーへの支払いを記録する', `運転手との受け渡しが残り ${payments}台`, 'settlement-vehicles');
+  else if (payments) next = settlement('ドライバーへの支払いを記録する', `運転手との受け渡しが残り ${payments}台`, 'settlement-payout');
   else if (funding?.complete && transfers.complete) next = { ...settlement('精算を確認する', '精算完了'), done: true };
   else next = settlement('精算を確認する', result.clubPaymentTotal ? '部費の受領状況は未確認' : '集金と支払いの記録が予定額と一致');
   const overviewStatus = funding?.valid && funding.remaining > 0 && funding.requestCurrent ? '会計係へ連絡済み' : next.status;
@@ -125,13 +125,6 @@ export function getProjectProgress({ room, domain, eventType, roomStatus, announ
         : settlement.status;
     summary = settlement.status;
     focusSummary = settlement.sectionId === 'settlement-approval' && settlement.status.startsWith('費用が変更') ? settlement.status : '';
-  } else if (ready && announcement && announcementState !== 'copied' && !car.done) {
-    phase = 1;
-    next = announcement;
-    headline = '参加者 ' + participants + '人が確定しました';
-    summary = selection.status;
-    focusSummary = '';
-    explanation = announcementState === 'stale' ? next.status : '';
   } else if (ready) {
     phase = 2;
     next = car.done && team ? team : car;

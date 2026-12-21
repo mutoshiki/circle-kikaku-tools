@@ -1,0 +1,36 @@
+@use '@carbon/layout' as layout;
+@use '@carbon/type' as carbon-type;
+
+.project-workflow-nav {
+  margin-inline: layout.$spacing-05;
+  border-block-end: 1px solid var(--cds-border-subtle-01);
+
+  ul {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0 layout.$spacing-02;
+    list-style: none;
+    margin: 0;
+    padding: 0;
+  }
+
+  a, button {
+    @include carbon-type.type-style('body-compact-01');
+    display: inline-flex;
+    align-items: center;
+    min-block-size: layout.$spacing-09;
+    padding-inline: layout.$spacing-03;
+    border: 0;
+    color: var(--cds-link-primary);
+    background: transparent;
+    cursor: pointer;
+    text-decoration: none;
+
+    &:hover { text-decoration: underline; }
+    &:focus-visible { outline: 2px solid var(--cds-focus); outline-offset: -2px; }
+    &[aria-current='page'] {
+      color: var(--cds-text-primary);
+      box-shadow: inset 0 -2px var(--cds-border-interactive);
+    }
+  }
+}
