@@ -1,0 +1,116 @@
+import { test, expect } from '@playwright/test';
+
+const examples = [
+  { type: 'hike', name: '黒斑山登山', prep: '班割を作る' },
+  { type: 'ski', name: '白馬スキー・スノーボード', prep: '車割を作る' },
+  { type: 'outing', name: '安曇野お出かけ', prep: '車割を作る' },
+];
+
+const stages = [
+  ['new', '募集', '応募フォームを作る'],
+  ['issued', '募集', '応募リンクをコピー'],
+  ['recruiting', '募集', '応募者を見る'],
+  ['closed', '確定・発表', '応募者を確認して参加者を決める'],
+  ['confirmed', '確定・発表', '発表文を作る'],
+  ['prep', '当日準備'],
+  ['expenses', '集金・精算', '車の費用を入力する'],
+  ['collection', '集金・精算', '集金・返金を記録する'],
+  ['funding', '集金・精算', '部費の受け取りを記録する'],
+  ['payout', '集金・精算', 'ドライバーへの支払いを記録する'],
+  ['complete', '集金・精算'],
+];
+
+for (const example of examples) {
+  test(`${example.type} home guides all eleven lifecycle stages`, async ({ page }) => {
+    test.setTimeout(90_000);
+    const dark = example.type === 'ski';
+    await page.emulateMedia({ colorScheme: dark ? 'dark' : 'light' });
+    const externalRequests = [];
+    page.on('request', request => {
+      if (/firebaseio\.com|firebasedatabase\.app|google\.com\/forms\/|script\.google\.com/i.test(request.url())) {
+        externalRequests.push(request.url());
+      }
+    });
+    for (const [stage, phase, label] of stages) {
+      await test.step(stage, async () => {
+        await page.goto(`/?debugStage=${example.type}:${stage}`);
+        const projectTitle = page.getByRole('heading', { level: 1, name: new RegExp(example.name) });
+        await expect(projectTitle).toBeVisible();
+        const next = page.getByRole('region', { name: '今やること' });
+        const current = page.locator('[aria-current="step"]');
+        await expect(current).toHaveCount(stage === 'complete' ? 0 : 1);
+        if (stage !== 'complete') await expect(current).toContainText(phase);
+        const button = stage === 'prep' ? example.prep : label;
+        if (button) {
+          const primary = next.getByRole('button', { name: button, exact: true });
+          await expect(primary).toBeInViewport();
+        } else {
+          await expect(next.getByText('精算が完了しました', { exact: true })).toBeVisible();
+        }
+
+        if (stage === 'new') {
+          await expect(page.locator('.application')).toHaveClass(dark ? /cds--g100/ : /cds--g10/);
+          await expect(page.getByText('応募締切', { exact: true })).toHaveCount(0);
+          await expect(page.getByText('開催日', { exact: true })).toHaveCount(0);
+          expect((await projectTitle.boundingBox()).x).toBeGreaterThanOrEqual(16);
+          await expect(page.getByRole('button', { name: '回答表から名前を貼り付ける' })).toBeVisible();
+          const typography = await projectTitle.evaluate(element => {
+            const style = getComputedStyle(element);
+            return [style.fontSize, style.fontWeight, style.lineHeight, style.letterSpacing];
+          });
+          expect(typography.every(Boolean)).toBe(true);
+          expect(parseFloat(typography[2])).toBeGreaterThan(parseFloat(typography[0]));
+        }
+        if (stage === 'recruiting') {
+          await expect(next).toContainText(/応募 \d+件/);
+          await expect(next).toContainText('参加者はまだ確定していません。');
+        }
+        if (stage === 'closed') {
+          await expect(next).toContainText('応募締切を過ぎました');
+          await expect(next).toContainText('最後の回答');
+        }
+        if (stage === 'prep' || stage === 'expenses') {
+          for (const task of ['登山計画書を作る・確認する', '学務担当への引き継ぎを作る']) {
+            await expect(page.getByRole('button', { name: task, exact: true })).toHaveCount(example.type === 'hike' ? 1 : 0);
+          }
+        }
+        if (stage === 'funding') await expect(next).toContainText('部費の受け取り待ち');
+        expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+      });
+    }
+    expect(externalRequests).toEqual([]);
+  });
+}
+
+test('debug scenarios isolate and reset only the selected type', async ({ page }) => {
+  const showNew = type => page.goto(`/?debugStage=${type}:new`);
+  const register = async name => {
+    await page.getByRole('button', { name: '回答表から名前を貼り付ける' }).click();
+    const dialog = page.getByRole('dialog', { name: '参加者を登録' });
+    await dialog.getByRole('textbox', { name: '回答表', exact: true }).fill(`氏名\n${name}`);
+    await dialog.getByRole('button', { name: '読み取り結果を確認' }).click();
+    await expect(dialog.getByText(name, { exact: true })).toBeVisible();
+    await dialog.getByRole('button', { name: '参加者を登録', exact: true }).click();
+  };
+  const next = page.getByRole('region', { name: '今やること' });
+  await showNew('ski');
+  await register('スキー検証 参加者');
+  await showNew('hike');
+  await register('登山検証 参加者');
+  await showNew('outing');
+  await expect(next.getByRole('button', { name: '応募フォームを作る', exact: true })).toBeVisible();
+  await page.getByText('デバッグ用の企画・段階を選ぶ', { exact: true }).click();
+  await page.getByLabel('企画の種類', { exact: true }).selectOption('ski');
+  await expect(page).toHaveURL(/debugStage=ski(?:%3A|:)new/);
+  await expect(next.getByRole('button', { name: '車割を作る', exact: true })).toBeVisible();
+  await page.getByText('デバッグ用の企画・段階を選ぶ', { exact: true }).click();
+  await page.getByRole('button', { name: '企画作成直後に戻す', exact: true }).click();
+  await expect(next.getByRole('button', { name: '応募フォームを作る', exact: true })).toBeVisible();
+
+  await showNew('hike');
+  await expect(next.getByRole('button', { name: '車割を作る', exact: true })).toBeVisible();
+  expect(await page.evaluate(() => Object.keys(localStorage).filter(key => key.includes('DEBUG-')))).toEqual([]);
+  await page.goto('/');
+  await expect(page.getByText('白馬スキー・スノーボード（デバッグ）', { exact: true })).toHaveCount(0);
+  await expect(page.getByText('デバッグ用の企画・段階を選ぶ', { exact: true })).toHaveCount(0);
+});

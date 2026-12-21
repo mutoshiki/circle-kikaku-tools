@@ -2,8 +2,11 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createDomain } from '../src/domain/index.js';
 import { createProjectDomain } from '../src/services/project-domain.js';
-import { createDebugSampleProject } from '../src/services/debug-sample-project.js';
+import { createDebugSampleProject, DEBUG_STAGES, seedDebugScenario, resolveDebugScenario, debugScenarioNamespace, resetDebugScenario } from '../src/services/debug-sample-project.js';
 import { createRuntime } from '../src/runtime.js';
+import { createRoomStore } from '../src/store/room-store.js';
+import { settlementFunding } from '../src/services/settlement-funding.js';
+import { settlementTransfers } from '../src/services/settlement-transfers.js';
 
 function storage(initial = {}) {
   const values = new Map(Object.entries(initial));
@@ -97,4 +100,99 @@ test('the production runtime cannot start a historical local-only sample', async
     crypto: globalThis.crypto,
   }, { VITE_REACT_SYNC_MODE: 'production', VITE_REACT_FIREBASE_CONFIG: '{"projectId":"production"}' }), /approved production project/);
   assert.equal(local.keys().length, 0);
+});
+
+
+test('each project kind has independently seeded recruitment and settlement stages', () => {
+  const namesByKind = [];
+  for (const eventType of ['hike', 'ski', 'outing']) {
+    for (const stage of DEBUG_STAGES) {
+      const store = createRoomStore();
+      seedDebugScenario(store, { eventType, stage });
+      const room = store.getSnapshot();
+      const funding = settlementFunding(room, store.domain);
+      const transfers = settlementTransfers(room, store.domain);
+      if (stage === 'new') {
+        assert.match(room.roomName, /（デバッグ）$/);
+        assert.deepEqual(room.participants, {});
+        assert.equal(room.eventDate, undefined);
+        assert.equal(room.meta.eventDate, undefined);
+        assert.equal(room.meta.applicationDeadline, undefined);
+        assert.equal(room.meta.applicationSync, undefined);
+        assert.equal(room.meta.participantSelectionConfirmed, undefined);
+        assert.equal(room.settlement.funding, undefined);
+      }
+      if (stage === 'recruiting') namesByKind.push(new Set(Object.values(room.meta.applicationSync.applicants).map(({ name }) => name)));
+      if (stage === 'closed') assert.ok(room.meta.applicationSync.deadline < new Date().toISOString().slice(0, 10));
+      if (stage === 'confirmed') assert.equal(room.meta.participantSelectionConfirmed, true);
+      if (stage === 'collection') assert.ok(transfers.collections.some(row => row.remaining > 0));
+      if (stage === 'funding') assert.ok(funding.requestCurrent && funding.remaining > 0 && transfers.collections.every(row => row.remaining === 0));
+      if (stage === 'payout') assert.ok(funding.complete && transfers.drivers.some(row => row.remaining > 0));
+      if (stage === 'complete') assert.ok(funding.complete && transfers.complete);
+    }
+  }
+  for (const [index, names] of namesByKind.entries()) {
+    for (const other of namesByKind.slice(index + 1)) assert.ok([...names].every(name => !other.has(name)));
+  }
+});
+
+test('debug stage URLs are restricted to local runtimes', () => {
+  const url = 'https://example.test/?debugStage=ski:funding';
+  assert.deepEqual(resolveDebugScenario(url, { VITE_REACT_SYNC_MODE: 'local' }), { eventType: 'ski', stage: 'funding' });
+  for (const mode of ['production', 'staging', 'emulator']) {
+    assert.equal(resolveDebugScenario(url, { VITE_REACT_SYNC_MODE: mode }), null);
+  }
+});
+
+
+test('reset removes only the selected project kind’s initial-stage data', () => {
+  const target = { eventType: 'ski', stage: 'new' };
+  const keys = [
+    debugScenarioNamespace(target) + 'room',
+    debugScenarioNamespace(target) + 'draft',
+    debugScenarioNamespace({ eventType: 'ski', stage: 'closed' }) + 'room',
+    debugScenarioNamespace({ eventType: 'hike', stage: 'new' }) + 'room',
+    debugScenarioNamespace({ eventType: 'outing', stage: 'new' }) + 'room',
+    'ordinary-room',
+  ];
+  const values = new Map(keys.map(key => [key, true]));
+  resetDebugScenario({
+    get length() { return values.size; },
+    key: index => [...values.keys()][index],
+    removeItem: key => values.delete(key),
+  }, target);
+  assert.deepEqual([...values.keys()], keys.slice(2));
+});
+
+
+test('reset reopens the baseline project name and blank recruitment state', async () => {
+  const priorWindow = globalThis.window;
+  const session = storage();
+  const sessionStorage = Object.assign(session, { key: index => session.keys()[index] });
+  Object.defineProperty(sessionStorage, 'length', { get: () => session.keys().length });
+  let href = 'https://example.test/?debugStage=ski:new';
+  const location = { get href() { return href; }, assign(value) { href = value; } };
+  globalThis.window = { sessionStorage, location };
+  const options = { location, history: {}, storage: storage(), crypto: globalThis.crypto };
+  try {
+    const original = await createRuntime(options, { VITE_REACT_SYNC_MODE: 'local' });
+    const baseline = original.store.getSnapshot();
+    original.storage.write('room', { ...baseline, roomName: '変更した名前', meta: { applicationSync: { eventDate: '2031-01-01' } } });
+    original.storage.write('announcementDraft', { text: '保存した下書き' });
+    await original.dispose();
+    href = 'https://example.test/?debugStage=ski:payout&view=seisan';
+    const payout = await createRuntime(options, { VITE_REACT_SYNC_MODE: 'local' });
+    payout.debugScenario.reset();
+    await payout.dispose();
+    assert.equal(new URL(href).searchParams.get('debugStage'), 'ski:new');
+    assert.equal(new URL(href).searchParams.get('view'), null);
+    const reopened = await createRuntime(options, { VITE_REACT_SYNC_MODE: 'local' });
+    assert.equal(reopened.store.getSnapshot().roomName, baseline.roomName);
+    assert.equal(reopened.store.getSnapshot().meta.applicationSync, undefined);
+    assert.equal(reopened.storage.read('announcementDraft'), null);
+    await reopened.dispose();
+  } finally {
+    if (priorWindow === undefined) delete globalThis.window;
+    else globalThis.window = priorWindow;
+  }
 });

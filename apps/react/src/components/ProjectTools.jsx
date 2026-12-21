@@ -38,13 +38,17 @@ export function GuidanceModal({ runtime, room, onClose, onNotice, eventType }) {
 
   function updateDraft(next) {
     setDraft(next);
-    try { runtime.storage.write('announcementDraft', next); } catch { onNotice('この端末に発表文の下書きを保存できませんでした。'); }
+    try {
+      runtime.storage.write('announcementDraft', next);
+      window.dispatchEvent(new Event('sanpokai-announcement-draft-change'));
+    } catch { onNotice('この端末に発表文の下書きを保存できませんでした。'); }
   }
 
   async function copy() {
     if (!generated || stale || !text.trim()) return;
     try {
       await navigator.clipboard.writeText(text);
+      if (typedProject) updateDraft({ source: generated, text, copied: true, previousText: draft?.previousText });
       onNotice('参加者発表文をコピーしました。');
     } catch {
       onNotice('参加者発表文をコピーできませんでした。');

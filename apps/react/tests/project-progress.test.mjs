@@ -21,7 +21,7 @@ test('new project type adds only the relevant preparation tasks', () => {
   }
 });
 
-test('an issued applicant URL still leaves posting unverified and selection waits for shared save', () => {
+test('a linked form and participant selection waiting for shared save', () => {
   const linked = {
     ...room,
     meta: {
@@ -30,7 +30,7 @@ test('an issued applicant URL still leaves posting unverified and selection wait
     },
   };
   const progress = read({ room: linked, roomStatus: { pendingParticipantConfirmation: true } });
-  assert.match(progress.groups[0].tasks[0].status, /応募URL発行済み · 応募 7件 · 募集の投稿状況は未確認/);
+  assert.equal(progress.groups[0].status, '応募リンクを発行済み');
   assert.equal(progress.next.tool, 'participants');
   assert.equal(progress.summary, '参加者を共有保存中');
   assert.equal(progress.canAnnounce, false);
@@ -41,7 +41,7 @@ test('a manual roster shows actual unassigned participants and does not infer ex
   const manual = { ...room, participants: { local: { id: 'local', name: '参加者1' } } };
   const progress = read({ room: manual, eventType: 'hike' });
   assert.equal(progress.next.tool, 'car');
-  assert.equal(progress.summary, '車割 · 未割り当て 1人');
+  assert.equal(progress.summary, '未割り当て 1人');
   assert.equal(progress.groups[2].tasks.at(-1).status, '引き渡し状況は未確認');
 });
 
@@ -49,8 +49,8 @@ test('legacy transfer marks and planned club funding require separate confirmati
   const loaded = domain.migrate(fixture);
   const progress = read({ room: loaded, eventType: 'hike' });
   assert.equal(progress.next.tool, 'settlement');
-  assert.match(progress.summary, /受け渡し記録に未確認あり/);
-  assert.match(progress.summary, /部費が未受領/);
+  assert.ok(progress.details.includes('受け渡し記録に未確認あり'));
+  assert.ok(progress.details.some(detail => /^未受領の部費 [\d,]+円$/.test(detail)));
 });
 
 test('project home stays open for later funds after recorded transfers and finishes after receipt', () => {
@@ -82,13 +82,50 @@ test('a linked form with no responses prioritizes distributing its public link',
   };
   const progress = read({ room: linked });
   assert.equal(progress.next.tool, 'application-form');
-  assert.equal(progress.earlyRecruitment, true);
+  assert.equal(progress.phase, 0);
   assert.equal(progress.applicationUrl, linked.meta.applicationSync.formUrl);
-  assert.match(progress.summary, /投稿状況は未確認/);
+  assert.match(progress.summary, /応募 0件 · 参加者は未確定/);
 
   linked.meta.applicationSync.responseCount = 1;
   assert.equal(read({ room: linked }).next.tool, 'participants');
   linked.meta.participantSelectionConfirmed = true;
   linked.participants = { invited: { id: 'invited', name: '参加者1' } };
   assert.equal(read({ room: linked }).canAnnounce, true);
+});
+
+
+test('application receipts do not advance recruitment on or before the deadline in Japan', () => {
+  const linked = {
+    ...room,
+    meta: {
+      applicationDeadline: '2026-12-20',
+      applicationSync: { kind: 'formApplicationSync', version: 2, formUrl: 'https://docs.google.com/forms/d/e/test/viewform', responseCount: 5 },
+    },
+  };
+  const before = read({ room: linked, now: Date.parse('2026-12-20T14:59:59Z') });
+  assert.equal(before.phase, 0);
+  assert.equal(before.next.label, '応募者を見る');
+  assert.equal(before.summary, '応募 5件 · 参加者は未確定');
+  const after = read({ room: linked, now: Date.parse('2026-12-20T15:00:00Z') });
+  assert.equal(after.phase, 1);
+  assert.match(after.headline, /締切を過ぎました/);
+  assert.match(after.explanation, /受付状況と最後の回答が反映されているかを確認/);
+  delete linked.meta.applicationDeadline;
+  assert.equal(read({ room: linked, now: Date.parse('2026-12-21T00:00:00Z') }).phase, 0);
+});
+
+test('an announcement copied on this device advances to preparation, and a stale draft can be reopened', () => {
+  const linked = {
+    ...room,
+    meta: {
+      participantSelectionConfirmed: true,
+      applicationSync: { kind: 'formApplicationSync', version: 2, formUrl: 'https://docs.google.com/forms/d/e/test/viewform', responseCount: 1 },
+    },
+    participants: { guest: { id: 'guest', name: '参加者1' } },
+  };
+  const progress = announcementState => read({ room: linked, eventType: 'hike', announcementState });
+  assert.equal(progress().next.kind, 'announcement');
+  assert.equal(progress('copied').next.tool, 'car');
+  assert.match(progress('copied').groups[1].tasks[1].status, /投稿は未確認/);
+  assert.match(progress('stale').next.label, /最新の名簿/);
 });

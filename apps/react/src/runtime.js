@@ -13,9 +13,9 @@ import { creationIntentKey, readCreationIntent } from './services/project-entry.
 import { createApplicationFormHref, prepareApplicationFormContext } from './services/application-form-link.js';
 import { createHandoffCapability } from './services/handoff-capability.js';
 import { tokenStorageKey, validHandoffToken } from './services/url-compat.js';
-import { createTemplateWorkspace, workspaceCacheKey } from './services/project-workspace.js';
+import { createTemplateWorkspace, createEventWorkspace, projectEventTypeCacheKey, workspaceCacheKey } from './services/project-workspace.js';
 import { createProjectDomain } from './services/project-domain.js';
-import { createDebugSampleProject } from './services/debug-sample-project.js';
+import { seedDebugScenario, resolveDebugScenario, createDebugSampleProject, allowsLegacyDebugSample, debugScenarioLocation, resetDebugScenario, debugScenarioNamespace } from './services/debug-sample-project.js';
 
 const APPLICATION_FORM_PORTAL = 'https://mutoshiki.github.io/sanpokai-kikaku-portal/form-maker/';
 
@@ -157,7 +157,47 @@ export function createLocalRuntime({ location, history, storage, crypto, transpo
 
 export async function createRuntime(options, env = import.meta.env || {}) {
   const requestedUrl = new URL(options.location.href);
-  if (env.VITE_REACT_SYNC_MODE !== 'production' && requestedUrl.searchParams.get('debugSample') === 'all-tools') {
+  const scenario = resolveDebugScenario(requestedUrl.href, env);
+  if (scenario) {
+    const roomId = `DEBUG-${scenario.eventType}-${scenario.stage}`.toUpperCase();
+    requestedUrl.searchParams.set('room', roomId);
+    const namespace = debugScenarioNamespace(scenario);
+    const storage = {
+      getItem: key => window.sessionStorage.getItem(namespace + key),
+      setItem: (key, value) => window.sessionStorage.setItem(namespace + key, value),
+      removeItem: key => window.sessionStorage.removeItem(namespace + key),
+    };
+    storage.setItem(workspaceCacheKey(roomId), JSON.stringify(createEventWorkspace(scenario.eventType)));
+    storage.setItem(projectEventTypeCacheKey(roomId), scenario.eventType);
+    const roomStorage = createRoomStorage(storage, roomId);
+    const runtime = createLocalRuntime({ ...options, location: { href: requestedUrl.href }, storage, transport: null, externalAdapters: {}, debugSample: true });
+    if (!roomStorage.read('room', null)) {
+      seedDebugScenario(runtime.store, scenario);
+      const room = runtime.store.getSnapshot();
+      roomStorage.write('room', room);
+      if (!['new', 'issued', 'recruiting', 'closed', 'confirmed'].includes(scenario.stage)) {
+        const project = createProjectDomain({
+          getRoom: () => room, getAnnouncement: () => ({ eventDate: room.meta?.applicationSync?.eventDate || '' }),
+          settlement: runtime.store.domain.settlement,
+        });
+        const text = project.bodyText({ allowPlaceholder: true, typedProject: true });
+        roomStorage.write('announcementDraft', { source: text, text, copied: true });
+      }
+    }
+    runtime.debugScenario = {
+      ...scenario,
+      open(eventType, stage) {
+        window.location.assign(debugScenarioLocation(window.location.href, { eventType, stage }));
+      },
+      reset() {
+        const initial = { eventType: scenario.eventType, stage: 'new' };
+        resetDebugScenario(window.sessionStorage, initial);
+        window.location.assign(debugScenarioLocation(window.location.href, initial));
+      },
+    };
+    return runtime;
+  }
+  if (allowsLegacyDebugSample(requestedUrl.href, env)) {
     const state = options.history.state && typeof options.history.state === 'object' ? options.history.state : {};
     let roomId = state.debugSampleAllToolsEntry === true ? requestedUrl.searchParams.get('room') || '' : '';
     if (!/^[A-Z0-9_-]{12,80}$/.test(roomId)) {

@@ -72,17 +72,6 @@ test('capture reachable React UI audit states', async ({ page }, testInfo) => {
     await page.getByRole('menuitem', { name: '使い方', exact: true }).click();
     await shot(page, testInfo, 3, 'guide-modal');
     await closeModal(page);
-    await page.goto(`/?room=${room}`);
-    await openMenu(page);
-    await page.getByRole('menuitem', { name: 'サンプル企画', exact: true }).click();
-    await shot(page, testInfo, 4, 'sample-projects-modal');
-    const sample = page.getByRole('dialog', { name: 'サンプル企画' });
-    await expect(sample.getByRole('heading', { name: 'フォーム連携', exact: true })).toBeVisible();
-    await expect(sample.getByRole('heading', { name: '手動登録', exact: true })).toBeVisible();
-    await expect(sample.getByRole('radio')).toHaveCount(0);
-    await expect(sample.getByRole('link', { name: /の見本を開く/ })).toHaveCount(2);
-    await closeModal(page);
-
     await seedSample(page, room, 4);
     await shot(page, testInfo, 5, 'ordinary-four-car-room');
     await page.getByRole('tab', { name: '参加者', exact: true }).click();

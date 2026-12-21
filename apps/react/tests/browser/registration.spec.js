@@ -7,7 +7,7 @@ for (const eventType of ['hike', 'ski', 'outing']) {
     await page.goto('/?screen=create');
     await page.locator(`label[for="project-type-${eventType}"]`).click();
     await page.getByRole('button', { name: '企画を作成', exact: true }).click();
-    await expect(page.getByRole('heading', { name: '参加者を集める' })).toBeVisible();
+    await expect(page.getByRole('region', { name: '今やること' })).toBeVisible();
     await expect(page.getByRole('button', { name: '応募フォームを作る', exact: true })).toBeVisible();
     const importAction = page.getByRole('button', { name: '回答表から名前を貼り付ける', exact: true });
     await importAction.focus();

@@ -32,13 +32,13 @@ test('a confirmed hike reaches allocation, plan prefill, and local CSV export', 
   await page.getByRole('button', { name: 'この10人で確定', exact: true }).click();
   await expect(page.getByText('確定済み', { exact: true })).toBeVisible();
   await page.getByRole('link', { name: '企画ホームへ' }).click();
-  await page.getByRole('button', { name: '車割を設定', exact: true }).click();
+  await page.getByRole('button', { name: '車割を作る', exact: true }).click();
   await page.getByRole('button', { name: 'ランダムに割り当てる', exact: true }).click();
   await page.getByRole('dialog', { name: 'ランダム割り当て' }).getByRole('button', { name: '割り当てる', exact: true }).click();
   await expect.poll(() => page.evaluate(id => Object.values(JSON.parse(localStorage.getItem('sanpo-react:v1:' + id + ':room')).allocations.car.placements).filter(item => item.kind === 'member').length, roomId)).toBe(10);
 
   await page.getByRole('link', { name: '企画ホームへ' }).click();
-  await page.getByRole('button', { name: '班割を設定', exact: true }).click();
+  await page.getByRole('button', { name: '班割を作る', exact: true }).click();
   for (const [index, name] of ['佐藤 太郎', '鈴木 花子'].entries()) {
     await page.getByRole('button', { name: index === 0 ? '班を作る' : '班を追加', exact: true }).click();
     const team = page.getByRole('dialog', { name: '班を追加', exact: true });
@@ -51,7 +51,7 @@ test('a confirmed hike reaches allocation, plan prefill, and local CSV export', 
   await expect.poll(() => page.evaluate(id => Object.values(JSON.parse(localStorage.getItem('sanpo-react:v1:' + id + ':room')).allocations.team.placements).filter(item => item.kind === 'member').length, roomId)).toBe(10);
 
   await page.getByRole('link', { name: '企画ホームへ' }).click();
-  await page.getByRole('button', { name: '登山計画書を開く', exact: true }).click();
+  await page.getByRole('button', { name: '登山計画書を作る・確認する', exact: true }).click();
   await expect(page.locator('#eventDate')).toHaveValue('2027-04-25');
   await page.evaluate(() => {
     const values = {
@@ -85,7 +85,7 @@ test('a confirmed hike reaches allocation, plan prefill, and local CSV export', 
   await expect(page.locator('#document-preview')).toContainText('架空登山口');
 
   await page.getByRole('link', { name: '企画ホームへ' }).click();
-  await page.getByRole('button', { name: '学務担当への引き継ぎを開く', exact: true }).click();
+  await page.getByRole('button', { name: '学務担当への引き継ぎを作る', exact: true }).click();
   await page.getByRole('button', { name: 'CSVを作成', exact: true }).click();
   const exported = page.waitForEvent('download');
   await page.getByRole('dialog', { name: '学務書類用CSV' }).getByRole('button', { name: 'CSVを作成', exact: true }).click();
