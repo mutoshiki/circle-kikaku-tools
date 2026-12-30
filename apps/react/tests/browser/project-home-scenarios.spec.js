@@ -88,10 +88,12 @@ test('debug scenarios isolate and reset only the selected type', async ({ page }
   const register = async name => {
     await page.getByRole('button', { name: '既に別のGoogleフォームで募集した場合はこちら' }).click();
     const dialog = page.getByRole('dialog', { name: '参加者を登録' });
+    await dialog.getByText('参加が決まった人', { exact: true }).click();
     await dialog.getByRole('textbox', { name: '回答表', exact: true }).fill(`氏名\n${name}`);
     await dialog.getByRole('button', { name: '読み取り結果を確認' }).click();
     await expect(dialog.getByText(name, { exact: true })).toBeVisible();
     await dialog.getByRole('button', { name: '参加者を登録', exact: true }).click();
+    await expect(dialog).toHaveCount(0);
   };
   const next = page.getByRole('region', { name: '今できる作業' });
   await showNew('ski');

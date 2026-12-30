@@ -169,7 +169,7 @@ test('preparation names the active car task even when team allocation has the sa
   await vehicle.getByRole('button', { name: '車を追加', exact: true }).click();
   await expect(vehicle).toHaveCount(0);
   await page.getByRole('link', { name: '企画ホームへ', exact: true }).press('Enter');
-  await page.getByRole('link', { name: '精算', exact: true }).press('Enter');
+  await page.getByRole('region', { name: '機能' }).getByRole('button', { name: '精算', exact: true }).press('Enter');
   await expect(page.getByRole('heading', { name: '車ごとの費用' })).toBeVisible();
   await expect(page.getByRole('button', { name: '集金を記録する' })).toHaveCount(0);
   await page.getByRole('button', { name: 'テスト参加者車の費用を入力' }).press('Enter');
@@ -407,12 +407,15 @@ test('create flow requires a type and opens project home with tab editing availa
   await projectPage.locator('label[for="workspace-tab-visible-team"]').click();
   await expect(projectPage.locator('#workspace-tab-visible-team')).toBeChecked();
   await projectPage.getByRole('link', { name: '企画ホームへ', exact: true }).click();
-  await expect(projectPage.getByRole('link', { name: '班割', exact: true })).toBeVisible();
+  await expect(projectPage.getByRole('region', { name: '機能' }).getByRole('button', { name: '班割', exact: true })).toHaveCount(0);
   await expect(projectPage.getByRole('status').filter({ hasText: '保存しました' })).toHaveCount(0);
   await openWorkSettings();
+  await expect(projectPage.locator('#workspace-tab-visible-team')).toBeChecked();
   await projectPage.locator('label[for="workspace-tab-visible-team"]').click();
   await projectPage.getByRole('link', { name: '企画ホームへ', exact: true }).click();
-  await expect(projectPage.getByRole('link', { name: '班割', exact: true })).toHaveCount(0);
+  await expect(projectPage.getByRole('region', { name: '機能' }).getByRole('button', { name: '班割', exact: true })).toHaveCount(0);
+  await openWorkSettings();
+  await expect(projectPage.locator('#workspace-tab-visible-team')).not.toBeChecked();
 });
 
 test('a hidden tool link opens its tab editor row without changing the saved setting', async ({ page }) => {
@@ -1059,12 +1062,12 @@ test('mountain-plan opens within the project and returns through project home', 
   await expect(projectPage.getByRole('link', { name: '登山計画書を作成' })).toHaveCount(0);
   await expect(projectPage.getByRole('tablist')).toHaveCount(0);
   await projectPage.getByRole('link', { name: '企画ホームへ', exact: true }).click();
-  await projectPage.getByRole('link', { name: '参加者', exact: true }).click();
+  await projectPage.getByRole('region', { name: '機能' }).getByRole('button', { name: '参加者', exact: true }).click();
   await expect(projectPage.getByRole('heading', { name: '参加者を集める' })).toBeVisible();
   await expect(projectPage.getByRole('button', { name: '応募フォームを作成', exact: true })).toBeVisible();
   await expect(projectPage.getByRole('button', { name: '回答表から登録', exact: true })).toBeVisible();
   await projectPage.getByRole('link', { name: '企画ホームへ', exact: true }).press('Enter');
-  await projectPage.getByRole('link', { name: '学務の引き継ぎ', exact: true }).press('Enter');
+  await projectPage.getByRole('region', { name: '機能' }).getByRole('button', { name: '学務の引き継ぎ', exact: true }).press('Enter');
   await expect(projectPage.getByRole('heading', { name: '学務担当への引き継ぎ', exact: true })).toBeVisible();
   await expect(projectPage.getByRole('button', { name: 'CSVを作成', exact: true })).toHaveCount(0);
   expect(pageErrors).toEqual([]);
