@@ -915,6 +915,7 @@ test('a room saved by the legacy app survives React and legacy edits over RTDB',
     const id = Object.keys(opened.participants)[0];
     react.store.command('editParticipant', { id, changes: { memo: 'Reactから保存したメモ' } });
     await react.sync.flush();
+    await observe(react.sync, status => status.kind === 'connected' && !react.storage.read('outbox', null));
 
     const saved = await read(roomId);
     assert.equal(saved.schemaVersion, 6);
