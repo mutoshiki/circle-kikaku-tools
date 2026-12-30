@@ -5,7 +5,7 @@ test('a new typed project opens on another device and survives a legacy workspac
   await page.locator('label[for="project-type-outing"]').click();
   await page.getByRole('textbox', { name: '企画名（任意）' }).fill('共有するお出かけ');
   await page.getByRole('button', { name: '企画を作成', exact: true }).click();
-  const home = { name: '参加者を集める', exact: true };
+  const home = { name: '企画ホーム', exact: true };
   await expect(page.getByRole('heading', home)).toBeVisible();
 
   const url = new URL(page.url());
@@ -33,9 +33,8 @@ test('a new typed project opens on another device and survives a legacy workspac
     const collaborator = await context.newPage();
     await collaborator.goto(url.href);
     await expect(collaborator.getByRole('heading', home)).toBeVisible();
-    await expect(collaborator.getByRole('heading', { name: '共有するお出かけ' })).toBeVisible();
-    await collaborator.getByRole('button', { name: '作業一覧' }).click();
-    await expect(collaborator.getByRole('button', { name: '班割を確認' })).toHaveCount(0);
+    await expect(collaborator.getByRole('banner').getByText('共有するお出かけ', { exact: true })).toBeVisible();
+    await expect(collaborator.getByRole('region', { name: '機能' }).getByRole('button', { name: '班割', exact: true })).toHaveCount(0);
     url.searchParams.set('view', 'car');
     await collaborator.goto(url.href);
     await expect(collaborator.getByRole('heading', { name: '参加者を決める', exact: true })).toBeVisible();

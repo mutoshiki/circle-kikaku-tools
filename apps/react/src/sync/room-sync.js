@@ -1,5 +1,8 @@
+import { applicantImportBlockReason } from '../services/participant-lottery.js';
+
 const copy = value => structuredClone(value);
 const legacyFields = ['waiting', 'cars', 'carPlans', 'activeCarPlanId', 'lastAutoAssignLabel', 'activeAllocationType', 'trayMinimized'];
+const needsTransactionGuard = entry => Boolean(entry?.precondition || entry?.kind === 'importApplicants');
 
 function sameValue(left, right) {
   if (Object.is(left, right)) return true;
@@ -13,7 +16,7 @@ function sameValue(left, right) {
 // Owns exactly one room subscription, one intent subscription and one retry timer.
 // No React effects, DOM reads, modal lookups or browser globals live here.
 export function createRoomSync({ store, storage, transport, clientId, clock, timers = globalThis, legacyLoadWrites = true }) {
-  const { migrate, sync } = store.domain;
+  const { applicants, migrate, sync } = store.domain;
   let started = false;
   let epoch = 0;
   let unsubscribeRoom;
@@ -65,9 +68,12 @@ export function createRoomSync({ store, storage, transport, clientId, clock, tim
   function applyRemote(room) {
     rememberBase(room);
     const pending = storage.read('outbox');
-    if (pending?.queue?.length || pending?.precondition || pending?.queuedAfterGuard) {
+    if (pending?.queue?.length || needsTransactionGuard(pending) || pending?.queuedAfterGuard) {
       let optimistic = copy(remote);
-      for (const entry of [pending, ...(pending.queue || [])]) optimistic = sync.applyEntityPatchToObject(optimistic, entry.patch);
+      for (const entry of [pending, ...(pending.queue || [])]) {
+        if (entry.kind === 'importApplicants' && applicantImportBlockReason(optimistic, applicants)) continue;
+        optimistic = sync.applyEntityPatchToObject(optimistic, entry.patch);
+      }
       store.receiveRemote(optimistic);
     } else store.receiveRemote(pending ? pending.snapshot : remote);
     storage.write('room', store.getSnapshot());
@@ -82,7 +88,7 @@ export function createRoomSync({ store, storage, transport, clientId, clock, tim
     const baseSnapshot = copy(intent.base || remote || {});
     const patch = intent.patch || sync.buildEntityPatch(baseSnapshot, snapshot, { forceCanonical });
     const previousEntry = storage.read('outbox');
-    const queueing = previousEntry && !forceCanonical && (previousEntry.precondition || previousEntry.queuedAfterGuard || intent.precondition || previousEntry.queue?.length);
+    const queueing = previousEntry && !forceCanonical && (needsTransactionGuard(previousEntry) || previousEntry.queuedAfterGuard || needsTransactionGuard(intent) || previousEntry.queue?.length);
     const combinedPatch = previousEntry && !forceCanonical && !queueing ? { ...previousEntry.patch, ...patch } : patch;
     const id = `op_${clientId.replace(/[^A-Za-z0-9_-]/g, '').slice(0, 48)}_${requestVersion}_${clock.now().toString(36)}`;
     const previousIntents = !queueing ? previousEntry?.randomizationIntents || [] : [];
@@ -105,7 +111,7 @@ export function createRoomSync({ store, storage, transport, clientId, clock, tim
     }
     // Deliberately retains the existing one-record-per-room outbox contract.
     if (queueing) {
-      entry.queuedAfterGuard = Boolean(previousEntry.precondition || previousEntry.queuedAfterGuard || previousEntry.queue?.some(item => item.precondition || item.queuedAfterGuard));
+      entry.queuedAfterGuard = Boolean(needsTransactionGuard(previousEntry) || previousEntry.queuedAfterGuard || previousEntry.queue?.some(item => needsTransactionGuard(item) || item.queuedAfterGuard));
       storage.write('outbox', { ...previousEntry, queue: [...(previousEntry.queue || []), entry] });
     } else storage.write('outbox', entry);
     storage.write('room', snapshot);
@@ -143,11 +149,16 @@ export function createRoomSync({ store, storage, transport, clientId, clock, tim
     try {
       let duplicate = false;
       let preconditionFailed = false;
+      let importBlocked = '';
       let randomizationConditionsChanged = false;
       const response = await transport.transaction(current => {
         if (sync.isUnsupportedRemoteSchema(current)) throw new Error(`Remote schema ${current.schemaVersion} is newer than this client`);
         if (Number(current?.resetGeneration || 0) !== Number(entry.baseSnapshot?.resetGeneration || 0)) { reset = true; return undefined; }
         if (current?.syncOperations?.[entry.id]) { duplicate = true; return undefined; }
+        if (entry.kind === 'importApplicants') {
+          importBlocked = applicantImportBlockReason(migrate(current || {}), applicants);
+          if (importBlocked) return undefined;
+        }
         if (entry.precondition && !entry.precondition.every(({ path, value, normalized }) => (entry.kind === 'settlement-transfer' ? sameValue(sync.getSyncPathValue(migrate(current || {}), path) ?? null, value ?? null) : sameValue(sync.getSyncPathValue(normalized ? migrate(current || {}) : (current || {}), path), value)))) { preconditionFailed = true; return undefined; }
         // A later edit cannot recreate an identity whose guarded creation was rejected.
         if (entry.queuedAfterGuard && Object.keys(entry.patch).some(path => {
@@ -180,13 +191,19 @@ export function createRoomSync({ store, storage, transport, clientId, clock, tim
         setStatus('error', '割り当て条件が変更されたため、古いランダム割り当てを反映しませんでした。', new Error('割り当て条件が変更されました。'));
         return result;
       }
-      if (preconditionFailed) {
+      if (preconditionFailed || importBlocked) {
         result = migrate(response.value || remote || {});
         if (!started || currentEpoch !== epoch) return null;
         clearOutbox(entry.id);
         applyRemote(result);
         settleIntent(entry, false);
         record('rejected', '同時編集により更新を中止', entry.patch);
+        if (importBlocked) {
+          rejectedUpdate = `応募者の取り込みを共有できませんでした。${importBlocked}`;
+          storage.write('rejectedUpdate', rejectedUpdate);
+          setStatus('error', rejectedUpdate, new Error(rejectedUpdate));
+          return result;
+        }
         const message = entry.kind === 'settlement-transfer' ? '費用・人数・記録が別の端末で変更されました。最新の金額を確認してください。' : (entry.queuedAfterGuard || entry.precondition?.some(condition => condition.normalized)) ? '別の端末で共有データが変更されました。画面を開き直してください。' : '別の端末で精算情報が変更されました。画面を開き直してください。';
         if (entry.kind !== 'settlement-transfer' && (entry.queuedAfterGuard || entry.precondition?.some(condition => condition.normalized))) {
           rejectedUpdate ||= '応募者や車の情報が変わったため、参加者の確定や関連する変更を共有できませんでした。名簿を確認し、抽選をやり直してください。';
@@ -199,7 +216,7 @@ export function createRoomSync({ store, storage, transport, clientId, clock, tim
       result = migrate(response.value || {});
       if (reset) record('adjusted', 'リセット後の古い保存を破棄', entry.patch);
     } catch (error) {
-      if (!entry.precondition && !entry.queuedAfterGuard && !entry.randomizationIntents?.length && entry.allowPatchFallback && sync.isTransactionRetryExhausted(error)) {
+      if (!needsTransactionGuard(entry) && !entry.queuedAfterGuard && !entry.randomizationIntents?.length && entry.allowPatchFallback && sync.isTransactionRetryExhausted(error)) {
         try { result = await fallback(entry); } catch (fallbackError) { error = fallbackError; }
       }
       if (!result) {

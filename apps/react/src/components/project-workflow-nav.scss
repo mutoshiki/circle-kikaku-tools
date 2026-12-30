@@ -1,0 +1,12 @@
+@use '@carbon/layout' as layout;
+
+.project-workflow-nav {
+  margin-inline: layout.$spacing-05;
+
+  a {
+    display: inline-flex;
+    align-items: center;
+    gap: layout.$spacing-02;
+    min-block-size: layout.$spacing-09;
+  }
+}

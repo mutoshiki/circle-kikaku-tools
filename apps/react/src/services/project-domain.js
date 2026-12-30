@@ -1,3 +1,8 @@
+export function hasLocalParticipantRoster(room, hasLinkedApplication) {
+  return !hasLinkedApplication && Object.keys(room?.participants || {}).length > 0
+    && (room.meta?.participantSelectionConfirmed === true || !Object.keys(room.meta?.importedApplicants || {}).length);
+}
+
 // Legacy pure functions extracted verbatim; adapters inject state rather than DOM.
 // Tests verify each declaration against its source. No classic script startup runs.
 export function createProjectDomain({ getRoom = () => ({}), getAnnouncement = () => ({}), settlement, clock = { now: () => Date.now() } } = {}) {
@@ -172,9 +177,12 @@ function itineraryLine(entry) {
 
 function bodyText({ allowPlaceholder = false, typedProject = false } = {}) {
     const room = canonical();
-    const sync = applicationSync(room);
+    const application = applicationSync(room);
+    const localRoster = typedProject && hasLocalParticipantRoster(room, Boolean(application));
+    if (typedProject && !localRoster && room.meta?.participantSelectionConfirmed !== true) return '';
+    const sync = localRoster ? { applicants: room.meta?.importedApplicants } : application;
     const participants = committedParticipants(room, sync, typedProject);
-    if (!sync || !participants.length || (typedProject && room.meta?.participantSelectionConfirmed !== true)) return '';
+    if (!participants.length) return '';
 
     const time = fieldValue('announcementMeetingTime');
     const opening = fieldValue('announcementOpening');
@@ -187,7 +195,7 @@ function bodyText({ allowPlaceholder = false, typedProject = false } = {}) {
 
     if (opening) lines.push(opening, '');
     lines.push(`${announcementSubject(sync, room)}の参加者を発表します。`);
-    lines.push(defaultApplicationMessage(room, sync));
+    if (application || Object.keys(sync.applicants || {}).length) lines.push(defaultApplicationMessage(room, sync));
     if (supplement) lines.push(supplement);
 
     lines.push('', '【参加者】');
@@ -223,9 +231,10 @@ function validToken(value) {
 function committedExportSelection() {
     const room = canonical();
     const sync = applicationSync(room);
-    if (!room || !sync) return { responseKeys: [], manualNames: [], manualParticipantIds: [], ambiguousNames: [] };
+    const localRoster = hasLocalParticipantRoster(room, Boolean(sync));
+    if (!sync && !localRoster) return { responseKeys: [], manualNames: [], manualParticipantIds: [], ambiguousNames: [] };
 
-    if (room.meta?.participantSelectionMode === 'saved-roster') {
+    if (localRoster || room.meta?.participantSelectionMode === 'saved-roster') {
       const saved = Object.entries(room.participants || {})
         .filter(([, participant]) => String(participant?.name || '').trim())
         .map(([participantId, participant]) => ({ name: String(participant.name).trim(), participantId }));

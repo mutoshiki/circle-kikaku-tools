@@ -1,5 +1,13 @@
 # 作業元・プレビュー対応表
 
+## 企画ホームの進捗とデバッグ用データ
+
+- ブランチは `codex/project-home-workflow`、公開版の起点は `9851bb3768226f026e4586a454eef09debb0e117`。作業版のプレビューはローカル専用。
+- 登山は `/?debugStage=hike:new`、スキーは `/?debugStage=ski:new`、お出かけは `/?debugStage=outing:new` から開く。画面の「デバッグ用の企画・段階を選ぶ」で切り替えられる。
+- 確認できる段階は `new`、`issued`、`recruiting`、`closed`、`confirmed`、`prep`、`expenses`、`collection`、`funding`、`payout`、`complete`。
+- 編集したデータはブラウザータブ内の種類・段階ごとに保持する。「企画作成直後に戻す」は、表示中の種類の作成直後のデータを初期化して開く。別の段階や別の種類に対する編集は保持される。
+- このデータはローカル同期でのみ有効。各段階にある応募フォームと回答は架空で、Firebaseや実際のGoogleフォームには送信しない。
+
 ## 2026-12-13 サイトレビューの改善
 
 - 作業ツリーは `C:/Users/toshi/.codex/worktrees/site-review-implementation/circle-kikaku-tools`、ブランチは `codex/site-review-implementation`。公開manifestの `e784963cc1fb75d6c37f773478267703308647f3` が起点。

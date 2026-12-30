@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import {
-  Accordion, AccordionItem, Button, Column, ContainedList, ContainedListItem, Grid, Header,
+  Button, Column, ContainedList, ContainedListItem, Grid, Header,
   HeaderName, InlineNotification, RadioButton, RadioButtonGroup, SkipToContent,
   TextInput, Theme,
 } from '@carbon/react';
@@ -28,32 +28,9 @@ const quickStarts = Object.freeze([
   { id: 'settlement', label: '人数だけで精算する', submitLabel: '作成して人数を入力', templateId: 'personal', view: 'seisan', initialAction: 'count-only' },
 ]);
 
-function quickStartUrl(start) {
-  const url = new URL(import.meta.env.BASE_URL, window.location.href);
-  url.searchParams.set('screen', 'create');
-  url.searchParams.set('start', start);
-  return url.href;
-}
-
 function selectedQuickStart() {
   const start = new URL(window.location.href).searchParams.get('start');
   return quickStarts.find(item => item.id === start) || null;
-}
-
-function validateSharedProjectLink(value) {
-  const raw = String(value || '').trim();
-  if (!raw) return { href: '', error: '' };
-  try {
-    const url = new URL(raw);
-    const basePath = new URL(import.meta.env.BASE_URL, window.location.href).pathname.replace(/\/$/, '');
-    const roomId = url.searchParams.get('room') || '';
-    if (url.origin !== window.location.origin || url.pathname.replace(/\/$/, '') !== basePath || !/^[A-Za-z0-9_-]{6,80}$/.test(roomId)) {
-      return { href: '', error: 'このサイトの企画リンクを入力してください。' };
-    }
-    return { href: url.href, error: '' };
-  } catch {
-    return { href: '', error: '企画リンクの形式を確認してください。' };
-  }
 }
 
 function formatProjectActivity(project) {
@@ -74,8 +51,6 @@ export default function ProjectEntry({ storage = window.localStorage, crypto = w
   const [eventType, setEventType] = useState('');
   const [roomName, setRoomName] = useState('');
   const [error, setError] = useState('');
-  const [sharedLink, setSharedLink] = useState('');
-  const { href: sharedProjectHref, error: sharedProjectError } = validateSharedProjectLink(sharedLink);
   const index = useMemo(() => readPortalProjects(storage), [storage]);
   const displayNames = useMemo(() => {
     const groups = new Map();
@@ -162,16 +137,6 @@ export default function ProjectEntry({ storage = window.localStorage, crypto = w
               </div>
             </ContainedListItem>)}</ContainedList> : <><h2 id="recent-projects-heading">最近開いた企画</h2><p className="project-entry-local-label">このブラウザーで開いた企画はまだありません。</p></>}
             </section>
-            <Accordion><AccordionItem title="目的から始める">
-              <div className="project-entry-quick-start-actions">{quickStarts.map(item => <Button key={item.id} kind="ghost" href={quickStartUrl(item.id)} target="_blank" rel="noopener">{item.label}</Button>)}</div>
-            </AccordionItem><AccordionItem title="共有リンクから開く">
-              <div className="project-entry-shared-link">
-                <TextInput id="shared-project-link" labelText="共有された企画リンク" placeholder="https://…/?room=…" value={sharedLink} invalid={Boolean(sharedProjectError)} invalidText={sharedProjectError} onChange={event => setSharedLink(event.target.value)} />
-                {sharedProjectHref
-                  ? <Button kind="tertiary" href={sharedProjectHref} target="_blank" rel="noopener">共有された企画リンクを開く</Button>
-                  : <Button kind="tertiary" disabled>共有された企画リンクを開く</Button>}
-              </div>
-            </AccordionItem></Accordion>
           </section>}
         </Column>
       </Grid>

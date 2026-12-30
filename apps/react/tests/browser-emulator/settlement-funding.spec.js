@@ -24,6 +24,8 @@ test('another browser updating a receipt invalidates an open LINE draft and an o
     await page.goto(route);
     await second.goto(route);
     await page.getByRole('button', { name: '費用と精算額を確認した' }).click();
+    await page.getByRole('tab', { name: '部費', exact: true }).click();
+    await second.getByRole('tab', { name: '部費', exact: true }).click();
     const firstFunding = page.getByRole('region', { name: '部費を受け取る' });
     const secondFunding = second.getByRole('region', { name: '部費を受け取る' });
     const beginReceipt = '手元にある・受取額を記録';

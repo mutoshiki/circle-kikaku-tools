@@ -3,7 +3,8 @@ import {
   Button, Column, Grid, Modal, Theme, Tabs, TabList, Tab,
   TabPanels, TabPanel, ToastNotification, InlineLoading,
 } from '@carbon/react';
-import { ArrowLeft } from '@carbon/icons-react';
+import ProjectWorkflowNav from './components/ProjectWorkflowNav.jsx';
+import ProjectDebugControls from './components/ProjectDebugControls.jsx';
 import AppHeader from './components/AppHeader.jsx';
 import useSystemTheme from './hooks/useSystemTheme.js';
 import Participants from './components/Participants.jsx';
@@ -12,7 +13,6 @@ import Allocation from './components/Allocation.jsx';
 import Settlement from './components/Settlement.jsx';
 import SettlementSettingsModal from './components/SettlementSettingsModal.jsx';
 import { BugModal, GuidanceModal, HistoryModal, OverviewModal } from './components/ProjectTools.jsx';
-import SampleProjectsModal from './components/SampleProjectsModal.jsx';
 import { beginSettlementEdit } from './components/settlement/edit.js';
 import { ToolManager, ExternalToolWorkspace } from './components/ProjectToolsWorkspace.jsx';
 import { resolveWorkspaceSelection, requestedToolFromView, workspaceTabs } from './services/project-workspace-routing.js';
@@ -54,10 +54,9 @@ export default function App({ runtime }) {
   const selectedTabId = tabs[selectedIndex]?.id || 'tools';
   const homeSelected = startResolved && selectedTabId === 'home';
   const activeWorkLabel = selectedTabId === 'tools' ? '作業の表示設定' : tabs[selectedIndex]?.label;
-  const additionalTools = eventType && eventType !== 'hike'
-    ? tabs.filter(tool => ['team', 'mountain-plan', 'submission-documents'].includes(tool.id))
-    : [];
   const focusNextTypedView = useRef(false);
+  const [settlementSectionRequest, setSettlementSectionRequest] = useState(null);
+  const [openCollectionRequestId, setOpenCollectionRequestId] = useState(0);
   const announcementLauncher = useRef(null);
   const scrollTabsToBoundary = (event, direction) => {
     // Carbon also scrolls on the button's native click. Handle it once,
@@ -108,7 +107,7 @@ export default function App({ runtime }) {
       standalone: standaloneMode,
       workspace: workspaceSnapshot.workspace,
       room,
-      lastToolId: readLastProjectTool(window.localStorage, runtime.roomId),
+      lastToolId: readLastProjectTool(runtime.preferenceStorage, runtime.roomId),
       isNewProject: runtime.isNewProject,
       eventType,
     });
@@ -117,7 +116,7 @@ export default function App({ runtime }) {
     const resolvedSelection = standaloneMode ? { tabId: start.toolId === 'tools' ? 'tools' : 'settlement' } : resolveWorkspaceSelection(workspaceSnapshot.workspace, start.toolId, eventType);
     if (resolvedSelection.tabId !== 'tools') lastProjectToolId.current = resolvedSelection.tabId;
     setVisitedToolIds(current => current.has(resolvedSelection.tabId) ? current : new Set([...current, resolvedSelection.tabId]));
-    writeLastProjectTool(window.localStorage, runtime.roomId, resolvedSelection.tabId);
+    writeLastProjectTool(runtime.preferenceStorage, runtime.roomId, resolvedSelection.tabId);
     setStartResolved(true);
   }, [explicitToolId, legacyEntry, standaloneMode, workspaceSnapshot, syncStatus.hasLoadedRoom, projectSetup.status, room, runtime, eventType]);
   useEffect(() => {
@@ -133,9 +132,13 @@ export default function App({ runtime }) {
   }, [selectedTabId]);
   useEffect(() => {
     if (!eventType || !focusNextTypedView.current) return;
+    const sectionId = typeof focusNextTypedView.current === 'string' ? focusNextTypedView.current : null;
     focusNextTypedView.current = false;
     const headingId = homeSelected ? 'project-home-heading' : 'project-work-location';
-    const frame = requestAnimationFrame(() => document.getElementById(headingId)?.focus());
+    const frame = requestAnimationFrame(() => {
+      const section = sectionId && document.getElementById(sectionId);
+      (section?.getClientRects().length ? section : document.getElementById(headingId))?.focus();
+    });
     return () => cancelAnimationFrame(frame);
   }, [activeToolId, eventType, homeSelected, selectedTabId]);
   const [notice, setNotice] = useState('');
@@ -177,13 +180,20 @@ export default function App({ runtime }) {
     catch { showNotice('リンクをコピーできませんでした'); }
   }
   function openGlobalModal(name) { setGlobalModal(name); }
-  function changeView(nextToolId, { focus = true } = {}) {
+  function changeView(nextToolId, { focus = true, sectionId } = {}) {
     if (typeof nextToolId === 'number') nextToolId = tabs[nextToolId]?.id || 'tools';
-    if (eventType && nextToolId !== activeToolId) focusNextTypedView.current = focus;
+    if (eventType && nextToolId === 'settlement') setSettlementSectionRequest({ id: sectionId || '' });
+    const openCollection = eventType && nextToolId === 'settlement' && sectionId === 'settlement-collection';
+    if (openCollection) setOpenCollectionRequestId(value => value + 1);
+    if (!openCollection && eventType && focus && nextToolId === activeToolId && sectionId) {
+      document.getElementById(sectionId)?.focus();
+      return;
+    }
+    if (eventType && nextToolId !== activeToolId) focusNextTypedView.current = !openCollection && focus && (sectionId || true);
     if (nextToolId === 'tools' && selection.tabId !== 'tools') lastProjectToolId.current = selection.tabId;
     else if (nextToolId !== 'tools') lastProjectToolId.current = nextToolId;
     setActiveToolId(nextToolId);
-    writeLastProjectTool(window.localStorage, runtime.roomId, nextToolId);
+    writeLastProjectTool(runtime.preferenceStorage, runtime.roomId, nextToolId);
     setVisitedToolIds(current => current.has(nextToolId) ? current : new Set([...current, nextToolId]));
     const url = new URL(location.href);
     url.searchParams.delete('allocation');
@@ -237,7 +247,7 @@ export default function App({ runtime }) {
       const requested = url.searchParams.get('view') === 'tools' ? 'tools' : requestedToolFromView(url.searchParams.get('view'));
       const resolved = resolveProjectStart({
         requestedToolId: requested, legacyEntry, standalone: standaloneMode, workspace: workspaceSnapshot.workspace,
-        room, eventType, lastToolId: readLastProjectTool(window.localStorage, runtime.roomId),
+        room, eventType, lastToolId: readLastProjectTool(runtime.preferenceStorage, runtime.roomId),
       });
       const next = standaloneMode
         ? { tabId: resolved.toolId === 'tools' ? 'tools' : 'settlement', toolId: null }
@@ -245,7 +255,7 @@ export default function App({ runtime }) {
       const destination = resolved.toolId || next.tabId;
       if (eventType && destination !== activeToolId) focusNextTypedView.current = true;
       setActiveToolId(destination);
-      writeLastProjectTool(window.localStorage, runtime.roomId, next.tabId);
+      writeLastProjectTool(runtime.preferenceStorage, runtime.roomId, next.tabId);
       const selected = next.tabId;
       if (selected !== 'tools') lastProjectToolId.current = selected;
       setVisitedToolIds(current => current.has(selected) ? current : new Set([...current, selected]));
@@ -298,28 +308,23 @@ export default function App({ runtime }) {
       return <Allocation runtime={runtime} room={room} type={toolId} eventType={eventType} onNotice={showNotice} onParticipants={openParticipantRegistration} onChooseParticipants={() => changeView('participants')} roomStatus={syncStatus} />;
     }
     if (toolId === 'settlement') {
-      return <Settlement runtime={runtime} room={room} eventType={eventType} onNotice={showNotice} onOpenParticipantRegistration={openParticipantRegistration} onChooseParticipants={() => changeView('participants')} onOpenSettings={openSettlementSettings} onOpenCarSetup={() => changeView('car')} carTabEnabled={tabs.some(item => item.id === 'car')} participantStartRef={participantStartRef} openSettingsRequestId={countOnlySettlementRequest} onSettingsRequestHandled={consumeCountOnlySettlementRequest} roomStatus={syncStatus} />;
+      return <Settlement active={active} settlementSectionRequest={settlementSectionRequest} openCollectionRequestId={openCollectionRequestId} onCollectionRequestHandled={id => setOpenCollectionRequestId(current => current === id ? 0 : current)} runtime={runtime} room={room} eventType={eventType} onNotice={showNotice} onOpenParticipantRegistration={openParticipantRegistration} onChooseParticipants={() => changeView('participants')} onOpenSettings={openSettlementSettings} onOpenCarSetup={() => changeView('car')} carTabEnabled={tabs.some(item => item.id === 'car')} participantStartRef={participantStartRef} openSettingsRequestId={countOnlySettlementRequest} onSettingsRequestHandled={consumeCountOnlySettlementRequest} roomStatus={syncStatus} />;
     }
-    return <ExternalToolWorkspace toolId={toolId} runtime={runtime} room={room} eventType={eventType} onNotice={showNotice} onViewApplicants={openApplicants} onRegisterParticipants={openParticipantRegistration} onImportParticipants={() => openParticipantRegistration('spreadsheet')} active={active} />;
+    return <ExternalToolWorkspace toolId={toolId} runtime={runtime} room={room} roomStatus={syncStatus} eventType={eventType} onNotice={showNotice} onViewApplicants={openApplicants} onRegisterParticipants={openParticipantRegistration} onImportParticipants={() => openParticipantRegistration('spreadsheet')} active={active} />;
   }
   function renderToolManager() {
     return <ToolManager workspaceSnapshot={workspaceSnapshot} workspaceSync={runtime.workspace} hasProjectHome={Boolean(eventType)} highlightedToolId={selection.hiddenToolId} onReturnToProject={returnFromTabEditor} />;
   }
   function renderTypedProject() {
+    const openAnnouncement = event => {
+      announcementLauncher.current = event.currentTarget;
+      setGlobalModal('guidance');
+    };
     return <div className="project-workflow">
-      {!homeSelected && <nav aria-label="企画内の移動" className="project-work-nav">
-        <Button kind="ghost" size="md" renderIcon={ArrowLeft} href={runtime.createShareUrl()} onClick={event => {
-          if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
-          event.preventDefault();
-          changeView('home');
-        }}>企画ホームへ</Button>
-        <span id="project-work-location" tabIndex={-1} aria-current="page">{activeWorkLabel}</span>
-      </nav>}
+      {!homeSelected && <ProjectWorkflowNav currentUrl={location.href} onNavigate={changeView} />}
+      {!homeSelected && <p id="project-work-location" className="cds--visually-hidden" tabIndex={-1}>{activeWorkLabel}</p>}
       {visitedToolIds.has('home') && <div hidden={!homeSelected}>
-        <ProjectHome runtime={runtime} room={room} roomStatus={syncStatus} eventType={eventType} onOpenTool={changeView} onImportParticipants={() => openParticipantRegistration('spreadsheet')} onCopyApplicationLink={copyApplicationLink} onOpenAnnouncement={event => {
-          announcementLauncher.current = event.currentTarget;
-          setGlobalModal('guidance');
-        }} additionalTools={additionalTools} />
+        <ProjectHome onOpenAnnouncement={openAnnouncement} runtime={runtime} room={room} roomStatus={syncStatus} eventType={eventType} onOpenTool={(tool, options = {}) => options.target === 'applicants' ? openApplicants() : changeView(tool, options)} onImportParticipants={() => openParticipantRegistration('spreadsheet')} onCopyApplicationLink={copyApplicationLink} />
       </div>}
       {visitedToolIds.has('tools') && <div className="project-work-panel" hidden={selectedTabId !== 'tools'}>{renderToolManager()}</div>}
       {optionalTools.filter(tool => visitedToolIds.has(tool.id)).map(tool => {
@@ -331,7 +336,7 @@ export default function App({ runtime }) {
   }
   return <Theme theme={theme} className="application">
     <Theme theme={theme} className="app-header-theme">
-      <AppHeader projectName={room.roomName} theme={theme} utilityModalOpen={globalModal === 'sample'} onShare={share} onRename={name => runtime.store.command('rename', { name })} onOpenUtility={openGlobalModal} onNavigateToProjects={() => window.location.assign(new URL(import.meta.env.BASE_URL, window.location.href))} onOpenProjectSettings={eventType ? () => changeView('tools') : undefined} debugSample={runtime.debugSample} />
+      <AppHeader projectName={room.roomName} theme={theme} onShare={share} onRename={name => runtime.store.command('rename', { name })} onOpenUtility={openGlobalModal} onNavigateToProjects={() => window.location.assign(new URL(import.meta.env.BASE_URL, window.location.href))} onOpenProjectSettings={eventType ? () => changeView('tools') : undefined} debugSample={runtime.debugSample} />
     </Theme>
     <Theme theme={contentTheme} className="main-surface" data-floating-menu-container>
     <main id="main-content" tabIndex={-1} aria-labelledby={homeSelected ? 'project-home-heading' : eventType && startResolved ? 'project-work-location' : 'project-heading'}>
@@ -368,6 +373,7 @@ export default function App({ runtime }) {
 
       </>)}
     </div></Column></Grid>
+      {runtime.debugScenario && <ProjectDebugControls scenario={runtime.debugScenario} />}
     </main>
     </Theme>
     {settlementSettingsEdit && <SettlementSettingsModal runtime={runtime} edit={settlementSettingsEdit} launcherButtonRef={settlementSettingsLauncher} onNotice={showNotice} onClose={closeSettlementSettings} />}
@@ -377,10 +383,12 @@ export default function App({ runtime }) {
     {globalModal === 'overview' && <OverviewModal runtime={runtime} room={room} onNotice={showNotice} onClose={() => setGlobalModal('')} />}
     {globalModal === 'guidance' && <GuidanceModal eventType={eventType} runtime={runtime} room={room} onNotice={showNotice} onClose={() => {
       setGlobalModal('');
-      requestAnimationFrame(() => announcementLauncher.current?.focus());
+      requestAnimationFrame(() => {
+        const launcher = announcementLauncher.current;
+        (launcher?.isConnected ? launcher : document.getElementById('project-home-heading'))?.focus();
+      });
     }} />}
     {globalModal === 'history' && <HistoryModal runtime={runtime} onNotice={showNotice} onClose={() => setGlobalModal('')} />}
-    {globalModal === 'sample' && <SampleProjectsModal onClose={() => setGlobalModal('')} />}
     {globalModal === 'bug' && <BugModal runtime={runtime} room={room} onNotice={showNotice} onClose={() => setGlobalModal('')} />}
     {notice && <div className="notification-region"><ToastNotification key={notice} kind={noticeKind(notice)} title={notice} subtitle="" caption="" timeout={noticeTimeout} onClose={() => { setNotice(current => current === notice ? '' : current); return true; }} lowContrast /></div>}
   </Theme>;

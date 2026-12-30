@@ -135,3 +135,22 @@ test('duplicate applicant identity normalization matches full-width and repeated
  assert.equal(candidates.find(item=>item.responseKey==='b').ambiguous,true);
  assert.match(validateLottery(candidates,{vehicles:{},fixed:[],count:2}).error,/同名/);
 });
+
+test('sheet applicants persist separately from Google form metadata and are confirmed through the lottery', () => {
+  const raw = structuredClone(setup().getSnapshot());
+  delete raw.meta.applicationSync;
+  const store = createRoomStore({ initial: raw });
+  const intent = store.command('importApplicants', { people: [{ name: '外部応募者A' }, { name: '外部応募者B' }] });
+  assert.ok(Object.keys(intent.patch).some(path => path.startsWith('meta/importedApplicants/')));
+  assert.equal(store.getSnapshot().meta.applicationSync, undefined);
+  assert.deepEqual(Object.keys(store.getSnapshot().participants), []);
+  assert.equal(store.getSnapshot().meta.participantSelectionConfirmed, false);
+
+  const remote = createRoomStore({ initial: store.domain.sync.applyEntityPatchToObject(raw, intent.patch) });
+  const candidates = lotteryCandidates(remote.getSnapshot(), remote.domain.applicants);
+  assert.equal(candidates.length, 2);
+  remote.command('confirmLottery', { conditionsKey: lotteryConditionsKey(remote.getSnapshot()), selectedKeys: [candidates[0].key], vehicles: {} });
+  assert.equal(Object.keys(remote.getSnapshot().participants).length, 1);
+  assert.equal(remote.getSnapshot().meta.participantSelectionConfirmed, true);
+  assert.equal(remote.getSnapshot().meta.applicationSync, undefined);
+});

@@ -1,4 +1,4 @@
-import { lotteryCandidates, lotteryConditionsKey, validateLottery } from '../services/participant-lottery.js';
+import { applicantImportBlockReason, getApplicantSource, lotteryCandidates, lotteryConditionsKey, validateLottery } from '../services/participant-lottery.js';
 import { createDomain } from '../domain/index.js';
 import { applicantIdentity, rememberApplicantIdentity } from '../services/applicant-identity.js';
 
@@ -82,6 +82,10 @@ export function createRoomStore({ initial = {}, clientId = 'local', clock = { no
       if (JSON.stringify(base.allocations?.[type]?.randomization) !== JSON.stringify(local.allocations?.[type]?.randomization)) {
         patch[`allocations/${type}/randomization`] = clone(local.allocations?.[type]?.randomization ?? null);
       }
+    }
+    const previousImported = base.meta?.importedApplicants || {};
+    for (const [key, value] of Object.entries(local.meta?.importedApplicants || {})) {
+      if (JSON.stringify(value) !== JSON.stringify(previousImported[key])) patch['meta/importedApplicants/' + key] = clone(value);
     }
     const baseApplicantIds = base.meta?.applicantParticipantIds || {};
     const localApplicantIds = local.meta?.applicantParticipantIds || {};
@@ -213,9 +217,22 @@ export function createRoomStore({ initial = {}, clientId = 'local', clock = { no
       requireAllocation(room, type);
       return domain.assignment.assign(room, type, domain.canonical);
     },
+    importApplicants(room, { people }) {
+      const blocked = applicantImportBlockReason(room, domain.applicants);
+      if (blocked) throw new Error(blocked);
+      room.meta ||= {};
+      room.meta.importedApplicants ||= {};
+      const timestamp = clock.now();
+      for (const person of people) {
+        const lookup = person.name.normalize('NFKC').replace(/\s/gu, '');
+        const key = 'sheet-' + Array.from(lookup, char => char.codePointAt(0).toString(36)).join('-');
+        room.meta.importedApplicants[key] = { name: person.name, grade: person.grade || 0, canDrive: person.driver === true, updatedAt: timestamp };
+      }
+      room.meta.participantSelectionConfirmed = false;
+    },
     applySelection(room, { selectedApplicants, selectedManual, explicitReadd = false }) {
-      const application = room.meta?.applicationSync;
-      const entries = domain.applicants.applicantEntries(domain.applicants.validApplicationSync(application) ? application : null);
+      const application = getApplicantSource(room, domain.applicants);
+      const entries = domain.applicants.applicantEntries(application);
       const accepted = new Set(entries.map(([key, applicant]) => {
         const identity = applicantIdentity(room, key, applicant, domain.applicants);
         if (identity.id && !room.meta?.applicantParticipantIds?.[key]) rememberApplicantIdentity(room, key, identity.id);
@@ -257,7 +274,7 @@ export function createRoomStore({ initial = {}, clientId = 'local', clock = { no
         syncApplicantVehicle(room, id, applicant);
       }
       for (const allocation of Object.values(room.allocations)) domain.canonical.ensureAllParticipantsPlaced(allocation, room.participants);
-      if (domain.applicants.validApplicationSync(application)) {
+      if (application) {
         room.meta ||= {};
         room.meta.participantSelectionConfirmed = true;
         delete room.meta.participantSelectionMode;
@@ -271,7 +288,7 @@ export function createRoomStore({ initial = {}, clientId = 'local', clock = { no
     },
     confirmLottery(room, { conditionsKey, selectedKeys, vehicles }) {
       if (conditionsKey !== lotteryConditionsKey(snapshot)) throw new Error('応募者・参加者・車の条件が変わりました。最新の条件でやり直してください。');
-      if (!domain.applicants.validApplicationSync(room.meta?.applicationSync)) throw new Error('フォーム連携が変更されました。');
+      if (!getApplicantSource(room, domain.applicants)) throw new Error('応募者一覧が変更されました。');
       const candidates = lotteryCandidates(room, domain.applicants);
       const validation = validateLottery(candidates, { vehicles, fixed: [], count: selectedKeys.length });
       if (validation.error) throw new Error(validation.error);
@@ -328,7 +345,7 @@ export function createRoomStore({ initial = {}, clientId = 'local', clock = { no
       migrated.allocations[type].randomization = history;
       randomizationIntent = { type, epochId: history.epochId, conditionsKey, runIds: [runId] };
     }
-    const precondition = ['confirmLottery', 'confirmSavedRoster'].includes(name) ? ['meta/applicationSync', 'participants', 'participantTombstones', 'allocations/car', 'allocations/team', 'settlement', 'meta/applicantParticipantIds', 'meta/participantVehicleSelection'].map(path => ({ path, value: clone(domain.sync.getSyncPathValue(base, path)), normalized: true })) : null;
+    const precondition = ['confirmLottery', 'confirmSavedRoster'].includes(name) ? ['meta/applicationSync', 'meta/importedApplicants', 'participants', 'participantTombstones', 'allocations/car', 'allocations/team', 'settlement', 'meta/applicantParticipantIds', 'meta/participantVehicleSelection'].map(path => ({ path, value: clone(domain.sync.getSyncPathValue(base, path)), normalized: true })) : null;
     return publish(base, migrated, { kind: name, randomizationIntent, precondition });
   }
   function beginEdit({ kind, participantId = '', scope = '' } = {}) {
