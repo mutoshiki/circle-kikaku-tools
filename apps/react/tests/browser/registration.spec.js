@@ -7,9 +7,9 @@ for (const eventType of ['hike', 'ski', 'outing']) {
     await page.goto('/?screen=create');
     await page.locator(`label[for="project-type-${eventType}"]`).click();
     await page.getByRole('button', { name: '企画を作成', exact: true }).click();
-    await expect(page.getByRole('region', { name: '今やること' })).toBeVisible();
+    await expect(page.getByRole('region', { name: '今できる作業' })).toBeVisible();
     await expect(page.getByRole('button', { name: '応募フォームを作る', exact: true })).toBeVisible();
-    const importAction = page.getByRole('button', { name: '回答表から名前を貼り付ける', exact: true });
+    const importAction = page.getByRole('button', { name: '既に別のGoogleフォームで募集した場合はこちら', exact: true });
     await importAction.focus();
     await page.keyboard.press('Enter');
 
@@ -32,6 +32,7 @@ for (const eventType of ['hike', 'ski', 'outing']) {
       await expect(sheet).toHaveAttribute('aria-invalid', 'true');
       await expect(sheet).toBeFocused();
     }
+    await dialog.getByText('参加が決まった人', { exact: true }).click();
     await sheet.fill('氏名\n架空の参加者A\n架空の参加者B');
     await dialog.getByRole('button', { name: '読み取り結果を確認', exact: true }).click();
     await expect(dialog.getByText('架空の参加者A', { exact: true })).toBeVisible();

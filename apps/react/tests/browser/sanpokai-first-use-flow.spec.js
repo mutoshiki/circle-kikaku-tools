@@ -14,11 +14,11 @@ test('a first-time organizer follows the project home from recruitment to settle
   await page.getByRole('textbox', { name: '企画名（任意）' }).fill(name);
   await page.locator('label[for="project-type-ski"]').click();
   await page.getByRole('button', { name: '企画を作成', exact: true }).click();
-  await expect(page.getByRole('heading', { name, exact: true })).toBeVisible();
+  await expect(page.getByRole('banner').getByText(name, { exact: true })).toBeVisible();
   const url = new URL(page.url());
   const home = () => page.getByRole('link', { name: '企画ホームへ', exact: true }).click();
   const open = label => page.getByRole('button', { name: label, exact: true }).click();
-  const next = label => page.getByRole('region', { name: '今やること' })
+  const next = label => page.getByRole('region', { name: '今できる作業' })
     .getByRole('button', { name: label, exact: true }).click();
 
   await next('応募フォームを作る');
@@ -82,6 +82,7 @@ test('a first-time organizer follows the project home from recruitment to settle
   await open('費用と精算額を確認した');
   await home();
   await next('集金・返金を記録する');
+  await collectionDialog(page).getByRole('tab', { name: /^未精算（/ }).click();
   await collect(page, '架空の同乗者');
   await collectionDialog(page).getByRole('button', { name: '閉じる', exact: true }).last().click();
   await home();
@@ -102,6 +103,6 @@ test('a first-time organizer follows the project home from recruitment to settle
   await open('支払いを記録');
   await expect(page.getByText('精算が完了しました', { exact: true }).filter({ visible: true })).toBeVisible();
   await home();
-  await expect(page.getByRole('region', { name: '今やること' }).getByRole('heading', { name: '精算が完了しました' })).toBeVisible();
+  await expect(page.getByRole('region', { name: '今できる作業' }).getByText('精算が完了しました', { exact: true })).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
 });

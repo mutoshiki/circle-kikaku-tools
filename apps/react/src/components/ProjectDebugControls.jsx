@@ -1,4 +1,4 @@
-
+import { useState } from 'react';
 import { Button, Select, SelectItem } from '@carbon/react';
 import { PROJECT_EVENT_TYPES } from '../services/project-entry.js';
 
@@ -16,8 +16,17 @@ const stages = {
   complete: '精算完了',
 };
 
+const expandedKey = 'sanpo-debug-controls-expanded';
+
 export default function ProjectDebugControls({ scenario }) {
-  return <details className="project-debug-controls">
+  const [expanded, setExpanded] = useState(() => sessionStorage.getItem(expandedKey) === '1');
+  function rememberExpansion(event) {
+    const open = event.currentTarget.open;
+    setExpanded(open);
+    if (open) sessionStorage.setItem(expandedKey, '1');
+    else sessionStorage.removeItem(expandedKey);
+  }
+  return <details className="project-debug-controls" open={expanded} onToggle={rememberExpansion}>
     <summary>デバッグ用の企画・段階を選ぶ</summary>
     <div className="project-debug-controls__actions">
       <Select id="debug-event-type" labelText="企画の種類" size="sm" value={scenario.eventType}

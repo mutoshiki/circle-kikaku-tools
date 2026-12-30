@@ -5,6 +5,7 @@ import InitialEmptyState from './InitialEmptyState.jsx';
 import SectionHeading from './ui/SectionHeading.jsx';
 import { movePinnedTool, setToolTabVisibility } from '../services/project-workspace-actions.js';
 import { TOOL_REGISTRY } from '../services/project-workspace.js';
+import { hasLocalParticipantRoster } from '../services/project-domain.js';
 import { createFormMakerWorkspaceProps, loadFormMakerWorkspace } from '../services/form-maker-workspace.js';
 import { createMountainPlanWorkspaceProps, loadMountainPlanWorkspace } from '../services/mountain-plan-workspace.js';
 import '@sanpokai/form-maker-workspace/style.css';
@@ -87,7 +88,7 @@ export function ToolManager({ workspaceSnapshot, workspaceSync, hasProjectHome =
   </section>;
 }
 
-export function ExternalToolWorkspace({ toolId, runtime, room, eventType, onNotice, onViewApplicants = () => {}, onRegisterParticipants, onImportParticipants, active = true }) {
+export function ExternalToolWorkspace({ toolId, runtime, room, roomStatus, eventType, onNotice, onViewApplicants = () => {}, onRegisterParticipants, onImportParticipants, active = true }) {
   const handoffToken = useSyncExternalStore(runtime.handoffCapability?.subscribe || (() => () => {}), () => runtime.handoffCapability?.getSnapshot().token ?? runtime.handoffToken ?? '');
   const [showExport, setShowExport] = useState(false);
   const labels = new Map(tools.map(tool => [tool.id, tool.label]));
@@ -101,22 +102,23 @@ export function ExternalToolWorkspace({ toolId, runtime, room, eventType, onNoti
     </>;
   }
   if (toolId === 'submission-documents') {
-    if (eventType && room.meta?.participantSelectionConfirmed !== true) {
-      const linked = runtime.store.domain.applicants.validApplicationSync(room.meta?.applicationSync);
-      if (linked) return <InitialEmptyState headingId="submission-initial-heading"
+    const linked = runtime.store.domain.applicants.validApplicationSync(room.meta?.applicationSync);
+    const localRoster = hasLocalParticipantRoster(room, linked);
+    if (eventType && (roomStatus?.pendingParticipantConfirmation || (!localRoster && room.meta?.participantSelectionConfirmed !== true))) {
+      if (linked || Object.keys(room.meta?.importedApplicants || {}).length) return <InitialEmptyState headingId="submission-initial-heading"
         title="先に参加者を確定する"
         description="学務担当に渡すデータには、確定した参加者を使います。"
         primaryAction={{ label: '参加者を開く', onClick: onViewApplicants }} />;
       return <section className="initial-empty-state" aria-labelledby="submission-initial-heading">
         <h2 id="submission-initial-heading">学務担当への引き継ぎ</h2>
-        <p>ツールで作成した応募フォームの回答と、確定した名簿がそろうと、学務担当に渡すデータを作れます。</p>
+        <p>参加者を登録または確定すると、学務担当に渡すデータを作れます。</p>
       </section>;
     }
     return <section className="external-tool-workspace">
       <h2>{eventType ? '学務担当に渡すデータを作る' : labels.get(toolId)}</h2>
       <p>{runtime.debugSample ? 'サンプル参加者のCSV内容を確認できます。ファイル作成や外部送信は行いません。' : '確定した参加者のCSVを作成します。'}</p>
-      <Button kind="primary" disabled={!runtime.debugSample && !handoffToken} onClick={() => setShowExport(true)}>{runtime.debugSample ? 'CSVをプレビュー' : 'CSVを作成'}</Button>
-      {!runtime.debugSample && !handoffToken && <p>フォームメーカーの作成結果にある「企画ツールを開く」から、この企画を開いてください。</p>}
+      <Button kind="primary" disabled={!runtime.debugSample && !localRoster && !handoffToken} onClick={() => setShowExport(true)}>{runtime.debugSample ? 'CSVをプレビュー' : 'CSVを作成'}</Button>
+      {!runtime.debugSample && !localRoster && !handoffToken && <p>フォームメーカーの作成結果にある「企画ツールを開く」から、この企画を開いてください。</p>}
       {!runtime.debugSample && <p><a href={release} target="_blank" rel="noreferrer">学務書類作成ツールをダウンロード</a></p>}
       {showExport && <ExportModal runtime={runtime} room={room} onNotice={onNotice} onClose={() => setShowExport(false)} />}
     </section>;

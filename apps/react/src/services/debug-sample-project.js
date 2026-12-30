@@ -159,6 +159,7 @@ export function seedDebugScenario(store, { eventType, stage }, now = Date.now())
     formUrl: 'https://docs.google.com/forms/d/e/DEBUG_ONLY_NOT_A_REAL_FORM/viewform',
     applicants, responseCount: Object.keys(applicants).length,
   };
+  if (phase < 4) room.meta.participantSelectionConfirmed = false;
   if (phase >= 4) {
     room.meta.participantSelectionConfirmed = true;
     room.meta.participantSelectionMode = 'saved-roster';

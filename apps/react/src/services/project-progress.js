@@ -10,7 +10,7 @@ function assignment(room, domain, tool, name, participants, ready) {
   const { waiting } = domain.canonical.projectAllocation(room, tool);
   const done = Boolean(participants && !waiting.length);
   return {
-    ...action(tool, `${name}を${done ? '確認する' : '作る'}`, !ready ? '参加者の確定後' : done ? '割り当て済み' : `未割り当て ${waiting.length}人`),
+    ...action(tool, `${name}を${done ? '確認する' : '作る'}`, !ready ? '参加者の確定後' : done ? '割り当て済み' : `${tool === 'car' ? '乗る車が未定' : '所属する班が未定'} ${waiting.length}人`),
     done: ready && done,
   };
 }
@@ -24,6 +24,7 @@ function settlementWork(room, domain, roomStatus, eventType) {
     || domain.settlement.hasStandaloneSettlementCounts(state);
   const funding = eventType && !result.isStandaloneSettlement && !room.settlement?.standalone?.enabled
     ? settlementFunding(room, domain) : null;
+  const amountsProvisional = Boolean(funding && !funding.approvalCurrent);
   const expenses = numberOf(transfers.drivers, row => !row.ready);
   const collections = numberOf(transfers.collections, row => row.known && row.remaining !== 0);
   const payments = numberOf(transfers.drivers, row => row.known && row.remaining !== 0);
@@ -46,20 +47,30 @@ function settlementWork(room, domain, roomStatus, eventType) {
     ? '未受領の部費 ' + funding.remaining.toLocaleString('ja-JP') + '円'
     : '';
   const details = [checkRecords && '受け渡し記録に未確認あり', collections && `未集金・返金 ${collections}人`, remainingFunds, payments && `運転手との精算が残り ${payments}台`].filter(Boolean);
-  return { active, next, details, overviewStatus };
+  const tasks = [
+    next,
+    collections > 0 && settlement(amountsProvisional ? '集金予定額を見る' : '集金・返金を記録する', amountsProvisional ? '費用の確認後に集金を記録できます' : `集金・返金が残り ${collections}人`, 'settlement-collection'),
+    remainingFunds && settlement(funding.requestCurrent ? '部費の受け取りを記録する' : '部費を確認する',
+      remainingFunds, 'settlement-funding'),
+    payments > 0 && settlement(amountsProvisional ? '支払い予定額を見る' : 'ドライバーへの支払いを記録する', amountsProvisional ? '費用の確認後に支払いを記録できます' : `運転手への精算が残り ${payments}台`, 'settlement-payout'),
+  ].filter(Boolean).map(task => task.sectionId === 'settlement-funding' && remainingFunds
+    ? { ...task, amountStatus: remainingFunds } : task);
+  const uniqueTasks = tasks.filter((task, index) => tasks.findIndex(item => item.sectionId === task.sectionId) === index);
+  return { active, next, details, overviewStatus, tasks: uniqueTasks };
 }
 
 export function getProjectProgress({ room, domain, eventType, roomStatus, announcementState, now = Date.now() }) {
   if (!room || roomStatus?.hasLoadedRoom === false) return null;
 
   const application = domain.applicants.validApplicationSync(room.meta?.applicationSync) ? room.meta.applicationSync : null;
+  const importedApplicantCount = application ? 0 : entries(room.meta?.importedApplicants).length;
   const participants = entries(room.participants).length;
   const savingRoster = Boolean(roomStatus?.pendingParticipantConfirmation);
   const confirmed = !savingRoster && room.meta?.participantSelectionConfirmed === true;
-  const manualRoster = !application && participants > 0;
+  const manualRoster = !application && !importedApplicantCount && participants > 0;
   const ready = confirmed || manualRoster;
   const applicationUrl = parseApplicationFormUrl(application?.formUrl);
-  const count = application?.responseCount;
+  const count = application?.responseCount ?? (importedApplicantCount || null);
   const hasResponseCount = count != null && count !== '' && Number.isSafeInteger(Number(count)) && Number(count) >= 0;
   const applicants = hasResponseCount ? `応募 ${count}件` : '応募件数を未取得';
   const deadline = [application?.deadline, room.meta?.applicationDeadline].find(value => typeof value === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value));
@@ -69,8 +80,8 @@ export function getProjectProgress({ room, domain, eventType, roomStatus, announ
   const form = action('application-form', application ? '応募フォームを確認する' : '応募フォームを作る',
     applicationUrl ? '応募リンクを発行済み' : application ? '応募リンクを確認できません' : manualRoster ? '回答表などから参加者を登録済み' : '応募フォーム未作成');
   const selection = action('participants', ready ? '参加者を確認する' : '応募者を確認して参加者を決める',
-    savingRoster ? '参加者を共有保存中' : confirmed ? `確定 ${participants}人` : manualRoster ? `登録 ${participants}人` : application ? `${applicants} · 参加者は未確定` : '参加者は未登録');
-  const canAnnounce = Boolean(confirmed && application && participants > 0);
+    savingRoster ? '参加者を共有保存中' : confirmed ? `確定 ${participants}人` : manualRoster ? `登録 ${participants}人` : application || importedApplicantCount ? `${applicants} · 参加者は未確定` : '参加者は未登録');
+  const canAnnounce = !savingRoster && ready && participants > 0;
   const announcement = canAnnounce ? action('participants',
     announcementState === 'stale' ? '最新の名簿で発表文を作り直す' : announcementState ? '発表文を編集・コピー' : '発表文を作る',
     announcementState === 'stale' ? '下書きの作成後に名簿や企画情報が変わりました。' : announcementState === 'copied' ? 'この端末でコピー済み · 投稿は未確認' : '確定した名簿を使って、らくらく連絡網に載せる文面を作れます。',
@@ -78,16 +89,16 @@ export function getProjectProgress({ room, domain, eventType, roomStatus, announ
   const car = assignment(room, domain, 'car', '車割', participants, ready);
   const team = eventType === 'hike' ? assignment(room, domain, 'team', '班割', participants, ready) : null;
   const prepared = car.done && (!team || team.done);
-  const { active, next: settlement, details, overviewStatus } = settlementWork(room, domain, roomStatus, eventType);
+  const { active, next: settlement, details, overviewStatus, tasks: settlementTasks } = settlementWork(room, domain, roomStatus, eventType);
   const groups = [
-    { title: '募集', status: application && deadlinePassed ? '締切日経過' : form.status, tasks: [form] },
-    { title: '確定・発表', upcoming: !ready && !savingRoster && !deadlinePassed, status: [!ready && !savingRoster ? '参加者は未確定' : selection.status, canAnnounce && announcementState === 'stale' && '発表文の更新が必要', canAnnounce && announcementState === 'copied' && '発表文コピー済み'].filter(Boolean).join(' · '), tasks: [selection, ...(announcement ? [announcement] : [])] },
-    { title: '当日準備', upcoming: !ready, status: !ready ? (eventType === 'hike' ? '車割・班割・書類' : '車割') : prepared ? team ? '車割・班割済み · 書類は要確認' : '車割済み' : '割り当てが残っています', tasks: [car, ...(team ? [
+    { title: '参加者を募る', status: application && deadlinePassed ? '締切日経過' : form.status, tasks: [form] },
+    { title: '参加者を決めて発表', upcoming: !ready && !savingRoster && !deadlinePassed, status: [!ready && !savingRoster ? '参加者は未確定' : selection.status, canAnnounce && announcementState === 'stale' && '発表文の更新が必要', canAnnounce && announcementState === 'copied' && '発表文コピー済み'].filter(Boolean).join(' · '), tasks: [selection, ...(announcement ? [announcement] : [])] },
+    { title: '開催前の準備', upcoming: !ready, status: !ready ? (eventType === 'hike' ? '車割・班割・書類' : '車割') : prepared ? team ? '車割・班割済み · 書類は要確認' : '車割済み' : '割り当てが残っています', tasks: [car, ...(team ? [
       team,
       action('mountain-plan', '登山計画書を作る・確認する', '作成状況は未確認'),
       action('submission-documents', '学務担当への引き継ぎを作る', '引き渡し状況は未確認'),
     ] : [])] },
-    { title: '集金・精算', upcoming: !ready && !active, status: ready || active ? overviewStatus : '車の費用入力から', tasks: [settlement] },
+    { title: '集金と支払い', upcoming: !ready && !active, status: ready || active ? overviewStatus : '車の費用入力から', tasks: [settlement] },
   ];
 
   let phase = 0;
@@ -102,6 +113,13 @@ export function getProjectProgress({ room, domain, eventType, roomStatus, announ
     headline = '参加者を保存しています';
     focusSummary = '';
     summary = selection.status;
+  } else if (!ready && importedApplicantCount) {
+    phase = 1;
+    next = selection;
+    headline = '応募者を取り込みました';
+    focusSummary = applicants;
+    summary = selection.status;
+    explanation = '参加者はまだ確定していません。';
   } else if (!ready && application && deadlinePassed) {
     phase = 1;
     next = selection;
@@ -133,5 +151,6 @@ export function getProjectProgress({ room, domain, eventType, roomStatus, announ
     focusSummary = summary;
   }
 
-  return { groups, phase, next, headline, summary, focusSummary, explanation, deadline, applicationUrl, linked: Boolean(application), canAnnounce, hasReadyRoster: ready, details: phase === 3 ? details : [] };
+  const attentionTasks = phase === 3 ? settlementTasks : [next, ...(phase === 2 && team && !team.done && !car.done ? [team] : [])];
+  return { attentionTasks, groups, phase, next, headline, summary, focusSummary, explanation, deadline, applicationUrl, linked: Boolean(application), canAnnounce, hasReadyRoster: ready, details: phase === 3 ? details : [] };
 }

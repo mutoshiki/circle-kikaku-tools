@@ -8,34 +8,39 @@ import { createRoomSync } from '../../src/sync/room-sync.js';
 import { createApplicantSync } from '../../src/sync/applicant-sync.js';
 import { createFirebaseTransport } from '../../src/sync/firebase-transport.js';
 import { memoryStorage } from '../helpers/fixture-transport.mjs';
-import { fixture, createReference, plain } from '../reference.mjs';
+import { fixture, createReference, plain, semanticRoom } from '../reference.mjs';
 import { createTemplateWorkspace } from '../../src/services/project-workspace.js';
 import { createProjectDomain } from '../../src/services/project-domain.js';
 import { prepareApplicationFormContext } from '../../src/services/application-form-link.js';
 
 const projectId = 'demo-circle-react';
 const config = { apiKey: 'demo-api-key', projectId, databaseURL: `https://${projectId}-default-rtdb.firebaseio.com` };
-const emulator = { host: '127.0.0.1', authPort: 9098, databasePort: 9008 };
+const emulator = {
+  host: '127.0.0.1',
+  authPort: Number(new URL(`http://${process.env.FIREBASE_AUTH_EMULATOR_HOST || '127.0.0.1:9098'}`).port),
+  databasePort: Number(new URL(process.env.SANPO_TEST_FIREBASE_DATABASE_URL || 'http://127.0.0.1:9008').port),
+};
+const databaseOrigin = `http://${emulator.host}:${emulator.databasePort}`;
 async function seed(roomId, value) {
-  const response = await fetch(`http://127.0.0.1:9008/rooms/${roomId}.json?ns=${projectId}-default-rtdb`, { method: 'PUT', headers: { Authorization: 'Bearer owner', 'Content-Type': 'application/json' }, body: JSON.stringify(value) });
+  const response = await fetch(`${databaseOrigin}/rooms/${roomId}.json?ns=${projectId}-default-rtdb`, { method: 'PUT', headers: { Authorization: 'Bearer owner', 'Content-Type': 'application/json' }, body: JSON.stringify(value) });
   assert.equal(response.status, 200, await response.text());
 }
 async function seedPath(path, value) {
-  const response = await fetch(`http://127.0.0.1:9008/${path}.json?ns=${projectId}-default-rtdb`, { method: 'PUT', headers: { Authorization: 'Bearer owner', 'Content-Type': 'application/json' }, body: JSON.stringify(value) });
+  const response = await fetch(`${databaseOrigin}/${path}.json?ns=${projectId}-default-rtdb`, { method: 'PUT', headers: { Authorization: 'Bearer owner', 'Content-Type': 'application/json' }, body: JSON.stringify(value) });
   assert.equal(response.status, 200, await response.text());
 }
 async function read(roomId) {
-  const response = await fetch(`http://127.0.0.1:9008/rooms/${roomId}.json?ns=${projectId}-default-rtdb`, { headers: { Authorization: 'Bearer owner' } });
+  const response = await fetch(`${databaseOrigin}/rooms/${roomId}.json?ns=${projectId}-default-rtdb`, { headers: { Authorization: 'Bearer owner' } });
   assert.equal(response.status, 200);
   return response.json();
 }
 async function readPath(path) {
-  const response = await fetch(`http://127.0.0.1:9008/${path}.json?ns=${projectId}-default-rtdb`, { headers: { Authorization: 'Bearer owner' } });
+  const response = await fetch(`${databaseOrigin}/${path}.json?ns=${projectId}-default-rtdb`, { headers: { Authorization: 'Bearer owner' } });
   assert.equal(response.status, 200);
   return response.json();
 }
 async function readWorkspace(roomId) {
-  const response = await fetch(`http://127.0.0.1:9008/projectWorkspacesV1/${roomId}.json?ns=${projectId}-default-rtdb`, { headers: { Authorization: 'Bearer owner' } });
+  const response = await fetch(`${databaseOrigin}/projectWorkspacesV1/${roomId}.json?ns=${projectId}-default-rtdb`, { headers: { Authorization: 'Bearer owner' } });
   assert.equal(response.status, 200);
   return response.json();
 }
@@ -201,7 +206,7 @@ test('real SDK + Auth/RTDB Emulator: protocol v2 job must match its one-time pro
   await seed(roomId, original);
   const requestedAt = Date.now();
   await seedPath('formMakerV1/status', { accepting: true, state: 'ready', dailyCount: 0, dailyLimit: 16, updatedAt: requestedAt, errorCode: '', acceptanceMode: 'open' });
-  const authResponse = await fetch('http://127.0.0.1:9098/identitytoolkit.googleapis.com/v1/accounts:signUp?key=demo-api-key', {
+  const authResponse = await fetch(`http://${emulator.host}:${emulator.authPort}/identitytoolkit.googleapis.com/v1/accounts:signUp?key=demo-api-key`, {
     method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ returnSecureToken: true }),
   });
   assert.equal(authResponse.status, 200, await authResponse.clone().text());
@@ -210,7 +215,7 @@ test('real SDK + Auth/RTDB Emulator: protocol v2 job must match its one-time pro
   const targetRoomCapabilityHash = 'b'.repeat(64);
   const handoffTokenHash = 'c'.repeat(64);
   const reservation = { schemaVersion: 1, jobId, tokenHash: targetRoomCapabilityHash, state: 'pending', requestedAt, expiresAt: requestedAt + 60 * 60 * 1000 };
-  const root = `http://127.0.0.1:9008`;
+  const root = databaseOrigin;
   const ns = `ns=${projectId}-default-rtdb`;
   const auth = `auth=${encodeURIComponent(idToken)}`;
   const put = async (path, value) => fetch(`${root}/${path}.json?${ns}&${auth}`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(value) });
@@ -719,6 +724,301 @@ test('shared funding approval, request and corrected receipt use independent cur
     assert.deepEqual(view(second).receiptHistory.map(receipt => receipt.amount), [0, amount]);
   } finally {
     await Promise.all([first.dispose(), second.dispose()]);
+    await seed(roomId, null);
+  }
+});
+
+test('external applicants, guarded selection and car assignments are shared over RTDB', { timeout: 30000 }, async () => {
+  const roomId = 'IMPORTEDAPPLICANTSEMULATOR';
+  await seed(roomId, createRoomStore().getSnapshot());
+  const clients = [];
+  try {
+    const first = await client(roomId, 'imported-applicants-a');
+    clients.push(first);
+    const second = await client(roomId, 'imported-applicants-b');
+    clients.push(second);
+    const importedCount = room => Object.keys(room.meta?.importedApplicants || {}).length;
+    const waitForRoom = (device, predicate) => observe(device.sync, () => predicate(device.store.getSnapshot()));
+    first.store.command('importApplicants', { people: [
+      { name: '架空 運転手', driver: true },
+      { name: '架空 同乗者' },
+    ] });
+    await first.sync.flush();
+    await waitForRoom(second, room => importedCount(room) === 2);
+    const beforeAddition = first.store.getSnapshot();
+    assert.equal(Object.keys(beforeAddition.participants).length, 0);
+    assert.equal(beforeAddition.meta.applicationSync, undefined);
+    const candidates = room => lotteryCandidates(room, first.store.domain.applicants);
+    const vehicles = room => Object.fromEntries(candidates(room).filter(person => person.vehicle)
+      .map(person => [person.key, { enabled: true, capacity: 3 }]));
+    const stale = { conditionsKey: lotteryConditionsKey(beforeAddition),
+      selectedKeys: candidates(beforeAddition).map(person => person.key), vehicles: vehicles(beforeAddition) };
+
+    second.store.command('importApplicants', { people: [{ name: '架空 追加応募者' }] });
+    await second.sync.flush();
+    await waitForRoom(first, room => importedCount(room) === 3);
+    assert.throws(() => first.store.command('confirmLottery', stale), /条件が変わりました/);
+    assert.equal(Object.keys((await read(roomId)).participants || {}).length, 0);
+
+    const fresh = first.store.getSnapshot();
+    first.store.command('confirmLottery', { conditionsKey: lotteryConditionsKey(fresh),
+      selectedKeys: candidates(fresh).map(person => person.key), vehicles: vehicles(fresh) });
+    await first.sync.flush();
+    await waitForRoom(second, room => room.meta?.participantSelectionConfirmed === true);
+    assert.equal(Object.keys(second.store.getSnapshot().participants).length, 3);
+    first.store.command('randomize', { type: 'car' });
+    await first.sync.flush();
+    await waitForRoom(second, room => second.store.domain.canonical.projectAllocation(room, 'car').waiting.length === 0);
+    const saved = await read(roomId);
+    assert.equal(importedCount(saved), 3);
+    assert.equal(saved.meta.applicationSync, undefined);
+    assert.equal(second.store.domain.canonical.projectAllocation(second.store.getSnapshot(), 'car').cars.length, 1);
+    assert.equal(second.store.domain.canonical.projectAllocation(second.store.getSnapshot(), 'car').cars[0].members.length, 2);
+  } finally {
+    await Promise.all(clients.map(device => device.dispose()));
+    await seed(roomId, null);
+  }
+});
+
+test('RTDB rejects an in-flight lottery confirmation if another client imports an applicant', { timeout: 30000 }, async () => {
+  const roomId = 'IMPORTEDLOTTERYRACE';
+  const initial = createRoomStore();
+  initial.command('importApplicants', { people: [{ name: '架空 花子' }, { name: '架空 太郎' }] });
+  await seed(roomId, initial.getSnapshot());
+  const transport = await createFirebaseTransport({ config, roomId, emulator });
+  const store = createRoomStore({ clock: transport.clock, clientId: 'imported-lottery-held' });
+  let release;
+  let notifyTransactionStarted;
+  const gate = new Promise(resolve => { release = resolve; });
+  const transactionStarted = new Promise(resolve => { notifyTransactionStarted = resolve; });
+  const sync = createRoomSync({
+    store, storage: memoryStorage(), clock: transport.clock, clientId: 'imported-lottery-held', legacyLoadWrites: false,
+    transport: { ...transport, async transaction(updater) {
+      notifyTransactionStarted();
+      await gate;
+      return transport.transaction(updater);
+    } },
+  });
+  let second;
+  try {
+    sync.start();
+    await observe(sync, status => status.kind === 'connected');
+    second = await client(roomId, 'imported-lottery-peer');
+    const room = store.getSnapshot();
+    const intent = store.command('confirmLottery', {
+      conditionsKey: lotteryConditionsKey(room),
+      selectedKeys: lotteryCandidates(room, store.domain.applicants).map(person => person.key),
+      vehicles: {},
+    });
+    const result = sync.waitForIntent(intent.sequence);
+    const flush = sync.flush();
+    await transactionStarted;
+    second.store.command('importApplicants', { people: [{ name: '架空 追加応募者' }] });
+    await second.sync.flush();
+    release();
+    await flush;
+    assert.equal(await result, false);
+    const saved = await read(roomId);
+    assert.equal(Object.keys(saved.meta.importedApplicants).length, 3);
+    assert.equal(saved.meta.participantSelectionConfirmed, false);
+    assert.equal(Object.keys(saved.participants || {}).length, 0);
+  } finally {
+    release();
+    sync.dispose();
+    await transport.dispose();
+    await second?.dispose();
+    await seed(roomId, null);
+  }
+});
+
+for (const route of ['lottery', 'direct roster']) {
+  test(`RTDB preserves a ${route} saved before a delayed external import`, { timeout: 30000 }, async () => {
+    const roomId = route === 'lottery' ? 'LATEIMPORTLOTTERY' : 'LATEIMPORTDIRECT';
+    const people = [{ name: '架空 花子' }, { name: '架空 太郎' }];
+    const initial = createRoomStore();
+    if (route === 'lottery') initial.command('importApplicants', { people });
+    await seed(roomId, initial.getSnapshot());
+    let release;
+    let notifyTransactionStarted;
+    const gate = new Promise(resolve => { release = resolve; });
+    const transactionStarted = new Promise(resolve => { notifyTransactionStarted = resolve; });
+    const transport = await createFirebaseTransport({ config, roomId, emulator });
+    const store = createRoomStore({ clock: transport.clock, clientId: 'late-import' });
+    const storage = memoryStorage();
+    const sync = createRoomSync({
+      store, storage, clock: transport.clock, clientId: 'late-import', legacyLoadWrites: false,
+      transport: { ...transport, async transaction(updater) {
+        notifyTransactionStarted();
+        await gate;
+        return transport.transaction(updater);
+      } },
+    });
+    let peer;
+    try {
+      sync.start();
+      await observe(sync, state => state.hasLoadedRoom);
+      peer = await client(roomId, 'save-roster-first');
+      store.command('importApplicants', { people: [{ name: '架空 遅れて届いた応募者' }] });
+      const flush = sync.flush();
+      await transactionStarted;
+
+      if (route === 'lottery') {
+        const room = peer.store.getSnapshot();
+        peer.store.command('confirmLottery', {
+          conditionsKey: lotteryConditionsKey(room),
+          selectedKeys: lotteryCandidates(room, peer.store.domain.applicants).map(person => person.key),
+          vehicles: {},
+        });
+      } else {
+        peer.store.command('addParticipants', { people });
+      }
+      await peer.sync.flush();
+      const savedRoster = await read(roomId);
+      assert.equal(Object.keys(savedRoster.participants).length, 2);
+      assert.equal(savedRoster.meta?.participantSelectionConfirmed === true, route === 'lottery');
+      await observe(store, room => Object.keys(room.participants || {}).length === 2);
+      assert.deepEqual(store.getSnapshot().meta.importedApplicants, savedRoster.meta?.importedApplicants);
+
+      release();
+      await flush;
+      assert.deepEqual(await read(roomId), savedRoster);
+      assert.deepEqual(store.getSnapshot().participants, peer.store.getSnapshot().participants);
+      assert.deepEqual(store.getSnapshot().meta, peer.store.getSnapshot().meta);
+      assert.equal(storage.read('outbox', null), null);
+      assert.match(sync.getSnapshot().rejectedUpdate, /応募者の取り込みを共有できませんでした/);
+    } finally {
+      release();
+      sync.dispose();
+      await transport.dispose();
+      await peer?.dispose();
+      await seed(roomId, null);
+    }
+  });
+}
+
+test('a room saved by the legacy app survives React and legacy edits over RTDB', { timeout: 30000 }, async () => {
+  const roomId = 'LEGACYSAVEROUNDTRIP';
+  const legacy = createReference();
+  await seed(roomId, null);
+  const legacyRoom = plain(legacy.migrateAppData(fixture));
+  const legacyTransport = await createFirebaseTransport({ config, roomId, emulator });
+  let react;
+  try {
+    const created = await legacyTransport.transaction(current => current === null ? legacyRoom : undefined);
+    assert.equal(created.committed, true);
+    const legacyExpected = plain(legacy.migrateAppData(await read(roomId)));
+    react = await client(roomId, 'react-legacy-reader', { legacyLoadWrites: true });
+    const opened = react.store.getSnapshot();
+    assert.deepEqual(semanticRoom(opened.participants), semanticRoom(legacyExpected.participants));
+    assert.deepEqual(semanticRoom(opened.allocations), semanticRoom(legacyExpected.allocations));
+    assert.deepEqual(opened.settlement, legacyExpected.settlement);
+    const id = Object.keys(opened.participants)[0];
+    react.store.command('editParticipant', { id, changes: { memo: 'Reactから保存したメモ' } });
+    await react.sync.flush();
+
+    const saved = await read(roomId);
+    assert.equal(saved.schemaVersion, 6);
+    const legacyView = plain(legacy.migrateAppData(saved));
+    assert.equal(legacyView.participants[id].memo, 'Reactから保存したメモ');
+    assert.deepEqual(semanticRoom(legacyView.allocations), semanticRoom(legacyExpected.allocations));
+    assert.deepEqual(legacyView.settlement, legacyExpected.settlement);
+    assert.deepEqual(legacyView.meta.applicationSync, legacyExpected.meta.applicationSync);
+    assert.equal(legacyView.meta.importedApplicants, undefined);
+    assert.equal(legacyView.meta.participantSelectionConfirmed, legacyExpected.meta.participantSelectionConfirmed);
+
+    const edited = { ...legacyView, roomName: '旧版から企画名を更新' };
+    const patch = legacy.buildEntityPatch(legacyView, edited);
+    const result = await legacyTransport.transaction(current => legacy.applyVersionedEntityPatch(
+      current, legacyView, edited, patch, 1, 'op_legacy_v4_roundtrip', legacyTransport.clock.now(),
+    ));
+    assert.equal(result.committed, true);
+    await observe(react.sync, () => react.store.getSnapshot().roomName === edited.roomName);
+    await react.sync.flush();
+    const reopened = react.store.getSnapshot();
+    assert.deepEqual(reopened.participants, legacyView.participants);
+    assert.deepEqual(semanticRoom(reopened.allocations), semanticRoom(legacyExpected.allocations));
+    assert.deepEqual(reopened.settlement, legacyExpected.settlement);
+    assert.deepEqual(reopened.meta.applicationSync, legacyExpected.meta.applicationSync);
+    assert.equal((await read(roomId)).roomName, edited.roomName);
+  } finally {
+    await react?.dispose();
+    await legacyTransport.dispose();
+    await seed(roomId, null);
+  }
+});
+
+test('schema 4 without resetGeneration can be opened, migrated, and edited over RTDB', { timeout: 30000 }, async () => {
+  const roomId = 'SCHEMA4WITHOUTRESET';
+  await seed(roomId, fixture);
+  const raw = await read(roomId);
+  assert.equal(raw.schemaVersion, 4);
+  assert.equal(Object.hasOwn(raw, 'resetGeneration'), false);
+  const expected = plain(createReference().migrateAppData(raw));
+  let react;
+  let reopened;
+  try {
+    react = await client(roomId, 'schema4-migration', { legacyLoadWrites: true });
+    assert.equal(react.sync.getSnapshot().kind, 'connected', react.sync.getSnapshot().error);
+    const upgraded = await read(roomId);
+    assert.equal(upgraded.schemaVersion, 6);
+    assert.equal(upgraded.resetGeneration, 0);
+    const opened = react.store.getSnapshot();
+    assert.deepEqual(semanticRoom(opened.participants), semanticRoom(expected.participants));
+    assert.deepEqual(semanticRoom(opened.allocations), semanticRoom(expected.allocations));
+    assert.deepEqual(opened.settlement, expected.settlement);
+    assert.deepEqual(upgraded.meta.applicationSync, raw.meta.applicationSync);
+
+    const participantId = Object.keys(opened.participants)[0];
+    react.store.command('editParticipant', { id: participantId, changes: { memo: '移行後に保存したメモ' } });
+    await react.sync.flush();
+    reopened = await client(roomId, 'schema4-reopened');
+    const saved = reopened.store.getSnapshot();
+    assert.equal(saved.participants[participantId].memo, '移行後に保存したメモ');
+    assert.deepEqual(semanticRoom(saved.allocations), semanticRoom(expected.allocations));
+    assert.deepEqual(saved.settlement, expected.settlement);
+    assert.deepEqual(saved.meta.applicationSync, raw.meta.applicationSync);
+  } finally {
+    await reopened?.dispose();
+    await react?.dispose();
+    await seed(roomId, null);
+  }
+});
+
+test('schema 4 migration requires authentication and preserves room and tombstone protections', { timeout: 30000 }, async () => {
+  const roomId = 'SCHEMA4RULESPROTECTION';
+  const deletedId = 'deleted-participant';
+  const tombstones = { [deletedId]: { deletedAt: 1000 } };
+  await seed(roomId, { ...fixture, participantTombstones: tombstones });
+  const transport = await createFirebaseTransport({ config, roomId, emulator });
+  try {
+    const canonical = plain(createReference().migrateAppData(fixture));
+    const anonymous = await fetch(`${databaseOrigin}/rooms/${roomId}.json?ns=${projectId}-default-rtdb`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ ...canonical, participantTombstones: tombstones }),
+    });
+    assert.equal(anonymous.status, 401);
+    await assert.rejects(transport.transaction(() => ({ ...canonical, resetGeneration: 1 })), /permission_denied/i);
+    assert.equal((await read(roomId)).schemaVersion, 4);
+    assert.deepEqual((await read(roomId)).participantTombstones, tombstones);
+
+    const migrated = await transport.transaction(() => ({ ...canonical, participantTombstones: tombstones }));
+    assert.equal(migrated.committed, true);
+    await assert.rejects(transport.update({ schemaVersion: 4 }), /permission_denied/i);
+    await assert.rejects(transport.update({ resetGeneration: null }), /permission_denied/i);
+    await assert.rejects(transport.update({ resetGeneration: '1', participantTombstones: null }), /permission_denied/i);
+    await assert.rejects(transport.update({ participantTombstones: null }), /permission_denied/i);
+    await assert.rejects(transport.update({
+      [`participants/${deletedId}`]: { id: deletedId, name: '架空 削除済み', updatedAt: 2000 },
+    }), /permission_denied/i);
+    assert.deepEqual((await read(roomId)).participantTombstones, tombstones);
+
+    await transport.update({ resetGeneration: 1, participantTombstones: null });
+    const reset = await read(roomId);
+    assert.equal(reset.resetGeneration, 1);
+    assert.equal(reset.participantTombstones, undefined);
+  } finally {
+    await transport.dispose();
     await seed(roomId, null);
   }
 });

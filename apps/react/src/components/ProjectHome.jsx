@@ -3,13 +3,17 @@ import { Button, Column, Grid } from '@carbon/react';
 import { ArrowRight, CheckmarkFilled, Copy } from '@carbon/icons-react';
 import InitialEmptyState from './InitialEmptyState.jsx';
 import { PROJECT_EVENT_TYPES } from '../services/project-entry.js';
+import { TOOL_REGISTRY } from '../services/project-workspace.js';
 import { createProjectDomain } from '../services/project-domain.js';
 import { getProjectProgress } from '../services/project-progress.js';
 import './project-home.scss';
 
+const commonToolIds = ['application-form', 'participants', 'car'];
+const hikeToolIds = ['team', 'mountain-plan', 'submission-documents'];
+
 const dateText = value => String(value).replace(/^(\d{4})-(\d{2})-(\d{2})$/, (_, year, month, day) => `${year}年${Number(month)}月${Number(day)}日`);
 
-export default function ProjectHome({ runtime, room, roomStatus, eventType, onOpenTool, onImportParticipants, onCopyApplicationLink }) {
+export default function ProjectHome({ runtime, room, roomStatus, eventType, onOpenTool, onImportParticipants, onCopyApplicationLink, onOpenAnnouncement }) {
   const domain = runtime.store.domain;
   const [draft, setDraft] = useState(() => runtime.storage.read('announcementDraft'));
   useEffect(() => {
@@ -33,11 +37,11 @@ export default function ProjectHome({ runtime, room, roomStatus, eventType, onOp
   }, [room, roomStatus, domain, eventType, draft]);
   if (!progress) return <InitialEmptyState headingId="project-home-load-heading" roomStatus={roomStatus} />;
 
-  const { groups, phase, next, headline, summary, explanation, deadline, details } = progress;
+  const { attentionTasks, groups, phase, next, headline, explanation, deadline } = progress;
   const eventDate = room.meta?.eventDate || room.meta?.applicationSync?.eventDate || room.eventDate;
-  const typeLabel = PROJECT_EVENT_TYPES[eventType] || '種別未設定';
+  const toolIds = [...commonToolIds, ...(eventType === 'hike' ? hikeToolIds : []), 'settlement'];
+  const tools = toolIds.map(id => TOOL_REGISTRY.find(tool => tool.id === id));
   const canImport = Boolean(PROJECT_EVENT_TYPES[eventType]) && !progress.linked && phase === 0 && Boolean(onImportParticipants);
-  const otherBalances = details.filter(detail => detail !== summary && detail !== headline);
 
   const openTask = task => {
     if (task.kind === 'copy' && onCopyApplicationLink) onCopyApplicationLink();
@@ -51,39 +55,51 @@ export default function ProjectHome({ runtime, room, roomStatus, eventType, onOp
     <Column sm={4} md={8} lg={16}>
       <div className="project-home__body">
         <header className="project-home__header">
-          <h1 id="project-home-heading" tabIndex={-1}>{room.roomName || '企画名未設定'}</h1>
-          <dl className="project-home__metadata">
-            <div><dt className="cds--visually-hidden">企画の種類</dt><dd>{typeLabel}</dd></div>
+          <h1 id="project-home-heading" tabIndex={-1}>企画ホーム</h1>
+          {(eventDate || deadline) && <dl className="project-home__metadata">
             {eventDate && <div><dt>開催日</dt><dd>{dateText(eventDate)}</dd></div>}
             {deadline && <div><dt>応募締切</dt><dd>{dateText(deadline)}</dd></div>}
-          </dl>
+          </dl>}
         </header>
 
-        <section className="project-home__focus" aria-label="今やること">
-          <p className="project-home__phase">{next.done ? <><CheckmarkFilled aria-hidden="true" /> 作業状況</> : '今やること'}</p>
-          <h2>{headline}</h2>
-          {progress.focusSummary && <p className="project-home__summary">{progress.focusSummary}</p>}
-          {explanation && <p>{explanation}</p>}
-          {otherBalances.length > 0 && <ul className="project-home__balances">{otherBalances.map(detail => <li key={detail}>{detail}</li>)}</ul>}
-          {!next.done && renderTask(next, 'primary')}
+        <section className="project-home__progress" aria-label="企画の進み具合">
+          <ol>
+            {groups.map(({ title }, index) => <li key={title} aria-current={index === phase && !next.done ? 'step' : undefined}>{title}</li>)}
+          </ol>
+        </section>
+
+        <section className="project-home__focus" aria-labelledby="project-home-attention-heading">
+          <h2 id="project-home-attention-heading">今できる作業</h2>
+          {next.done ? <p className="project-home__complete"><CheckmarkFilled aria-hidden="true" /> 精算が完了しました</p>
+            : phase === 3 ? <ul className="project-home__attention-list">
+              {attentionTasks.map(task => <li key={task.sectionId || task.label}>
+                <p>{task.amountStatus ? (task.status.includes('受け取り待ち') ? `部費の受け取り待ち（${task.amountStatus.replace("未受領の部費 ", "")}）` : task.amountStatus) : task.status}</p>
+                {renderTask(task)}
+              </li>)}
+            </ul>
+            : <>
+              {(phase !== 0 || progress.linked) && <p className="project-home__summary">{headline}</p>}
+              {progress.focusSummary && <p>{progress.focusSummary}</p>}
+              {explanation && <p>{explanation}</p>}
+              {attentionTasks.map((task, index) => <div key={task.tool}>
+                {index > 0 && <p>{task.status}</p>}
+                {renderTask(task, index === 0 ? 'primary' : 'ghost')}
+              </div>)}
+            </>}
+          {phase === 2 && progress.canAnnounce && onOpenAnnouncement && <Button className="project-home__action" kind="ghost" size="lg" renderIcon={ArrowRight} onClick={onOpenAnnouncement}>発表文を作る</Button>}
           {canImport && <div className="project-home__alternate">
-            <p>別のフォームで募集済みの場合</p>
-            <Button className="project-home__action" kind="ghost" size="lg" renderIcon={ArrowRight} onClick={onImportParticipants}>回答表から名前を貼り付ける</Button>
+            <Button className="project-home__action" kind="ghost" size="lg" renderIcon={ArrowRight} onClick={onImportParticipants}>既に別のGoogleフォームで募集した場合はこちら</Button>
           </div>}
         </section>
 
-        <section className="project-home__progress" aria-labelledby="project-home-progress-heading">
-          <h2 id="project-home-progress-heading">企画の進み具合</h2>
-          <ol>
-            {groups.map(({ title, status, upcoming }, index) => <li key={title} data-upcoming={upcoming || undefined} aria-current={index === phase && !next.done ? 'step' : undefined}>
-              <div className="project-home__step-title">
-                <strong>{title}</strong>
-                {index === phase && !next.done && <span aria-hidden="true">現在</span>}
-              </div>
-              <span className="project-home__step-status">{status}</span>
-            </li>)}
-          </ol>
-
+        <section className="project-home__tools" aria-labelledby="project-home-tools-heading">
+          <h2 id="project-home-tools-heading">機能</h2>
+          <ul>
+            {tools.map(tool => <li key={tool.id}><Button kind="ghost" size="lg" renderIcon={ArrowRight}
+              onClick={() => onOpenTool(tool.id, {})}>{tool.id === 'submission-documents' ? '学務の引き継ぎ' : tool.label}</Button></li>)}
+            {phase !== 2 && onOpenAnnouncement && progress.canAnnounce && <li><Button kind="ghost" size="lg" renderIcon={ArrowRight}
+              onClick={onOpenAnnouncement}>発表文を作る</Button></li>}
+          </ul>
         </section>
       </div>
     </Column>

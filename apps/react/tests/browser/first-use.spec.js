@@ -8,20 +8,14 @@ const starts = [
 
 for (const flow of starts) {
   test(`${flow.label} opens the matching creation path without requiring unrelated setup`, async ({ page }) => {
-    await page.goto('/');
-    await page.getByRole('button', { name: '目的から始める' }).click();
-    const action = page.getByRole('link', { name: flow.label, exact: true });
-    await expect(action).toHaveAttribute('target', '_blank');
-    const href = await action.getAttribute('href');
-    expect(new URL(href, page.url()).searchParams.get('start')).toBe(flow.start);
-    await page.goto(href);
+    await page.goto('/?screen=create&start=' + flow.start);
     await expect(page.getByRole('heading', { name: flow.label, exact: true })).toBeVisible();
     await expect(page.getByRole('button', { name: '使うタブを変更' })).toHaveCount(0);
     if (flow.start === 'application') await page.locator('label[for="project-type-outing"]').click();
     if (flow.start !== 'settlement') await page.getByRole('textbox', { name: '企画名（任意）' }).fill(`初回導線 ${flow.start}`);
     await page.getByRole('button', { name: flow.submit, exact: true }).click();
     if (flow.start === 'application') {
-      await expect(page.getByRole('link', { name: '企画ホームへ' })).toBeVisible();
+      await expect(page.getByRole('link', { name: '企画ホームへ', exact: true })).toBeVisible();
     } else {
       await expect(page.getByRole('tab', { name: flow.route === 'seisan' ? '精算' : '参加者', exact: true })).toHaveAttribute('aria-selected', 'true');
     }
@@ -45,15 +39,15 @@ for (const flow of starts) {
   });
 }
 
-test('recent project is listed above creation choices on revisit', async ({ page }) => {
+test('the project list only offers ordinary creation and recently opened projects', async ({ page }) => {
   await page.goto('/?room=FIRST-USE-RECENT&view=participants');
   await expect(page.getByRole('tab', { name: '参加者', exact: true })).toBeVisible();
   await page.goto('/');
-  const recent = page.getByRole('link', { name: /を開く（別タブ）/ }).first();
-  const start = page.getByRole('button', { name: '目的から始める', exact: true });
-  await expect(recent).toHaveAttribute('href', /room=FIRST-USE-RECENT/);
-  expect((await recent.boundingBox()).y).toBeLessThan((await start.boundingBox()).y);
-  await expect(page.getByRole('textbox', { name: '共有された企画リンク' })).toBeHidden();
+  await expect(page.getByRole('link', { name: '新しい企画を作成' })).toBeVisible();
+  await expect(page.getByRole('link', { name: /を開く（別タブ）/ }).first()).toHaveAttribute('href', /room=FIRST-USE-RECENT/);
+  await expect(page.getByText('目的から始める', { exact: true })).toHaveCount(0);
+  await expect(page.getByText('共有リンクから開く', { exact: true })).toHaveCount(0);
+  await expect(page.getByRole('textbox', { name: '共有された企画リンク' })).toHaveCount(0);
 });
 
 test('an existing deep link opens its requested tool without the first-use entry', async ({ page }) => {
@@ -61,22 +55,4 @@ test('an existing deep link opens its requested tool without the first-use entry
   await expect(page.getByRole('tab', { name: '車割', exact: true })).toHaveAttribute('aria-selected', 'true');
   await expect(page.getByRole('link', { name: '応募フォームで募集を始める' })).toHaveCount(0);
   await expect(page.getByRole('heading', { name: '企画一覧', exact: true })).toHaveCount(0);
-});
-
-test('a same-site shared project link opens the selected tool in a separate tab', async ({ page }) => {
-  await page.goto('/');
-  await page.getByRole('button', { name: '共有リンクから開く' }).click();
-  await page.getByRole('textbox', { name: '共有された企画リンク' }).fill(`${new URL(page.url()).origin}/?room=SHARED-LINK-ROOM&view=participants`);
-  const open = page.getByRole('link', { name: '共有された企画リンクを開く', exact: true });
-  await expect(open).toHaveAttribute('target', '_blank');
-  await expect(open).toHaveAttribute('rel', /noopener/);
-  await expect(open).toHaveAttribute('href', /room=SHARED-LINK-ROOM.*view=participants/);
-});
-
-test('a link to a different site cannot be opened as a project', async ({ page }) => {
-  await page.goto('/');
-  await page.getByRole('button', { name: '共有リンクから開く' }).click();
-  await page.getByRole('textbox', { name: '共有された企画リンク' }).fill('https://example.com/?room=SHARED-LINK-ROOM');
-  await expect(page.getByRole('link', { name: '共有された企画リンクを開く', exact: true })).toHaveCount(0);
-  await expect(page.locator('#shared-project-link-error-msg')).toHaveText('このサイトの企画リンクを入力してください。');
 });

@@ -1,5 +1,5 @@
 import ParticipantLottery from './ParticipantLottery.jsx';
-import { participantIsOrganizer } from '../services/participant-lottery.js';
+import { getApplicantSource, participantIsOrganizer } from '../services/participant-lottery.js';
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { Button, ContainedList, ContainedListItem, IconButton, Search, Select, SelectItem, Tag, OverflowMenu, OverflowMenuItem, Modal, InlineNotification } from '@carbon/react';
 import { Add, SettingsAdjust } from '@carbon/icons-react';
@@ -70,7 +70,7 @@ export default function Participants({ runtime, room, onNotice, onOpenCountOnlyS
   }, [participantNavigationRequestId, runtime, editor]);
   const resultSnapshot = useRef({ conditions: '', visibleCount: 0, total: 0 });
   const applicants = runtime.store.domain.applicants;
-  const application = applicants.validApplicationSync(room.meta?.applicationSync) ? room.meta.applicationSync : null;
+  const application = getApplicantSource(room, applicants);
   const publicFormUrl = parseApplicationFormUrl(application?.formUrl);
   const responsesUrl = eventType && !runtime.debugSample ? applicationResponsesUrl(application, runtime.roomId) : '';
   const responsesAction = responsesUrl ? { label: 'Googleフォームの回答を開く', href: responsesUrl } : undefined;
@@ -231,7 +231,7 @@ export default function Participants({ runtime, room, onNotice, onOpenCountOnlyS
       {activeFilters.length > 0 && <div className="participant-filter-summary"><span>絞り込み中: {activeFilters.join('、')}</span><Button kind="ghost" size="sm" onClick={clearFilters}>絞り込みを解除</Button></div>}
       <p className="participant-results-status" role="status" aria-live="polite" aria-atomic="true">{resultAnnouncement}</p>
       {application && responseCount !== null && responseCount > entries.length && <InlineNotification kind="info" lowContrast hideCloseButton title="応募者を読み込んでいます" subtitle={`${responseCount}件の回答があります。名簿への反映を確認してください。`} />}
-      {application && room.meta?.participantSelectionConfirmed === undefined && <InlineNotification kind="warning" lowContrast hideCloseButton title="旧形式の企画では確定状態を判別できません" subtitle="保存済みの参加者を見直し、現在の名簿として確定できます。読み込みだけで参加者・車割・班割・精算は変更されません。" />}
+      {application && room.meta?.participantSelectionConfirmed === undefined && participantCount > 0 && <InlineNotification kind="warning" lowContrast hideCloseButton title="旧形式の企画では確定状態を判別できません" subtitle="保存済みの参加者を見直し、現在の名簿として確定できます。読み込みだけで参加者・車割・班割・精算は変更されません。" />}
       {participantConfirmationPending && <InlineNotification kind="info" lowContrast hideCloseButton title="参加者の確定を保存しています" subtitle="共有保存が完了するまで、確定済みの表示や発表文・学務書類用CSVは利用できません。" />}
       {needsIdentityReview && <InlineNotification kind="warning" lowContrast hideCloseButton title={identityConflicts.conflicts.some(conflict => conflict.type === 'participant-id') ? '応募者が同じ参加者に結び付いています' : identityConflicts.conflicts.some(conflict => conflict.rows.some(row => row.kind === 'participant')) ? '同じ氏名の応募者と参加者がいます' : '同じ氏名の応募者がいます'} subtitle={`抽選前に、確認が必要な${identityConflicts.conflicts.length}件を見比べてください。`} />}
       {identityReviewOpen && needsIdentityReview && <section className="form-stack" aria-labelledby="identity-review-heading">
@@ -265,13 +265,13 @@ export default function Participants({ runtime, room, onNotice, onOpenCountOnlyS
       <div className="participants-post-confirm__actions">
         <div className="participants-post-confirm__item"><div><h3>参加者を変更</h3><p>応募者からもう一度参加者を選びます。</p></div><Button kind="ghost" onClick={startLottery}>{needsIdentityReview ? '抽選前に応募者を確認' : 'もう一度抽選'}</Button></div>
         <div className="participants-post-confirm__item"><div><h3>参加者への案内</h3><p>確定した参加者へ送る発表文を作成します。</p></div><Button kind="ghost" onClick={event => { modalLauncherRef.current = event.currentTarget; setToolModal('guidance'); }}>発表文を作成</Button></div>
-        {room.meta?.participantSelectionMode === 'saved-roster'
+        {!runtime.store.domain.applicants.validApplicationSync(room.meta?.applicationSync) ? null : room.meta?.participantSelectionMode === 'saved-roster'
           ? <div className="participants-post-confirm__item"><div><h3>手元の名簿をCSVで保存</h3><p>保存済みの参加者を、この端末に学籍番号なしで保存します。</p></div><Button kind="ghost" onClick={() => setToolModal('export')}>手元の名簿をCSVで保存</Button></div>
           : <div className="participants-post-confirm__item"><div><h3>学務書類用CSV</h3><p>確定した参加者をCSVで出力します。</p>{!handoffToken && <p className="participants-post-confirm__reason">フォームメーカーの作成結果から「企画ツールを開く」を選んでください。</p>}</div><Button kind="ghost" disabled={!handoffToken} onClick={() => setToolModal('export')}>学務書類用CSVを作成</Button></div>}
       </div>
     </section>}
     </>}
-    {registrationMode && <RegistrationModal initialMethod={registrationMode} runtime={runtime} room={room} launcherButtonRef={registrationLauncherRef} onClose={closeRegistration} onNotice={onNotice} />}
+    {registrationMode && <RegistrationModal eventType={eventType} initialMethod={registrationMode} runtime={runtime} room={room} launcherButtonRef={registrationLauncherRef} onClose={closeRegistration} onNotice={onNotice} />}
     {editor && <ParticipantEditor runtime={runtime} session={editor} launcherButtonRef={modalLauncherRef} onClose={() => { const launcher = modalLauncherRef.current; setEditor(null); focusAfterClose(launcher); }} onNotice={onNotice} />}
     {pendingDelete && <Modal className="app-modal" open danger size="xs" closeButtonLabel="閉じる" launcherButtonRef={modalLauncherRef} modalHeading="参加者を削除しますか？" primaryButtonText="参加者を削除" secondaryButtonText="キャンセル" onKeyDownCapture={keepConfirmationTabWithinDialog} onRequestSubmit={remove} onRequestClose={closeDeleteConfirmation}><p>{pendingDelete.confirmationText}</p></Modal>}
     {confirmSavedRosterOpen && <Modal className="app-modal" open size="sm" closeButtonLabel="閉じる" modalHeading="保存済みの参加者を確認" primaryButtonText={confirmSavedRosterPending ? '保存中…' : 'この名簿を確定'} primaryButtonDisabled={confirmSavedRosterPending} secondaryButtonText="戻る" onRequestSubmit={async () => {

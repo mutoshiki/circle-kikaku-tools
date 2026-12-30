@@ -21,10 +21,7 @@ body { margin: 0; font-family: 'IBM Plex Sans JP', 'IBM Plex Sans', sans-serif; 
 .project-entry-heading h1 { @include carbon-type.type-style('heading-04'); min-inline-size: 0; margin: 0; }
 .project-entry-heading .cds--btn { max-inline-size: 100%; white-space: normal; }
 .project-entry-local-label { @include carbon-type.type-style('label-01'); margin: 0; color: var(--cds-text-secondary); }
-.project-entry-shared-link { display: grid; gap: layout.$spacing-03; }
-.project-entry-shared-link .cds--btn { justify-self: start; }
 .project-entry-panel #recent-projects-heading { @include carbon-type.type-style('heading-compact-02'); margin: 0; }
-.project-entry-quick-start-actions { display: grid; gap: layout.$spacing-03; margin-block-start: layout.$spacing-02; }
 .project-list-item { display: grid; grid-template-columns: minmax(0, 1fr) auto; inline-size: 100%; align-items: center; gap: layout.$spacing-04; padding-block: layout.$spacing-04; }
 .project-list-item__copy { display: grid; gap: layout.$spacing-02; min-inline-size: 0; }
 .project-list-item__copy strong { @include carbon-type.type-style('body-compact-01'); overflow-wrap: anywhere; }
@@ -165,22 +162,22 @@ body { margin: 0; font-family: 'IBM Plex Sans JP', 'IBM Plex Sans', sans-serif; 
 .waiting-section { margin-top: 1rem; }
 .allocation-add-area { display: grid; justify-items: start; gap: .5rem; }
 .allocation-add-area .cds--inline-notification { max-inline-size: 32rem; margin: 0; }
-.settlement-shortcuts {
-  background: var(--cds-layer);
-  ul { list-style: none; padding: 0; margin: 0; }
+.settlement-work-navigation { max-inline-size: 34rem; }
+.settlement-page--focused .settlement-card { background: transparent; }
+.settlement-expense-list {
+  min-inline-size: 0;
+  ul { list-style: none; margin: 0; padding: 0; }
   li {
     display: flex;
-    flex-wrap: wrap;
-    gap: 0 layout.$spacing-03;
-    justify-content: space-between;
     align-items: center;
-    border-block-end: 1px solid var(--cds-border-subtle);
+    justify-content: space-between;
+    gap: layout.$spacing-04;
+    padding-block: layout.$spacing-02;
+    border-block-start: 1px solid var(--cds-border-subtle-01);
   }
-  span {
-    @include carbon-type.type-style('body-compact-01');
-    padding-inline: layout.$spacing-05;
-    color: var(--cds-text-secondary);
-  }
+  strong, small { display: block; overflow-wrap: anywhere; }
+  strong { @include carbon-type.type-style('heading-compact-01'); }
+  small { @include carbon-type.type-style('body-compact-01'); color: var(--cds-text-secondary); }
 }
 .settlement-page { display: grid; gap: layout.$spacing-06; padding-top: layout.$spacing-02; }
 .settlement-card { min-width: 0; margin: 0; padding: layout.$spacing-04 0; border: 0; background: var(--cds-layer-01, var(--cds-layer)); }

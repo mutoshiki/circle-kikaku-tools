@@ -11,9 +11,10 @@ function isHttpUrl(value) {
   catch { return false; }
 }
 
-export default function RegistrationModal({ runtime, room, launcherButtonRef, onClose, onNotice, initialMethod = 'manual' }) {
+export default function RegistrationModal({ runtime, room, launcherButtonRef, onClose, onNotice, initialMethod = 'manual', eventType }) {
   const startsOnSpreadsheet = initialMethod === 'spreadsheet';
   const [method, setMethod] = useState(startsOnSpreadsheet ? 'spreadsheet' : 'manual');
+  const [importPurpose, setImportPurpose] = useState('');
   const [namesText, setNamesText] = useState('');
   const [sheet, setSheet] = useState('');
   const [displayNames, setDisplayNames] = useState({});
@@ -28,9 +29,11 @@ export default function RegistrationModal({ runtime, room, launcherButtonRef, on
   const manualNames = useMemo(() => parseManualNames(namesText), [namesText]);
   const manualPeople = useMemo(() => buildManualPeople(manualNames, attributes), [manualNames, attributes]);
   const isSpreadsheet = method === 'spreadsheet';
+  const showImportPurpose = isSpreadsheet && Boolean(eventType) && !room.meta?.applicationSync && !room.meta?.participantSelectionConfirmed && !Object.keys(room.participants || {}).length;
+  const importApplicants = showImportPurpose && importPurpose === "applicants";
   const parsed = useMemo(() => sheet.trim() ? parseRegistrationSheet(sheet, displayNames) : null, [sheet, displayNames]);
   const urlError = isHttpUrl(sheet) ? 'URLからは読み込めません。スプレッドシート内の表をコピーして貼り付けてください。' : '';
-  const spreadsheetError = urlError || (parsed && !parsed.ok ? parsed.errors.join(' ') : '');
+  const spreadsheetError = urlError || (parsed && !parsed.ok && !parsed.duplicates.length ? parsed.errors.join(' ') : '');
   const people = method === 'manual' ? manualPeople : (parsed?.ok ? parsed.people : []);
   const currentError = isSpreadsheet ? (fieldErrors.spreadsheet || (sheet.trim() ? spreadsheetError : '')) : fieldErrors.manual;
   const existingManualCount = manualPeople.filter(person => runtime.store.domain.canonical.findParticipantIdByName(room.participants, person.name)).length;
@@ -59,14 +62,16 @@ export default function RegistrationModal({ runtime, room, launcherButtonRef, on
       return;
     }
     if (method === 'spreadsheet' && (!parsed?.ok || !parsed.people.length)) {
+      if (parsed?.duplicates.length) { requestAnimationFrame(() => document.getElementById("registration-display-name-" + parsed.duplicates[0].rowNumber)?.focus()); return; }
       const message = spreadsheetError || '回答表を貼り付けてください。';
       setFieldErrors(current => ({ ...current, spreadsheet: message }));
       focusField(sheetRef);
       return;
     }
     try {
-      runtime.store.command('addParticipants', { people });
-      onNotice('参加者を登録しました。');
+      if (showImportPurpose && !importPurpose) { document.getElementById('registration-purpose-applicants')?.focus(); return; }
+      runtime.store.command(importApplicants ? 'importApplicants' : 'addParticipants', { people });
+      onNotice(importApplicants ? '応募者を取り込みました。参加者を抽選で決められます。' : '参加者を登録しました。');
       onClose(true);
     } catch (caught) {
       setSubmitError(caught.message);
@@ -77,7 +82,7 @@ export default function RegistrationModal({ runtime, room, launcherButtonRef, on
   const showManualAttributes = manualNames.length > 0;
 
   return <Modal className="app-modal registration-modal" open hasScrollingContent modalHeading="参加者を登録" size="md" launcherButtonRef={launcherButtonRef}
-    closeButtonLabel="閉じる" primaryButtonText="参加者を登録" secondaryButtonText="キャンセル" onRequestSubmit={submit}
+    closeButtonLabel="閉じる" primaryButtonText={importApplicants ? "応募者を取り込む" : "参加者を登録"} secondaryButtonText="キャンセル" onRequestSubmit={submit}
     onRequestClose={() => onClose(false)} preventCloseOnClickOutside selectorPrimaryFocus={startsOnSpreadsheet ? '#registration-sheet' : '#registration-mode-manual'}>
     <div className="form-stack registration-modal__content" onKeyDownCapture={event => {
       if (event.key === 'Escape' && (event.isComposing || composing)) { event.preventDefault(); event.stopPropagation(); }
@@ -116,13 +121,18 @@ export default function RegistrationModal({ runtime, room, launcherButtonRef, on
           </AccordionItem>
         </Accordion>}
       </> : <>
+        {showImportPurpose && <RadioButtonGroup legendText="貼り付ける名簿" name="registration-import-purpose" valueSelected={importPurpose}
+          onChange={value => setImportPurpose(String(value))} orientation="vertical">
+          <RadioButton id="registration-purpose-applicants" value="applicants" labelText="まだ参加者を決めていない（応募者）" />
+          <RadioButton id="registration-purpose-participants" value="participants" labelText="参加が決まった人" />
+        </RadioButtonGroup>}
         <TextArea ref={sheetRef} id="registration-sheet" labelText="回答表"
           helperText="見出しが「氏名」または「名前」の列を、見出しと必要な回答行ごとコピーして貼り付けてください。名前の列だけで登録できます。"
           invalid={!!currentError} invalidText={currentError} value={sheet}
           onChange={event => { updateField('spreadsheet', setSheet, event.target.value); setDisplayNames({}); }}
           onCompositionStart={() => setComposing(true)} onCompositionEnd={() => setComposing(false)} rows={5} />
         {parsed?.duplicates.length > 0 && <section className="form-stack" aria-label="同じ名前の回答を確認">
-          <p>{parsed.duplicates.length}件の重複する氏名があります。別の人は表示名を変更し、同じ人の回答は1行だけ残してください。</p>
+          <p>同じ名前の回答があります。別の人なら表示名を変え、同じ人なら回答を1行だけ残してください。</p>
           {parsed.duplicates.map(row => <TextInput key={row.rowNumber} id={`registration-display-name-${row.rowNumber}`}
             labelText={`${row.rowNumber}行目の表示名`} helperText={[`${row.rowNumber}行目・${row.name}`, row.studentId && `学籍番号 ${row.studentId}`].filter(Boolean).join(' ／ ')}
             value={displayNames[row.rowNumber] ?? row.name} onChange={event => { setDisplayNames(current => ({ ...current, [row.rowNumber]: event.target.value })); setFieldErrors(current => ({ ...current, spreadsheet: '' })); }}

@@ -1,5 +1,19 @@
 import { applicantIdentity, classifyApplicantIdentityConflicts } from './applicant-identity.js';
 
+export function getApplicantSource(room, applicants) {
+  const linked = room.meta?.applicationSync;
+  if (applicants.validApplicationSync(linked)) return linked;
+  const imported = room.meta?.importedApplicants || {};
+  const count = Object.keys(imported).length;
+  return count ? { applicants: imported, responseCount: count } : null;
+}
+
+export function applicantImportBlockReason(room, applicants) {
+  if (applicants.validApplicationSync(room.meta?.applicationSync)) return 'この企画にはフォームが連携されています。応募フォーム側で回答を確認してください。';
+  if (room.meta?.participantSelectionConfirmed === true || Object.keys(room.participants || {}).length) return '参加者を登録済みの企画には、未確定の応募者を取り込めません。';
+  return '';
+}
+
 export function participantIsOrganizer(room, id, fallbackPerson = null, { includeOverride = true } = {}) {
   const overrides = room.meta?.participantOrganizerOverrides || {};
   if (includeOverride && id && Object.hasOwn(overrides, id)) return overrides[id] === true;
@@ -16,12 +30,12 @@ export function participantIsOrganizer(room, id, fallbackPerson = null, { includ
 
 // Draft identity deliberately excludes clocks/revisions changed by unrelated saves.
 export function lotteryConditionsKey(room) {
-  return JSON.stringify([room.resetGeneration, room.meta?.applicationSync || null, room.participants,
+  return JSON.stringify([room.resetGeneration, room.meta?.applicationSync || null, room.meta?.importedApplicants || {}, room.participants,
     room.participantTombstones, room.meta?.applicantParticipantIds || {}, room.meta?.participantVehicleSelection || {},
     room.meta?.participantOrganizerOverrides || {}, room.allocations?.car, room.allocations?.team, room.settlement]);
 }
 export function lotteryCandidates(room, applicants) {
-  const entries = applicants.applicantEntries(room.meta?.applicationSync);
+  const entries = applicants.applicantEntries(getApplicantSource(room, applicants));
   const accepted = new Set();
   const candidates = entries.map(([responseKey, person]) => {
     const identity = applicantIdentity(room, responseKey, person, applicants);

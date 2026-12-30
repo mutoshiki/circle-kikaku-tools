@@ -28,7 +28,7 @@ for (const fundingMode of ['later', 'same-day', 'zero']) {
     const roomId = projectUrl.searchParams.get('room');
     expect(roomId).toMatch(/^[A-Z0-9]{8}$/);
 
-    await page.getByRole('button', { name: '回答表から名前を貼り付ける' }).click();
+    await page.getByRole('button', { name: '既に別のGoogleフォームで募集した場合はこちら' }).click();
     const importDialog = page.getByRole('dialog', { name: '参加者を登録' });
     await importDialog.getByRole('textbox', { name: '回答表', exact: true }).fill('氏名\t学年\t車出し\n' + driver + '\t3\t可\n' + passenger + '\t2\tいいえ');
     await importDialog.getByRole('button', { name: '読み取り結果を確認' }).click();

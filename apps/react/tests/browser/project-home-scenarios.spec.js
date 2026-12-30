@@ -7,17 +7,17 @@ const examples = [
 ];
 
 const stages = [
-  ['new', '募集', '応募フォームを作る'],
-  ['issued', '募集', '応募リンクをコピー'],
-  ['recruiting', '募集', '応募者を見る'],
-  ['closed', '確定・発表', '応募者を確認して参加者を決める'],
-  ['confirmed', '当日準備', '車割を作る'],
-  ['prep', '当日準備'],
-  ['expenses', '集金・精算', '車の費用を入力する'],
-  ['collection', '集金・精算', '集金・返金を記録する'],
-  ['funding', '集金・精算', '部費の受け取りを記録する'],
-  ['payout', '集金・精算', 'ドライバーへの支払いを記録する'],
-  ['complete', '集金・精算'],
+  ['new', '参加者を募る', '応募フォームを作る'],
+  ['issued', '参加者を募る', '応募リンクをコピー'],
+  ['recruiting', '参加者を募る', '応募者を見る'],
+  ['closed', '参加者を決めて発表', '応募者を確認して参加者を決める'],
+  ['confirmed', '開催前の準備', '車割を作る'],
+  ['prep', '開催前の準備'],
+  ['expenses', '集金と支払い', '車の費用を入力する'],
+  ['collection', '集金と支払い', '集金・返金を記録する'],
+  ['funding', '集金と支払い', '部費の受け取りを記録する'],
+  ['payout', '集金と支払い', 'ドライバーへの支払いを記録する'],
+  ['complete', '集金と支払い'],
 ];
 
 for (const example of examples) {
@@ -34,9 +34,10 @@ for (const example of examples) {
     for (const [stage, phase, label] of stages) {
       await test.step(stage, async () => {
         await page.goto(`/?debugStage=${example.type}:${stage}`);
-        const projectTitle = page.getByRole('heading', { level: 1, name: new RegExp(example.name) });
+        const projectTitle = page.getByRole('heading', { level: 1, name: '企画ホーム', exact: true });
         await expect(projectTitle).toBeVisible();
-        const next = page.getByRole('region', { name: '今やること' });
+        await expect(page.getByRole('banner')).toContainText(example.name);
+        const next = page.getByRole('region', { name: '今できる作業' });
         const current = page.locator('[aria-current="step"]');
         await expect(current).toHaveCount(stage === 'complete' ? 0 : 1);
         if (stage !== 'complete') await expect(current).toContainText(phase);
@@ -53,7 +54,7 @@ for (const example of examples) {
           await expect(page.getByText('応募締切', { exact: true })).toHaveCount(0);
           await expect(page.getByText('開催日', { exact: true })).toHaveCount(0);
           expect((await projectTitle.boundingBox()).x).toBeGreaterThanOrEqual(16);
-          await expect(page.getByRole('button', { name: '回答表から名前を貼り付ける' })).toBeVisible();
+          await expect(page.getByRole('button', { name: '既に別のGoogleフォームで募集した場合はこちら' })).toBeVisible();
           const typography = await projectTitle.evaluate(element => {
             const style = getComputedStyle(element);
             return [style.fontSize, style.fontWeight, style.lineHeight, style.letterSpacing];
@@ -71,7 +72,7 @@ for (const example of examples) {
         }
         if (stage === 'prep' || stage === 'expenses') {
           for (const task of ['登山計画書', '学務の引き継ぎ']) {
-            await expect(page.getByRole('navigation', { name: '企画内の移動' }).getByRole('link', { name: task, exact: true })).toHaveCount(example.type === 'hike' ? 1 : 0);
+            await expect(page.getByRole('region', { name: '機能' }).getByRole('button', { name: task, exact: true })).toHaveCount(example.type === 'hike' ? 1 : 0);
           }
         }
         if (stage === 'funding') await expect(next).toContainText('部費の受け取り待ち');
@@ -85,14 +86,14 @@ for (const example of examples) {
 test('debug scenarios isolate and reset only the selected type', async ({ page }) => {
   const showNew = type => page.goto(`/?debugStage=${type}:new`);
   const register = async name => {
-    await page.getByRole('button', { name: '回答表から名前を貼り付ける' }).click();
+    await page.getByRole('button', { name: '既に別のGoogleフォームで募集した場合はこちら' }).click();
     const dialog = page.getByRole('dialog', { name: '参加者を登録' });
     await dialog.getByRole('textbox', { name: '回答表', exact: true }).fill(`氏名\n${name}`);
     await dialog.getByRole('button', { name: '読み取り結果を確認' }).click();
     await expect(dialog.getByText(name, { exact: true })).toBeVisible();
     await dialog.getByRole('button', { name: '参加者を登録', exact: true }).click();
   };
-  const next = page.getByRole('region', { name: '今やること' });
+  const next = page.getByRole('region', { name: '今できる作業' });
   await showNew('ski');
   await register('スキー検証 参加者');
   await showNew('hike');
@@ -103,7 +104,6 @@ test('debug scenarios isolate and reset only the selected type', async ({ page }
   await page.getByLabel('企画の種類', { exact: true }).selectOption('ski');
   await expect(page).toHaveURL(/debugStage=ski(?:%3A|:)new/);
   await expect(next.getByRole('button', { name: '車割を作る', exact: true })).toBeVisible();
-  await page.getByText('デバッグ用の企画・段階を選ぶ', { exact: true }).click();
   await page.getByRole('button', { name: '企画作成直後に戻す', exact: true }).click();
   await expect(next.getByRole('button', { name: '応募フォームを作る', exact: true })).toBeVisible();
 
