@@ -25,6 +25,12 @@ for (const example of examples) {
     test.setTimeout(90_000);
     const dark = example.type === 'ski';
     await page.emulateMedia({ colorScheme: dark ? 'dark' : 'light' });
+    await page.addInitScript(() => {
+      Object.defineProperty(navigator, 'clipboard', {
+        configurable: true,
+        value: { async writeText(value) { window.__copiedApplicationLink = value; } },
+      });
+    });
     const externalRequests = [];
     page.on('request', request => {
       if (/firebaseio\.com|firebasedatabase\.app|google\.com\/forms\/|script\.google\.com/i.test(request.url())) {
@@ -62,6 +68,13 @@ for (const example of examples) {
           expect(typography.every(Boolean)).toBe(true);
           expect(parseFloat(typography[2])).toBeGreaterThan(parseFloat(typography[0]));
         }
+        if (stage === 'issued') {
+          await expect(next).toContainText('リンクをコピーして、らくらく連絡網で参加者を募集してください。');
+          await next.getByRole('button', { name: '応募リンクをコピー', exact: true }).click();
+          expect(await page.evaluate(() => window.__copiedApplicationLink)).toMatch(/^https:\/\/docs\.google\.com\/forms\//);
+          await expect(page.getByText('応募リンクをコピーしました。らくらく連絡網の募集文に貼り付けてください。')).toBeVisible();
+          await expect(page.locator('[aria-current="step"]')).toContainText('参加者を募る');
+        }
         if (stage === 'recruiting') {
           await expect(next).toContainText(/応募 \d+件/);
           await expect(next).toContainText('参加者はまだ確定していません。');
@@ -71,7 +84,7 @@ for (const example of examples) {
           await expect(next).toContainText('最後の回答');
         }
         if (stage === 'prep' || stage === 'expenses') {
-          for (const task of ['登山計画書', '学務の引き継ぎ']) {
+          for (const task of ['登山計画書', '書類用の引き継ぎ']) {
             await expect(page.getByRole('region', { name: '機能' }).getByRole('button', { name: task, exact: true })).toHaveCount(example.type === 'hike' ? 1 : 0);
           }
         }
@@ -115,4 +128,23 @@ test('debug scenarios isolate and reset only the selected type', async ({ page }
   await page.goto('/');
   await expect(page.getByText('白馬スキー・スノーボード（デバッグ）', { exact: true })).toHaveCount(0);
   await expect(page.getByText('デバッグ用の企画・段階を選ぶ', { exact: true })).toHaveCount(0);
+});
+
+test('hike document tools show maintenance while car and settlement remain reachable', async ({ page }) => {
+  for (const [label, status] of [
+    ['登山計画書', '登山計画書メーカーは改修中です'],
+    ['書類用の引き継ぎ', '書類用の引き継ぎは改修中です'],
+  ]) {
+    await page.goto('/?debugStage=hike:confirmed');
+    const tools = page.getByRole('region', { name: '機能', exact: true });
+    const entry = tools.getByRole('button', { name: label, exact: true });
+    await expect(entry).toHaveAccessibleDescription('改修中');
+    await expect(tools.getByRole('button', { name: '車割', exact: true })).toBeVisible();
+    await expect(tools.getByRole('button', { name: '精算', exact: true })).toBeVisible();
+    await entry.press('Enter');
+    await expect(page.getByRole('heading', { name: status, exact: true })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'CSVを作成', exact: true })).toHaveCount(0);
+    await expect(page.getByRole('button', { name: 'CSVをプレビュー', exact: true })).toHaveCount(0);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  }
 });

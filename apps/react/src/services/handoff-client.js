@@ -1,10 +1,10 @@
 const JOB_ID = /^handoff_[A-Za-z0-9_-]{16,80}$/;
 
 export function assertHandoffAdmission(status, testOwner = false) {
-  if (!status || status.accepting !== true) throw new Error('学務書類用CSVの作成は現在利用できません。時間をおいて、もう一度お試しください。');
+  if (!status || status.accepting !== true) throw new Error('書類作成用の引き継ぎデータの作成は現在利用できません。時間をおいて、もう一度お試しください。');
   const mode = status.acceptanceMode == null ? 'open' : status.acceptanceMode;
-  if (mode !== 'open' && mode !== 'test') throw new Error('学務書類用CSVを作成できるか確認できません。時間をおいて、もう一度お試しください。');
-  if (mode === 'test' && testOwner !== true) throw new Error('学務書類用CSVの作成は現在利用できません。時間をおいて、もう一度お試しください。');
+  if (mode !== 'open' && mode !== 'test') throw new Error('書類作成用の引き継ぎデータを作成できるか確認できません。時間をおいて、もう一度お試しください。');
+  if (mode === 'test' && testOwner !== true) throw new Error('書類作成用の引き継ぎデータの作成は現在利用できません。時間をおいて、もう一度お試しください。');
 }
 
 export function createHandoffClient({ transport, crypto, storage, wait = ms => new Promise(resolve => setTimeout(resolve, ms)), maxWaitMs = 300_000, pollIntervalMs = 1_000 }) {
@@ -12,7 +12,7 @@ export function createHandoffClient({ transport, crypto, storage, wait = ms => n
     return async () => { throw new Error('CSVの作成先が設定されていません。管理者にお問い合わせください。'); };
   }
   return async function handoff(payload) {
-    if (payload?.action !== 'handoff-export') throw new Error('学務書類用CSVの作成を開始できませんでした。企画画面を開き直してください。');
+    if (payload?.action !== 'handoff-export') throw new Error('書類作成用の引き継ぎデータの作成を開始できませんでした。企画画面を開き直してください。');
     const projectId = String(payload.projectId || '');
     const token = String(payload.token || '');
     if (!/^[A-Za-z0-9_-]{6,80}$/.test(projectId) || !/^h_[A-Za-z0-9_-]{48,160}$/.test(token)) {

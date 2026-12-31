@@ -319,7 +319,7 @@ test('an unknown linked-form count stays unknown when a manual participant is pr
  const key = `sanpo-react:v1:${roomId}:room`;
  await page.addInitScript(({ key, room }) => localStorage.setItem(key, JSON.stringify(room)), { key, room: store.getSnapshot() });
  await page.goto(`/?room=${roomId}&view=participants`);
- await expect(page.getByRole('heading', { name: /応募者数未確認/ })).toBeVisible();
+ await expect(page.getByRole('heading', { name: /応募者数は未確認/ })).toBeVisible();
  await expect(page.getByText('応募者 0人', { exact: true })).toHaveCount(0);
  await expect(page.locator('.section-heading h2')).toContainText('参加者 1人');
  await expect(page.getByText('手入力参加者 一郎', { exact: true })).toBeVisible();
@@ -336,7 +336,7 @@ test('a confirmed zero response count stays distinct from an unknown count with 
  await page.addInitScript(({ key, room }) => localStorage.setItem(key, JSON.stringify(room)), { key, room: store.getSnapshot() });
  await page.goto(`/?room=${roomId}&view=participants`);
  await expect(page.locator('.section-heading h2')).toContainText('応募者 0人');
- await expect(page.getByText('応募者数未確認', { exact: true })).toHaveCount(0);
+ await expect(page.getByText('応募者数は未確認', { exact: true })).toHaveCount(0);
  await expect(page.getByText('応募者を読み込んでいます', { exact: true })).toHaveCount(0);
 });
 
@@ -459,7 +459,7 @@ test('a base-generated markerless identity mapping stays unresolved and a roster
  expect(savedRoster.meta.applicantParticipantIds).toEqual(beforeExplicitConfirmation.meta.applicantParticipantIds);
  await page.getByRole('button', { name: '発表文を作成', exact: true }).click();
  const announcement = page.getByRole('dialog', { name: '参加者発表文を作成', exact: true });
- await expect(announcement.getByLabel('発表文（確認してからコピー）')).toHaveValue(/手動 花子/);
+ await expect(announcement.getByRole('textbox', { name: '発表文', exact: true })).toHaveValue(/手動 花子/);
  await announcement.getByLabel('閉じる').click();
  await page.getByRole('button', { name: '手元の名簿をCSVで保存', exact: true }).click();
  const csvDialog = page.getByRole('dialog', { name: '手元の名簿をCSVで保存', exact: true });

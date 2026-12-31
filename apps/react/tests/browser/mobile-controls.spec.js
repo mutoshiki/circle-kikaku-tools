@@ -1,3 +1,4 @@
+import { isToolUnderMaintenance } from '../../src/services/project-workspace.js';
 import { test, expect } from '@playwright/test';
 import { readFileSync } from 'node:fs';
 import { createTemplateWorkspace, workspaceCacheKey } from '../../src/services/project-workspace.js';
@@ -48,14 +49,18 @@ test('mobile controls keep readable type and touch targets across integrated too
   expect(await height(randomize)).toBeGreaterThanOrEqual(44);
 
   await page.getByRole('tab', { name: '登山計画書', exact: true }).click();
-  const progress = page.locator('.mountain-plan-inline .progress__step').first();
-  await expect(progress).toBeVisible();
-  expect(await height(progress)).toBeGreaterThanOrEqual(44);
-  expect(Number.parseFloat(await progress.evaluate(el => getComputedStyle(el).fontSize))).toBeGreaterThanOrEqual(14);
-  const planInput = page.locator('.mountain-plan-inline input').first();
-  expect(Number.parseFloat(await planInput.evaluate(el => getComputedStyle(el).fontSize))).toBeGreaterThanOrEqual(16);
-  const disclosure = page.locator('.mountain-plan-inline .details-panel summary').first();
-  expect(await height(disclosure)).toBeGreaterThanOrEqual(44);
+  if (isToolUnderMaintenance('mountain-plan')) {
+    await expect(page.getByRole('heading', { name: '登山計画書メーカーは改修中です' })).toBeVisible();
+  } else {
+    const progress = page.locator('.mountain-plan-inline .progress__step').first();
+    await expect(progress).toBeVisible();
+    expect(await height(progress)).toBeGreaterThanOrEqual(44);
+    expect(Number.parseFloat(await progress.evaluate(el => getComputedStyle(el).fontSize))).toBeGreaterThanOrEqual(14);
+    const planInput = page.locator('.mountain-plan-inline input').first();
+    expect(Number.parseFloat(await planInput.evaluate(el => getComputedStyle(el).fontSize))).toBeGreaterThanOrEqual(16);
+    const disclosure = page.locator('.mountain-plan-inline .details-panel summary').first();
+    expect(await height(disclosure)).toBeGreaterThanOrEqual(44);
+  }
 
   await page.getByRole('tab', { name: '応募フォーム', exact: true }).click();
   const formName = page.getByRole('textbox', { name: '企画名' });

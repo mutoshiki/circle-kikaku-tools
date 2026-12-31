@@ -31,7 +31,7 @@ test('a linked form and participant selection waiting for shared save', () => {
     },
   };
   const progress = read({ room: linked, roomStatus: { pendingParticipantConfirmation: true } });
-  assert.equal(progress.groups[0].status, '応募リンクを発行済み');
+  assert.equal(progress.groups[0].status, '応募リンクをコピーできます');
   assert.equal(progress.next.tool, 'participants');
   assert.equal(progress.summary, '参加者を共有保存中');
   assert.equal(progress.canAnnounce, false);
@@ -43,7 +43,7 @@ test('a manual roster shows actual unassigned participants and does not infer ex
   const progress = read({ room: manual, eventType: 'hike' });
   assert.equal(progress.next.tool, 'car');
   assert.equal(progress.summary, '乗る車が未定 1人');
-  assert.equal(progress.groups[2].tasks.at(-1).status, '引き渡し状況は未確認');
+  assert.equal(progress.groups[2].tasks.at(-1).status, '改修中');
 });
 
 test('legacy transfer marks and planned club funding require separate confirmation', () => {
@@ -110,7 +110,7 @@ test('application receipts do not advance recruitment on or before the deadline 
   const after = read({ room: linked, now: Date.parse('2026-12-20T15:00:00Z') });
   assert.equal(after.phase, 1);
   assert.match(after.headline, /締切を過ぎました/);
-  assert.match(after.explanation, /受付状況と最後の回答が反映されているかを確認/);
+  assert.match(after.explanation, /受付が終了しているか、最後の回答まで届いているか確認/);
   delete linked.meta.applicationDeadline;
   assert.equal(read({ room: linked, now: Date.parse('2026-12-21T00:00:00Z') }).phase, 0);
 });

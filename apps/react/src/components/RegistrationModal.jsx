@@ -121,13 +121,13 @@ export default function RegistrationModal({ runtime, room, launcherButtonRef, on
           </AccordionItem>
         </Accordion>}
       </> : <>
-        {showImportPurpose && <RadioButtonGroup legendText="貼り付ける名簿" name="registration-import-purpose" valueSelected={importPurpose}
+        {showImportPurpose && <RadioButtonGroup legendText="回答表に載っている人" name="registration-import-purpose" valueSelected={importPurpose}
           onChange={value => setImportPurpose(String(value))} orientation="vertical">
           <RadioButton id="registration-purpose-applicants" value="applicants" labelText="まだ参加者を決めていない（応募者）" />
           <RadioButton id="registration-purpose-participants" value="participants" labelText="参加が決まった人" />
         </RadioButtonGroup>}
         <TextArea ref={sheetRef} id="registration-sheet" labelText="回答表"
-          helperText="見出しが「氏名」または「名前」の列を、見出しと必要な回答行ごとコピーして貼り付けてください。名前の列だけで登録できます。"
+          helperText="回答先のスプレッドシートから、氏名の列を見出しごとコピーして貼り付けてください。名前だけでも取り込めます。"
           invalid={!!currentError} invalidText={currentError} value={sheet}
           onChange={event => { updateField('spreadsheet', setSheet, event.target.value); setDisplayNames({}); }}
           onCompositionStart={() => setComposing(true)} onCompositionEnd={() => setComposing(false)} rows={5} />

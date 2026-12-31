@@ -20,7 +20,7 @@ export default function SettlementFunding({ runtime, roomName, funding, blocked,
     ? `${roomName || '企画'}の精算で、部費があと${yen(editor.view.remaining)}必要です。\n企画リンク：${runtime.createShareUrl()}`
     : '';
   const validAmount = /^\d+$/.test(amount.trim()) && Number.isSafeInteger(Number(amount));
-  const status = funding.remaining === null ? '受取済み額を確認できません' : funding.remaining < 0 ? `受け取り超過 ${yen(-funding.remaining)}`
+  const status = funding.remaining === null ? '受取済み額を確認できません' : funding.remaining < 0 ? `必要額より多く受け取りました（${yen(-funding.remaining)}）`
     : funding.complete ? funding.planned === 0 ? '部費の受け取りは不要です' : '受け取り済み'
       : canRequest && funding.requestCurrent ? 'LINE連絡済み・受け取り待ち' : `あと ${yen(funding.remaining)} 必要`;
 
@@ -73,8 +73,8 @@ export default function SettlementFunding({ runtime, roomName, funding, blocked,
     {error && <InlineNotification kind="error" title="部費の記録を確認してください" subtitle={error} hideCloseButton lowContrast />}
     {outdated && <InlineNotification kind="warning" title="入力中に精算の記録が更新されました" subtitle="いったん閉じて、最新の金額を確認してから開き直してください。" hideCloseButton lowContrast />}
     {mode !== 'receipt' && funding.valid && (funding.remaining !== 0 || funding.receiptHistory?.length > 0) && <div className="settlement-workflow-actions">
-      <Button kind="tertiary" size="sm" disabled={blocked || saving} onClick={editReceipt}>{funding.remaining <= 0 ? '受取額を訂正する' : funding.requestCurrent ? '部費を受け取った' : '手元にある・受取額を記録'}</Button>
-      {mode !== 'later' && canRequest && <Button kind="ghost" size="sm" disabled={blocked || saving} onClick={() => { setError(''); setEditor({ mode: 'later', view: funding }); }}>{funding.requestCurrent ? 'LINE用の文面を見る' : '後日受け取る・LINE用の文面を表示'}</Button>}
+      <Button kind="tertiary" size="sm" disabled={blocked || saving} onClick={editReceipt}>{funding.remaining <= 0 ? '受取額を訂正する' : funding.requestCurrent ? '部費を受け取った' : '手元にある部費を記録する'}</Button>
+      {mode !== 'later' && canRequest && <Button kind="ghost" size="sm" disabled={blocked || saving} onClick={() => { setError(''); setEditor({ mode: 'later', view: funding }); }}>{funding.requestCurrent ? 'LINE用の文面を見る' : '部費が手元にない場合'}</Button>}
     </div>}
     {mode === 'receipt' && <form onSubmit={event => { event.preventDefault(); if (validAmount && !blocked && !saving && !outdated) void save('receive'); }}>
       <TextInput id="settlement-funding-receipt" labelText="これまでに受け取った部費の合計（円）" inputMode="numeric" value={amount} onChange={event => setAmount(event.target.value)} helperText="一部だけ受け取ったときも、受け取った合計額を入力してください。" invalid={amount !== '' && !validAmount} invalidText="0円以上の整数を入力してください。" />
@@ -84,7 +84,7 @@ export default function SettlementFunding({ runtime, roomName, funding, blocked,
       </div>
     </form>}
     {mode === 'later' && <div className="settlement-funding-message">
-      <TextArea id="settlement-funding-line" labelText="LINE用の文面" rows={4} readOnly value={message} helperText="LINEに文面を貼り付けて連絡してください。送った後に連絡を記録できます。" />
+      <TextArea id="settlement-funding-line" labelText="LINE用の文面" rows={4} readOnly value={message} helperText="文面をコピーして会計係にLINEで送ってください。送った後に「LINEで連絡した」を押します。" />
       <div className="settlement-workflow-actions">
         <Button size="sm" kind="tertiary" disabled={blocked || saving || Boolean(outdated)} onClick={async () => {
           try { await navigator.clipboard.writeText(message); onNotice('LINE用の文面をコピーしました。'); }

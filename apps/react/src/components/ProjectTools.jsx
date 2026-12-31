@@ -1,17 +1,18 @@
 import { useMemo, useState, useSyncExternalStore } from 'react';
 import { Button, InlineNotification, Modal, OverflowMenu, OverflowMenuItem, TextArea, TextInput } from '@carbon/react';
 import { Add, TrashCan } from '@carbon/icons-react';
+import { isToolUnderMaintenance } from '../services/project-workspace.js';
 import { createProjectDomain, hasLocalParticipantRoster } from '../services/project-domain.js';
 
 export function OverviewModal({ runtime, room, onClose, onNotice }) {
   const initial = runtime.overviewDraft.read(room.overview || {});
   const [draft, setDraft] = useState({ memo: String(initial.memo || ''), timetableItems: Array.isArray(initial.timetableItems) && initial.timetableItems.length ? initial.timetableItems : [{ time: '', title: '' }] });
   function patch(next) { setDraft(next); runtime.overviewDraft.write(next); }
-  function saveShared() { runtime.store.command('overview', { overview: runtime.store.domain ? { memo: draft.memo, timetableItems: draft.timetableItems.filter(item => item.time || item.title) } : draft }); onNotice('企画情報を共有保存しました。'); onClose(); }
-  return <Modal className="app-modal" closeButtonLabel="閉じる" open size="md" hasScrollingContent modalHeading="企画情報" primaryButtonText="共有保存" secondaryButtonText="閉じる" onRequestSubmit={saveShared} onRequestClose={onClose} preventCloseOnClickOutside selectorPrimaryFocus="#overview-memo">
-    <div className="form-stack"><InlineNotification kind="info" title="この端末の下書き" subtitle="入力中は端末内だけに保存されます。共有保存するまで他の端末へ反映されません。" hideCloseButton lowContrast />
+  function saveShared() { runtime.store.command('overview', { overview: runtime.store.domain ? { memo: draft.memo, timetableItems: draft.timetableItems.filter(item => item.time || item.title) } : draft }); onNotice('企画情報を更新しました。'); onClose(); }
+  return <Modal className="app-modal" closeButtonLabel="閉じる" open size="md" hasScrollingContent modalHeading="企画情報" primaryButtonText="企画情報を保存" secondaryButtonText="閉じる" onRequestSubmit={saveShared} onRequestClose={onClose} preventCloseOnClickOutside selectorPrimaryFocus="#overview-memo">
+    <div className="form-stack"><InlineNotification kind="info" title="この端末の下書き" subtitle="編集内容は、保存するまでこの端末の下書きです。保存すると企画情報が更新されます。" hideCloseButton lowContrast />
       <TextArea id="overview-memo" labelText="メモ" rows={4} value={draft.memo} onChange={event => patch({ ...draft, memo: event.target.value })} />
-      <section><div className="section-heading"><h3>時刻表</h3><Button kind="ghost" size="sm" renderIcon={Add} onClick={() => patch({ ...draft, timetableItems: [...draft.timetableItems, { time: '', title: '' }] })}>行を追加</Button></div>
+      <section><div className="section-heading"><h3>当日の予定</h3><Button kind="ghost" size="sm" renderIcon={Add} onClick={() => patch({ ...draft, timetableItems: [...draft.timetableItems, { time: '', title: '' }] })}>行を追加</Button></div>
         <div className="timetable-list">{draft.timetableItems.map((item, index) => <div className="timetable-row" key={index}><TextInput id={`overview-time-${index}`} type="time" labelText="時刻" value={item.time} onChange={event => { const rows = draft.timetableItems.map((row, i) => i === index ? { ...row, time: event.target.value } : row); patch({ ...draft, timetableItems: rows }); }} /><TextInput id={`overview-title-${index}`} labelText="内容" value={item.title} onChange={event => { const rows = draft.timetableItems.map((row, i) => i === index ? { ...row, title: event.target.value } : row); patch({ ...draft, timetableItems: rows }); }} /><Button kind="danger-ghost" size="sm" renderIcon={TrashCan} onClick={() => patch({ ...draft, timetableItems: draft.timetableItems.filter((_, i) => i !== index) })}>削除</Button></div>)}</div>
       </section>
     </div>
@@ -21,10 +22,10 @@ export function OverviewModal({ runtime, room, onClose, onNotice }) {
 export function HistoryModal({ runtime, onClose, onNotice }) {
   const [items, setItems] = useState(runtime.history.read());
   const [undo, setUndo] = useState(runtime.history.canUndo());
-  function snapshot() { runtime.history.save(runtime.store.getSnapshot()); setItems(runtime.history.read()); onNotice('履歴を保存しました。'); }
-  function restore(item) { runtime.history.restore(runtime.store, item); setUndo(true); onNotice('履歴を復元しました。'); }
-  function restoreUndo() { if (runtime.history.undo(runtime.store)) { setUndo(false); onNotice('復元前の状態に戻しました。'); } }
-  return <Modal className="app-modal" closeButtonLabel="閉じる" open size="md" hasScrollingContent modalHeading="履歴" primaryButtonText="閉じる" onRequestSubmit={onClose} onRequestClose={onClose}><div className="form-stack"><div className="inline-actions"><Button onClick={snapshot}>現在の状態を保存</Button>{undo && <Button kind="ghost" onClick={restoreUndo}>復元を取り消す</Button>}</div>{items.length ? <div className="history-list">{items.map((item, index) => <div className="history-row" key={`${item.time}-${index}`}><span><strong>{item.data?.roomName || '企画名未設定'}</strong><small>{new Date(item.time).toLocaleString('ja-JP')}</small></span><Button kind="ghost" onClick={() => restore(item)}>復元</Button></div>)}</div> : <p>履歴がありません</p>}</div></Modal>;
+  function snapshot() { runtime.history.save(runtime.store.getSnapshot()); setItems(runtime.history.read()); onNotice('現在の企画をこの端末の履歴に保存しました。'); }
+  function restore(item) { runtime.history.restore(runtime.store, item); setUndo(true); onNotice('保存した時点の企画に戻しました。'); }
+  function restoreUndo() { if (runtime.history.undo(runtime.store)) { setUndo(false); onNotice('企画を復元する前の状態に戻しました。'); } }
+  return <Modal className="app-modal" closeButtonLabel="閉じる" open size="md" hasScrollingContent modalHeading="企画の保存履歴" primaryButtonText="閉じる" onRequestSubmit={onClose} onRequestClose={onClose}><div className="form-stack"><div className="inline-actions"><Button onClick={snapshot}>現在の企画を履歴に保存</Button>{undo && <Button kind="ghost" onClick={restoreUndo}>復元を取り消す</Button>}</div>{items.length ? <div className="history-list"><p>復元すると、現在の企画が選んだ時点の内容に戻ります。</p>{items.map((item, index) => <div className="history-row" key={`${item.time}-${index}`}><span><strong>{item.data?.roomName || '企画名未設定'}</strong><small>{new Date(item.time).toLocaleString('ja-JP')}</small></span><Button kind="ghost" onClick={() => restore(item)}>復元</Button></div>)}</div> : <p>この端末に保存した履歴はありません。</p>}</div></Modal>;
 }
 
 export function GuidanceModal({ runtime, room, onClose, onNotice, eventType }) {
@@ -49,9 +50,9 @@ export function GuidanceModal({ runtime, room, onClose, onNotice, eventType }) {
     try {
       await navigator.clipboard.writeText(text);
       if (typedProject) updateDraft({ source: generated, text, copied: true, previousText: draft?.previousText });
-      onNotice('参加者発表文をコピーしました。');
+      onNotice('発表文をコピーしました。');
     } catch {
-      onNotice('参加者発表文をコピーできませんでした。');
+      onNotice('発表文をコピーできませんでした。');
     }
   }
 
@@ -73,7 +74,7 @@ export function GuidanceModal({ runtime, room, onClose, onNotice, eventType }) {
         <div><Button kind="tertiary" size="sm"
           onClick={() => updateDraft({ source: generated, text: generated, previousText: text })}>最新の名簿で作り直す</Button></div>
       </>}
-      <TextArea id="guidance-preview" labelText="発表文（確認してからコピー）" rows={14} value={text}
+      <TextArea id="guidance-preview" labelText="発表文" helperText={typedProject ? '集合時間と場所を記入し、必要な補足を加えてください。コピーした発表文は、らくらく連絡網に貼り付けて投稿します。' : 'コピーした発表文は、らくらく連絡網に貼り付けて投稿します。'} rows={14} value={text}
         readOnly={!typedProject || !generated || stale}
         onChange={event => updateDraft({ source: generated, text: event.target.value, previousText: draft?.previousText })} />
       {draft?.previousText && <details>
@@ -81,7 +82,7 @@ export function GuidanceModal({ runtime, room, onClose, onNotice, eventType }) {
         <TextArea id="guidance-previous" labelText="前の下書き" rows={6} value={draft.previousText} readOnly />
       </details>}
       {!generated && <InlineNotification kind="warning" title="発表文を作成できません"
-        subtitle="応募フォーム連携済みの企画で参加者を確定してください。" hideCloseButton lowContrast />}
+        subtitle={typedProject ? '参加者の確定や名簿の登録が済んでいるか確認してください。' : '応募フォーム連携済みの企画で参加者を確定してください。'} hideCloseButton lowContrast />}
     </div>
   </Modal>;
 }
@@ -92,12 +93,16 @@ export function ExportModal({ runtime, room, onClose, onNotice }) {
   const [processing, setProcessing] = useState(false);
   const project = useMemo(() => createProjectDomain({ getRoom: () => room, settlement: runtime.store.domain.settlement }), [room, runtime]);
   const selection = project.committedExportSelection();
-  if (runtime.debugSample) {
-    const preview = project.buildParticipantCsv(Object.values(room.participants || {}).map(person => ({ studentId: '', name: person.name })));
-    return <Modal className="app-modal" closeButtonLabel="閉じる" open size="md" hasScrollingContent passiveModal modalHeading="サンプルCSVプレビュー" onRequestClose={onClose}><InlineNotification kind="info" title="確認用の内容です" subtitle="ファイルの作成・外部送信は行いません。" hideCloseButton lowContrast /><pre className="csv-preview">{preview}</pre></Modal>;
-  }
   const application = project.applicationSync();
   const savedRosterMode = hasLocalParticipantRoster(room, Boolean(application)) || room.meta?.participantSelectionMode === 'saved-roster';
+  if (isToolUnderMaintenance('submission-documents') && (runtime.debugSample || !savedRosterMode)) {
+    return <Modal className="app-modal" closeButtonLabel="閉じる" open size="sm" passiveModal modalHeading="書類用の引き継ぎは改修中です" onRequestClose={onClose} />;
+  }
+  if (runtime.debugSample) {
+    const preview = project.buildParticipantCsv(Object.values(room.participants || {}).map(person => ({ studentId: '', name: person.name })));
+    return <Modal className="app-modal" closeButtonLabel="閉じる" open size="md" hasScrollingContent passiveModal selectorPrimaryFocus="#sample-csv-preview" modalHeading="サンプルCSVプレビュー" onRequestClose={onClose}><InlineNotification kind="info" title="確認用の内容です" subtitle="ファイルの作成・外部送信は行いません。" hideCloseButton lowContrast /><pre id="sample-csv-preview" tabIndex={-1} className="csv-preview">{preview}</pre></Modal>;
+  }
+
   const handoffV1 = application?.handoffVersion === 1;
   const needsHandoff = !savedRosterMode && (selection.responseKeys.length > 0 || (handoffV1 && selection.manualNames.length > 0));
   const blocked = (needsHandoff && !handoffToken) || selection.ambiguousNames.length > 0 || (!selection.responseKeys.length && !selection.manualNames.length);
@@ -113,7 +118,7 @@ export function ExportModal({ runtime, room, onClose, onNotice }) {
         if (handoffV1) {
           if (!payload?.ok || !/^https:\/\/drive\.google\.com\//.test(payload.downloadUrl || '')) throw new Error('ダウンロード先を確認できませんでした。');
           setDownloadUrl(payload.downloadUrl);
-          onNotice(`${payload.count}人分の学務書類用CSVを作成しました。`);
+          onNotice(`${payload.count}人分の引き継ぎデータを作成しました。`);
           return;
         }
         if (!payload?.ok || !Array.isArray(payload.participants)) throw new Error(payload?.error || '参加者データを読み取れませんでした。');
@@ -124,12 +129,12 @@ export function ExportModal({ runtime, room, onClose, onNotice }) {
       const url = URL.createObjectURL(blob); const anchor = document.createElement('a'); anchor.href = url; anchor.download = filename; anchor.click(); setTimeout(() => URL.revokeObjectURL(url), 30000);
       onNotice(savedRosterMode
         ? `${participants.length}人分のCSVをこの端末に保存しました。学籍番号は含まれません。`
-        : `${participants.length}人分の学務書類用CSVを作成しました。`);
+        : `${participants.length}人分の引き継ぎデータを作成しました。`);
       onClose();
     } catch (error) { const message = String(error?.message || ''); onNotice(/[ぁ-んァ-ヶ一-龠]/.test(message) ? message : 'CSVを作成できませんでした。通信状態を確認して、もう一度お試しください。'); }
     finally { setProcessing(false); }
   }
-  return <Modal className="app-modal" closeButtonLabel="閉じる" open size="sm" modalHeading={savedRosterMode ? '手元の名簿をCSVで保存' : '学務書類用CSV'} primaryButtonText={processing ? '作成中…' : savedRosterMode ? 'CSVを保存' : 'CSVを作成'} secondaryButtonText="閉じる" primaryButtonDisabled={blocked || processing || Boolean(downloadUrl)} onRequestSubmit={download} onRequestClose={onClose}>{savedRosterMode && <InlineNotification kind="info" title="手元の保存名簿" subtitle="CSVには学籍番号が含まれません。ファイルはこの端末に保存されます。" hideCloseButton lowContrast />}{blocked && <InlineNotification kind="warning" title="作成できません" subtitle={reason} hideCloseButton lowContrast />}{processing && <InlineNotification kind="info" title="CSVを作成しています" hideCloseButton lowContrast />}{downloadUrl && <div className="form-stack"><InlineNotification kind="success" title="CSVを作成しました" subtitle="ファイルは作成から24時間後に削除されます。" hideCloseButton lowContrast /><a href={downloadUrl} target="_blank" rel="noopener noreferrer">CSVをダウンロード</a></div>}</Modal>;
+  return <Modal className="app-modal" closeButtonLabel="閉じる" open size="sm" modalHeading={savedRosterMode ? '手元の名簿をCSVで保存' : '書類作成用の引き継ぎデータ'} primaryButtonText={processing ? '作成中…' : savedRosterMode ? 'CSVを保存' : 'CSVを作成'} secondaryButtonText="閉じる" primaryButtonDisabled={blocked || processing || Boolean(downloadUrl)} onRequestSubmit={download} onRequestClose={onClose}>{savedRosterMode && <InlineNotification kind="info" title="手元の保存名簿" subtitle="CSVには学籍番号が含まれません。ファイルはこの端末に保存されます。" hideCloseButton lowContrast />}{blocked && <InlineNotification kind="warning" title="作成できません" subtitle={reason} hideCloseButton lowContrast />}{processing && <InlineNotification kind="info" title="CSVを作成しています" hideCloseButton lowContrast />}{downloadUrl && <div className="form-stack"><InlineNotification kind="success" title="CSVを作成しました" subtitle="ファイルは作成から24時間後に削除されます。" hideCloseButton lowContrast /><a href={downloadUrl} target="_blank" rel="noopener noreferrer">CSVをダウンロード</a></div>}</Modal>;
 }
 
 export function BugModal({ runtime, room, onClose, onNotice }) {
@@ -142,5 +147,5 @@ export default function ProjectTools({ runtime, room, onNotice }) {
   const [open, setOpen] = useState('');
   const application = runtime.store.domain.applicants.validApplicationSync(room.meta?.applicationSync);
   const hasParticipants = Object.keys(room.participants || {}).length > 0;
-  return <><OverflowMenu ariaLabel="参加者画面のその他の操作" iconDescription="参加者画面のその他の操作" flipped><OverflowMenuItem itemText="企画情報" onClick={() => setOpen('overview')} /><OverflowMenuItem itemText="履歴" onClick={() => setOpen('history')} />{application && hasParticipants && <OverflowMenuItem itemText="案内文" onClick={() => setOpen('guidance')} />}{application && <OverflowMenuItem itemText="学務書類用CSV" onClick={() => setOpen('export')} />}<OverflowMenuItem itemText="不具合を報告" onClick={() => setOpen('bug')} /></OverflowMenu>{open === 'overview' && <OverviewModal runtime={runtime} room={room} onNotice={onNotice} onClose={() => setOpen('')} />}{open === 'history' && <HistoryModal runtime={runtime} onNotice={onNotice} onClose={() => setOpen('')} />}{open === 'guidance' && <GuidanceModal runtime={runtime} room={room} onNotice={onNotice} onClose={() => setOpen('')} />}{open === 'export' && <ExportModal runtime={runtime} room={room} onNotice={onNotice} onClose={() => setOpen('')} />}{open === 'bug' && <BugModal runtime={runtime} room={room} onNotice={onNotice} onClose={() => setOpen('')} />}</>;
+  return <><OverflowMenu ariaLabel="参加者画面のその他の操作" iconDescription="参加者画面のその他の操作" flipped><OverflowMenuItem itemText="企画情報" onClick={() => setOpen('overview')} /><OverflowMenuItem itemText="履歴" onClick={() => setOpen('history')} />{application && hasParticipants && <OverflowMenuItem itemText="発表文を作る" onClick={() => setOpen('guidance')} />}{application && <OverflowMenuItem itemText="書類用の引き継ぎ" onClick={() => setOpen('export')} />}<OverflowMenuItem itemText="不具合を報告" onClick={() => setOpen('bug')} /></OverflowMenu>{open === 'overview' && <OverviewModal runtime={runtime} room={room} onNotice={onNotice} onClose={() => setOpen('')} />}{open === 'history' && <HistoryModal runtime={runtime} onNotice={onNotice} onClose={() => setOpen('')} />}{open === 'guidance' && <GuidanceModal runtime={runtime} room={room} onNotice={onNotice} onClose={() => setOpen('')} />}{open === 'export' && <ExportModal runtime={runtime} room={room} onNotice={onNotice} onClose={() => setOpen('')} />}{open === 'bug' && <BugModal runtime={runtime} room={room} onNotice={onNotice} onClose={() => setOpen('')} />}</>;
 }

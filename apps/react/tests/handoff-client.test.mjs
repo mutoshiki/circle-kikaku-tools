@@ -8,8 +8,8 @@ const payload = { action: 'handoff-export', projectId: 'PROJECT123', token: `h_$
 
 test('test mode only admits the explicitly registered test owner', () => {
   assertHandoffAdmission({ accepting: true, acceptanceMode: 'test' }, true);
-  assert.throws(() => assertHandoffAdmission({ accepting: true, acceptanceMode: 'test' }, false), /学務書類用CSVの作成は現在利用できません/);
-  assert.throws(() => assertHandoffAdmission({ accepting: false, acceptanceMode: 'test' }, true), /学務書類用CSVの作成は現在利用できません/);
+  assert.throws(() => assertHandoffAdmission({ accepting: true, acceptanceMode: 'test' }, false), /書類作成用の引き継ぎデータの作成は現在利用できません/);
+  assert.throws(() => assertHandoffAdmission({ accepting: false, acceptanceMode: 'test' }, true), /書類作成用の引き継ぎデータの作成は現在利用できません/);
   assert.throws(() => assertHandoffAdmission({ accepting: true, acceptanceMode: 'broken' }, true), /作成できるか確認できません/);
   assertHandoffAdmission({ accepting: true }, false);
 });

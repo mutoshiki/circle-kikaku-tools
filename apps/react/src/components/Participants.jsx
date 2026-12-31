@@ -6,6 +6,7 @@ import { Add, SettingsAdjust } from '@carbon/icons-react';
 import ParticipantEditor from './ParticipantEditor.jsx';
 import RegistrationModal from './RegistrationModal.jsx';
 import { ExportModal, GuidanceModal } from './ProjectTools.jsx';
+import { isToolUnderMaintenance } from '../services/project-workspace.js';
 import InitialEmptyState from './InitialEmptyState.jsx';
 import SectionHeading from './ui/SectionHeading.jsx';
 import useMediaQuery from '../hooks/useMediaQuery.js';
@@ -203,21 +204,21 @@ export default function Participants({ runtime, room, onNotice, onOpenCountOnlyS
     {eventType && initialEmpty ? <InitialEmptyState
       headingId="participants-initial-heading"
       title="参加者を集める"
-      description={formToolEnabled ? '応募フォームを作ってリンクを共有すると、届いた回答をここで確認できます。すでに回答表がある場合は、貼り付けて登録できます。' : 'お手元の回答表を貼り付けるか、参加者の名前を入力してください。'}
+      description={formToolEnabled ? '応募フォームを作り、らくらく連絡網でリンクを共有します。別のフォームで募集した場合は、回答表から取り込めます。' : 'お手元の回答表を貼り付けるか、参加者の名前を入力してください。'}
       primaryAction={formToolEnabled ? { label: '応募フォームを作成', onClick: onOpenApplicationForm } : { ...importResponses, buttonRef: participantStartRef }}
       alternateAction={formToolEnabled ? { ...importResponses, buttonRef: participantStartRef } : { label: '名前を入力', onClick: event => openRegistration(event.currentTarget) }}
       roomStatus={roomStatus}
     /> : eventType && noResponses ? <InitialEmptyState
       headingId="participants-initial-heading"
-      title={responseCount > 0 ? '応募者を読み込んでいます' : publicFormUrl ? '応募リンクを共有する' : '応募リンクを確認する'}
-      description={responseCount > 0 ? 'フォームの回答をここに反映しています。' : publicFormUrl ? '応募リンクを送り、回答が届くのを待ちます。届いた回答から参加者を決められます。' : 'フォームは連携済みです。フォームメーカーの作成結果で応募リンクを確認してください。'}
+      title={responseCount > 0 ? '応募者を読み込んでいます' : responseCount === null ? '応募者数を確認できません' : publicFormUrl ? '応募リンクを共有する' : '応募リンクを確認する'}
+      description={responseCount > 0 ? 'Googleフォームの回答が届いています。名簿を読み込んでいます。' : publicFormUrl ? '応募リンクをコピーして、らくらく連絡網の募集文に貼り付けてください。' : 'フォームは連携済みです。フォームメーカーの作成結果で応募リンクを確認してください。'}
       primaryAction={publicFormUrl && !(responseCount > 0) ? { label: '応募リンクをコピー', onClick: onCopyApplicationLink } : { label: '応募フォームを開く', onClick: onOpenApplicationForm }}
       alternateAction={responsesAction}
       roomStatus={roomStatus}
     /> : initialEmpty ? <InitialEmptyState headingId="participants-initial-heading" title="参加者が登録されていません" description={formToolEnabled ? '応募フォームを作成するか、参加者を手動で追加できます。' : '名前を登録すると、車割・班割・精算に使えます。'} primaryAction={formToolEnabled ? { label: '応募フォームを作成', onClick: onOpenApplicationForm } : { label: '参加者を追加', buttonRef: participantStartRef, onClick: event => openRegistration(event.currentTarget) }} alternateAction={formToolEnabled ? { label: '参加者を手動で追加', buttonRef: participantStartRef, onClick: event => openRegistration(event.currentTarget) } : { label: '人数だけで精算', onClick: onOpenCountOnlySettlement }} tertiaryAction={formToolEnabled ? { label: '人数だけで精算', onClick: onOpenCountOnlySettlement } : undefined} roomStatus={roomStatus} />
-      : noResponses ? <InitialEmptyState headingId="participants-initial-heading" title={responseCount === null ? '応募者数を確認できません' : responseCount > 0 ? '応募者を読み込んでいます' : '応募フォームへの回答はまだありません'} description={responseCount === null ? '回答状況は未確認です。フォーム連携の状態を確認してください。' : responseCount > 0 ? 'フォームの回答を参加者タブに反映しています。' : publicFormUrl ? '応募リンクを共有すると、届いた回答をここで確認できます。' : '応募フォームは連携済みですが、応募リンクを確認できません。'} primaryAction={publicFormUrl ? { label: '応募リンクをコピー', onClick: onCopyApplicationLink } : { label: '参加者を追加', buttonRef: participantStartRef, onClick: event => openRegistration(event.currentTarget) }} alternateAction={publicFormUrl ? { label: '参加者を追加', buttonRef: participantStartRef, onClick: event => openRegistration(event.currentTarget) } : undefined} roomStatus={roomStatus} /> : <>
+      : noResponses ? <InitialEmptyState headingId="participants-initial-heading" title={responseCount === null ? '応募者数を確認できません' : responseCount > 0 ? '応募者を読み込んでいます' : '応募フォームへの回答はまだありません'} description={responseCount === null ? '回答状況は未確認です。フォーム連携の状態を確認してください。' : responseCount > 0 ? 'フォームの回答を参加者タブに反映しています。' : publicFormUrl ? '応募リンクをコピーして、らくらく連絡網の募集文に貼り付けてください。' : '応募フォームは連携済みですが、応募リンクを確認できません。'} primaryAction={publicFormUrl ? { label: '応募リンクをコピー', onClick: onCopyApplicationLink } : { label: '参加者を追加', buttonRef: participantStartRef, onClick: event => openRegistration(event.currentTarget) }} alternateAction={publicFormUrl ? { label: '参加者を追加', buttonRef: participantStartRef, onClick: event => openRegistration(event.currentTarget) } : undefined} roomStatus={roomStatus} /> : <>
     <SectionHeading className="section-heading" id="participants-heading" ref={participantsHeadingRef} titleTabIndex={-1}
-      title={application ? <>{applicantCountIsUnknown ? '応募者数未確認' : `応募者 ${applicantCountToShow}人`}　参加者 <span>{participantCount}人</span></> : <>参加者 {participantCount}人</>}
+      title={application ? <>{applicantCountIsUnknown ? '応募者数は未確認' : `応募者 ${applicantCountToShow}人`}　参加者 <span>{participantCount}人</span></> : <>参加者 {participantCount}人</>}
       actions={<div className="inline-actions participant-heading-actions">
         {responsesAction && <Button kind="ghost" size="sm" href={responsesAction.href} target="_blank" rel="noopener noreferrer">{responsesAction.label}</Button>}
         {confirmed && <Tag type="green" size="sm">確定済み</Tag>}
@@ -232,7 +233,7 @@ export default function Participants({ runtime, room, onNotice, onOpenCountOnlyS
       <p className="participant-results-status" role="status" aria-live="polite" aria-atomic="true">{resultAnnouncement}</p>
       {application && responseCount !== null && responseCount > entries.length && <InlineNotification kind="info" lowContrast hideCloseButton title="応募者を読み込んでいます" subtitle={`${responseCount}件の回答があります。名簿への反映を確認してください。`} />}
       {application && room.meta?.participantSelectionConfirmed === undefined && participantCount > 0 && <InlineNotification kind="warning" lowContrast hideCloseButton title="旧形式の企画では確定状態を判別できません" subtitle="保存済みの参加者を見直し、現在の名簿として確定できます。読み込みだけで参加者・車割・班割・精算は変更されません。" />}
-      {participantConfirmationPending && <InlineNotification kind="info" lowContrast hideCloseButton title="参加者の確定を保存しています" subtitle="共有保存が完了するまで、確定済みの表示や発表文・学務書類用CSVは利用できません。" />}
+      {participantConfirmationPending && <InlineNotification kind="info" lowContrast hideCloseButton title="参加者の確定を保存しています" subtitle="共有保存が完了するまで、確定済みの表示や発表文・書類作成用の引き継ぎデータは利用できません。" />}
       {needsIdentityReview && <InlineNotification kind="warning" lowContrast hideCloseButton title={identityConflicts.conflicts.some(conflict => conflict.type === 'participant-id') ? '応募者が同じ参加者に結び付いています' : identityConflicts.conflicts.some(conflict => conflict.rows.some(row => row.kind === 'participant')) ? '同じ氏名の応募者と参加者がいます' : '同じ氏名の応募者がいます'} subtitle={`抽選前に、確認が必要な${identityConflicts.conflicts.length}件を見比べてください。`} />}
       {identityReviewOpen && needsIdentityReview && <section className="form-stack" aria-labelledby="identity-review-heading">
         <SectionHeading ref={identityReviewHeadingRef} titleTabIndex={-1} id="identity-review-heading" title="抽選前の確認" actions={<Button kind="ghost" size="sm" onClick={() => {
@@ -264,10 +265,12 @@ export default function Participants({ runtime, room, onNotice, onOpenCountOnlyS
       <h2 id="participants-post-confirm-title">名簿を出力</h2>
       <div className="participants-post-confirm__actions">
         <div className="participants-post-confirm__item"><div><h3>参加者を変更</h3><p>応募者からもう一度参加者を選びます。</p></div><Button kind="ghost" onClick={startLottery}>{needsIdentityReview ? '抽選前に応募者を確認' : 'もう一度抽選'}</Button></div>
-        <div className="participants-post-confirm__item"><div><h3>参加者への案内</h3><p>確定した参加者へ送る発表文を作成します。</p></div><Button kind="ghost" onClick={event => { modalLauncherRef.current = event.currentTarget; setToolModal('guidance'); }}>発表文を作成</Button></div>
+        <div className="participants-post-confirm__item"><div><h3>参加者発表</h3><p>発表文を確認してコピーし、らくらく連絡網に投稿します。</p></div><Button kind="ghost" onClick={event => { modalLauncherRef.current = event.currentTarget; setToolModal('guidance'); }}>発表文を作成</Button></div>
         {!runtime.store.domain.applicants.validApplicationSync(room.meta?.applicationSync) ? null : room.meta?.participantSelectionMode === 'saved-roster'
           ? <div className="participants-post-confirm__item"><div><h3>手元の名簿をCSVで保存</h3><p>保存済みの参加者を、この端末に学籍番号なしで保存します。</p></div><Button kind="ghost" onClick={() => setToolModal('export')}>手元の名簿をCSVで保存</Button></div>
-          : <div className="participants-post-confirm__item"><div><h3>学務書類用CSV</h3><p>確定した参加者をCSVで出力します。</p>{!handoffToken && <p className="participants-post-confirm__reason">フォームメーカーの作成結果から「企画ツールを開く」を選んでください。</p>}</div><Button kind="ghost" disabled={!handoffToken} onClick={() => setToolModal('export')}>学務書類用CSVを作成</Button></div>}
+          : isToolUnderMaintenance('submission-documents')
+            ? <div className="participants-post-confirm__item"><div><h3>書類用の引き継ぎ</h3><p>改修中です。</p></div></div>
+            : <div className="participants-post-confirm__item"><div><h3>書類用の引き継ぎ</h3><p>学務提出書類作成ツールで読み込むデータを、書類を担当する幹部に渡します。</p>{!handoffToken && <p className="participants-post-confirm__reason">フォームメーカーの作成結果から「企画ツールを開く」を選んでください。</p>}</div><Button kind="ghost" disabled={!handoffToken} onClick={() => setToolModal('export')}>引き継ぎデータを作成</Button></div>}
       </div>
     </section>}
     </>}

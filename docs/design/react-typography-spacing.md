@@ -362,3 +362,18 @@ Physical-device, screen-reader, and browser zoom behavior remain unverified.
 | General settlement settings | Desktop and mobile coverage in `modal-layout.spec.js` | The ordinary settings entry retains mode and progress labels. |
 
 The creation heading computes to 28px at 390px and 1280px on the dark local preview. The screenshots are `layout-dark-390.png` and `layout-dark-1280.png`. Physical devices, screen readers and browser zoom were outside this check.
+
+### 2026-12-31 発表文の案内
+
+| 画面・状態 | 幅 × 高さ | テーマ | キーボード | 確認 |
+| --- | --- | --- | --- | --- |
+| 発表文の編集・コピー | 390 × 900、1280 × 900 | ライト・ダーク | コピーにフォーカスでき、Escapeでホームの発表ボタンに戻る | 入力欄の computed style はモバイル16px / 400 / 24px、PC14px / 400 / 20px。フッターは画面内。登山・スキー・お出かけの最新名簿への更新とコピーは ChromiumのPC・モバイルで確認 |
+| 企画ホーム | 390 × 900、1280 × 900 | ライト・ダーク | 発表ボタンを起点に確認 | 「学務書類用CSV」に変更後、横スクロールなし。発表文を開いた状態でもページ幅は390pxと1280pxに収まり、ライト・ダークともフッターは画面内 |
+| 実機、拡大、読み上げ | — | — | — | 未確認 |
+
+### 2026-12-31 書類用の引き継ぎ
+
+| 画面・状態 | 幅 × 高さ | テーマ | キーボード | 結果 |
+| --- | --- | --- | --- | --- |
+| 企画ホームから引き継ぎ画面、サンプルCSVを開く | 390 × 900、1280 × 900 | ライト・ダーク | Enterで遷移・プレビューを開く。閉じるボタンもEnterで操作 | 横スクロールなし。開いた直後のEscapeではサンプルプレビューが閉じなかった。実機・拡大・読み上げは未確認 |
+| 確定後の作成、作成権限なし、手元の名簿のCSV | ChromiumのPC・モバイル | テスト既定 | ブラウザテストの作成・取得操作 | 募集から精算のホーム案内を含めた22件が合格。実際の会員情報を含むファイルは作成していない |

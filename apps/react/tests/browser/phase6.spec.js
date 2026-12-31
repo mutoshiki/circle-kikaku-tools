@@ -36,7 +36,7 @@ test('guidance, CSV, utility report, notifications and URL security', async ({ p
   await page.getByRole('button', { name: '発表文を作成' }).click();
   const guidance = page.getByRole('dialog', { name: '参加者発表文を作成' });
   await guidance.getByLabel('集合時間').fill('08:30');
-  await expect(guidance.getByLabel('発表文（確認してからコピー）')).toHaveValue(/参加者は.*人です/);
+  await expect(guidance.getByRole('textbox', { name: '発表文', exact: true })).toHaveValue(/参加者は.*人です/);
   await guidance.getByLabel('閉じる').click();
 
   await page.getByRole('button', { name: '手元の名簿をCSVで保存' }).click();

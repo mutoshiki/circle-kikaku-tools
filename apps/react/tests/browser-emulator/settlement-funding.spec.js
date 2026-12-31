@@ -28,9 +28,9 @@ test('another browser updating a receipt invalidates an open LINE draft and an o
     await second.getByRole('tab', { name: '部費', exact: true }).click();
     const firstFunding = page.getByRole('region', { name: '部費を受け取る' });
     const secondFunding = second.getByRole('region', { name: '部費を受け取る' });
-    const beginReceipt = '手元にある・受取額を記録';
+    const beginReceipt = '手元にある部費を記録する';
     const amountLabel = 'これまでに受け取った部費の合計（円）';
-    await firstFunding.getByRole('button', { name: '後日受け取る・LINE用の文面を表示' }).click();
+    await firstFunding.getByRole('button', { name: '部費が手元にない場合' }).click();
     const message = firstFunding.getByRole('textbox', { name: 'LINE用の文面', exact: true });
     const draft = await message.inputValue();
     await secondFunding.getByRole('button', { name: beginReceipt, exact: true }).click();

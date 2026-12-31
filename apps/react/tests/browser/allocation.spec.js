@@ -258,7 +258,7 @@ test('register, fill seats, independent team, roles, fixed participants, menus a
   await expect(capacityDialog.getByRole('spinbutton', { name: '定員（運転手を含む）', exact: true })).toHaveAttribute('min', '2');
   await expect(capacityDialog.getByRole('spinbutton', { name: '定員（運転手を含む）', exact: true })).toHaveAttribute('max', '100');
   await capacityDialog.getByRole('spinbutton', { name: '定員（運転手を含む）', exact: true }).fill('3');
-  await expect(capacityDialog.getByText('定員を減らすと、超過した参加者は未割り当てに戻ります。', { exact: true })).toBeVisible();
+  await expect(capacityDialog.getByText('定員を減らすと、入りきらない人は未割り当てに戻ります。', { exact: true })).toBeVisible();
   await capacityDialog.getByRole('button', { name: '定員を保存', exact: true }).click();
   await expect(capacityDisplay).toHaveText('3/3人');
   room = await saved(page);
@@ -369,7 +369,7 @@ test('Google Forms spreadsheet paste registration remains available', async ({ p
   const registration = page.getByRole('dialog', { name: '参加者を登録' });
   await registration.getByRole('radio', { name: '回答表を貼り付け', exact: true }).check({ force: true });
   await registration.getByRole('textbox', { name: '回答表', exact: true }).fill('氏名\t学年\t車出し\nフォーム参加者A\t3\t可\nフォーム参加者B\t2\tいいえ');
-  await expect(registration.locator('.registration-modal__summary')).toContainText('読み取り結果 2人');
+  await expect(registration.locator('.registration-modal__summary')).toContainText('読み取った人数 2人');
   await registration.getByRole('button', { name: '参加者を登録', exact: true }).click();
   await expect(registration).toHaveCount(0);
   const room = await saved(page, 'ALLOCATION-FORM-PASTE-RC');

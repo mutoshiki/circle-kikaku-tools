@@ -307,3 +307,23 @@ The app-owned modal inventory in `react-typography-spacing.md` remains authorita
 ### 2026-12-09 lottery progressive disclosure follow-up
 
 User review rejected presenting all controls at once. The initial lottery view now exposes only total participants, car capacity summary and draw action; vehicle/fixed/manual settings live in a collapsed Carbon Accordion. Results show selected names with human role tags and one confirm action; editing and redraw live in the result overflow menu. A confirmation dialog appears only when removals, unused existing cars, restored people or over-capacity require review. `normal-lottery-room.mjs` creates ordinary rooms without a debug-sample runtime; browser/Emulator tests cover 4-car20-person and 5-car25-person full-seat allocation and shared persistence.
+
+### 2026-12-31 日本語の見直し
+
+企画ホーム、発表文の下書き、部費の後日精算の文言は[日本語ガイド](./JAPANESE_UI_WRITING.md)を参照する。
+
+| 画面・担当ファイル | 表示の揃え方 | 操作の確認先 |
+| --- | --- | --- |
+| 企画ホーム / ProjectHome.jsx | 登山企画の入口に引き継ぎデータの用途を書く | sanpokai-hike-handoff.spec.js |
+| 参加者 / Participants.jsx・ProjectTools.jsx | 発表文の入力欄、コピー、外部投稿の説明を区別。名簿変更中のコピー制限を表示する | sanpokai-funding-flow.spec.js |
+| 精算 / SettlementFunding.jsx | 手元の部費を記録する入口と、未受け取りのときのLINE連絡を分ける。送信、受け取り、必要額との差を別に表示する | sanpokai-funding-flow.spec.js |
+
+| 募集・応募の状態 | 案内 | 担当 |
+| --- | --- | --- |
+| フォーム発行・応募リンクをコピー | らくらく連絡網の募集文に貼り付ける。コピーで募集済み扱いにはならない | project-progress.js、App.jsx、Participants.jsx |
+| 締切日を過ぎた | Googleフォームの受付終了と最後の回答を確認してから、参加者の決定へ進む | project-progress.js |
+| 別のフォームの回答表を貼り付け | 氏名の列を見出しごと貼り付け、応募者と参加が決まった人を選び分ける | RegistrationModal.jsx |
+
+| 機能の休止 | 企画ホームと直接開いた画面 | 確認 |
+| --- | --- | --- |
+| 登山計画書メーカー、書類用の引き継ぎ | 改修中を表示し、編集画面・CSV作成に進まない。参加者画面でも引き継ぎの作成操作を表示しない | project-home-scenarios.spec.js、handoff-worker.spec.js |

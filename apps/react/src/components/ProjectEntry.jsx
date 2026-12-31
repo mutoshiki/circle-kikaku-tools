@@ -122,8 +122,8 @@ export default function ProjectEntry({ storage = window.localStorage, crypto = w
             </form>
           </section> : <section className="project-entry-panel" aria-labelledby="project-entry-heading">
             <SectionHeading as="h1" className="project-entry-heading" id="project-entry-heading" title="企画一覧" actions={<Button kind="primary" href={createUrl()} target="_blank" rel="noopener">新しい企画を作成</Button>} />
-            {index.status === 'unavailable' && <InlineNotification kind="error" title="企画履歴を読み取れません" subtitle="共有リンクから企画を開いてください。" hideCloseButton />}
-            {index.status === 'partial' && <InlineNotification kind="warning" title="企画履歴の一部を読み取れません" subtitle="表示されない企画は、共有リンクから直接開いてください。" hideCloseButton />}
+            {index.status === 'unavailable' && <InlineNotification kind="error" title="最近開いた企画を表示できません" subtitle="共有リンクから企画を開いてください。" hideCloseButton />}
+            {index.status === 'partial' && <InlineNotification kind="warning" title="最近開いた企画の一部を表示できません" subtitle="一覧にない企画は、共有されたリンクから開けます。" hideCloseButton />}
             <section aria-labelledby="recent-projects-heading">{index.projects.length ? <ContainedList label={<h2 id="recent-projects-heading">最近開いた企画</h2>} kind="on-page">{index.projects.map(project => <ContainedListItem key={project.roomId}>
               <div className="project-list-item">
                 <div className="project-list-item__copy"><strong>{displayNames.get(project.roomId)}</strong>

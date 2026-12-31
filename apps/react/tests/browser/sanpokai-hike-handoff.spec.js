@@ -1,3 +1,4 @@
+import { isToolUnderMaintenance } from '../../src/services/project-workspace.js';
 import { test, expect } from '@playwright/test';
 import { readFile } from 'node:fs/promises';
 import { createEventWorkspace, projectEventTypeCacheKey, workspaceCacheKey } from '../../src/services/project-workspace.js';
@@ -31,10 +32,15 @@ for (const route of ['external applicants', 'already selected participants']) {
     if (drawLottery) {
       await home();
       await expect(button('発表文を作る')).toHaveCount(0);
-      await button('学務の引き継ぎ').click();
-      await expect(page.getByRole('heading', { name: '先に参加者を確定する' })).toBeVisible();
+      await button('書類用の引き継ぎ').click();
+      await expect(page.getByRole('heading', { name: isToolUnderMaintenance('submission-documents') ? '書類用の引き継ぎは改修中です' : '先に参加者を確定する' })).toBeVisible();
       await expect(button('CSVを作成')).toHaveCount(0);
-      await button('参加者を開く').click();
+      if (isToolUnderMaintenance('submission-documents')) {
+        await home();
+        await button('応募者を確認して参加者を決める').click();
+      } else {
+        await button('参加者を開く').click();
+      }
       await button('参加者を抽選').click();
       await page.getByRole('spinbutton', { name: '参加人数' }).fill('2');
       await button('抽選する').click();
@@ -49,7 +55,7 @@ for (const route of ['external applicants', 'already selected participants']) {
     await home();
     await page.reload();
     await button('発表文を作る').click();
-    const announcement = page.getByRole('textbox', { name: '発表文（確認してからコピー）' });
+    const announcement = page.getByRole('textbox', { name: '発表文' });
     const generated = await announcement.inputValue();
     for (const name of names) {
       expect(generated.includes(name)).toBe(selected.includes(name));
@@ -60,7 +66,12 @@ for (const route of ['external applicants', 'already selected participants']) {
     await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toBe(edited);
     await page.keyboard.press('Escape');
 
-    await button('学務の引き継ぎ').click();
+    await button('書類用の引き継ぎ').click();
+    if (isToolUnderMaintenance('submission-documents')) {
+      await expect(page.getByRole('heading', { name: '書類用の引き継ぎは改修中です' })).toBeVisible();
+      await expect(button('CSVを作成')).toHaveCount(0);
+      return;
+    }
     await button('CSVを作成').click();
     const exportDialog = page.getByRole('dialog', { name: '手元の名簿をCSVで保存' });
     const downloaded = page.waitForEvent('download');
@@ -122,6 +133,10 @@ test('a confirmed hike reaches allocation, plan prefill, and local CSV export', 
 
   await page.getByRole('link', { name: '企画ホームへ' }).click();
   await page.getByRole('region', { name: '機能', exact: true }).getByRole('button', { name: '登山計画書', exact: true }).click();
+  if (isToolUnderMaintenance('mountain-plan')) {
+    await expect(page.getByRole('heading', { name: '登山計画書メーカーは改修中です' })).toBeVisible();
+    return;
+  }
   await expect(page.locator('#eventDate')).toHaveValue('2027-04-25');
   await page.evaluate(() => {
     const values = {
@@ -155,10 +170,10 @@ test('a confirmed hike reaches allocation, plan prefill, and local CSV export', 
   await expect(page.locator('#document-preview')).toContainText('架空登山口');
 
   await page.getByRole('link', { name: '企画ホームへ' }).click();
-  await page.getByRole('region', { name: '機能', exact: true }).getByRole('button', { name: '学務の引き継ぎ', exact: true }).click();
+  await page.getByRole('region', { name: '機能', exact: true }).getByRole('button', { name: '書類用の引き継ぎ', exact: true }).click();
   await page.getByRole('button', { name: 'CSVを作成', exact: true }).click();
   const exported = page.waitForEvent('download');
-  await page.getByRole('dialog', { name: '学務書類用CSV' }).getByRole('button', { name: 'CSVを作成', exact: true }).click();
+  await page.getByRole('dialog', { name: '書類作成用の引き継ぎデータ' }).getByRole('button', { name: 'CSVを作成', exact: true }).click();
   const download = await exported;
   const csv = await readFile(await download.path(), 'utf8');
   expect(csv).toMatch(/^\uFEFF"学籍番号","氏名"\r\n/);

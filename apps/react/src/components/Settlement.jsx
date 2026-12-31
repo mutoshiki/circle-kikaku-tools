@@ -674,7 +674,7 @@ export default function Settlement({ runtime, room, eventType, active = true, on
     if (amountsProvisional || overview.provisional) return;
     const names = transfers.collections.filter(view => !view.known || view.remaining !== 0).map(view => view.name);
     if (!names.length) { onNotice('未精算の人はいません。'); return; }
-    try { await navigator.clipboard.writeText(names.join('、')); onNotice(`未精算の${names.length}人をコピーしました。`); }
+    try { await navigator.clipboard.writeText(names.join('、')); onNotice(`未精算の${names.length}人の名前をコピーしました。`); }
     catch { onNotice('名前をコピーできませんでした。'); }
   }
   function saveMemo() {
@@ -745,7 +745,7 @@ export default function Settlement({ runtime, room, eventType, active = true, on
     </nav>}
     {visibleIssues.map(message => <InlineNotification key={message} kind={message.includes('集金対象外にする企画者を') ? 'info' : 'error'} title="設定を確認してください" subtitle={message} hideCloseButton lowContrast />)}
     {complete && <InlineNotification kind="success" title="精算が完了しました" subtitle={funding ? "集金、部費、運転手への支払いを確認しました。" : "現在の予定額と受け渡し済み額が一致しています。"} hideCloseButton lowContrast />}
-    {roomStatus?.pendingSettlementTransfer && <InlineNotification kind="warning" title="受け渡し記録を保存待ちです" subtitle="共有が完了するまで、新しい受け渡し記録を追加できません。" hideCloseButton lowContrast />}
+    {roomStatus?.pendingSettlementTransfer && <InlineNotification kind="warning" title="受け渡しの記録を保存しています" subtitle="保存が終わってから、次の受け渡しを記録してください。" hideCloseButton lowContrast />}
     {roomStatus?.pendingSettlementTransfer && roomStatus?.kind === 'error' && <Button kind="tertiary" onClick={() => runtime.sync.flush().catch(error => onNotice(error.message))}>未送信の記録を再送</Button>}
     {hasWorkSections && workSection === 'expenses' && <section id="settlement-expenses" className="settlement-expense-list" tabIndex={-1} aria-labelledby="settlement-expenses-heading">
       <div className="settlement-section-heading">
@@ -906,7 +906,7 @@ export default function Settlement({ runtime, room, eventType, active = true, on
           : <Button ref={memoActionRef} className="settlement-memo-add-action" kind="ghost" size="sm" renderIcon={Add} onClick={openMemoEditor}>精算メモを追加</Button>}
     </Tile>
     </Column></Grid>}
-    <Modal id="settlement-collection-modal" className="app-modal settlement-collection-modal" open={collectionOpen} size="sm" hasScrollingContent modalHeading="集金状況" closeButtonLabel="閉じる" primaryButtonText="閉じる" secondaryButtonText={!amountsProvisional && !overview.provisional && unpaidPeople.length > 0 ? '未精算の人をコピー' : undefined} onSecondarySubmit={copyUnpaid} onRequestSubmit={() => setCollectionOpen(false)} onRequestClose={() => setCollectionOpen(false)} launcherButtonRef={collectionTriggerRef} selectorPrimaryFocus=".settlement-collection-modal .cds--content-switcher-btn">
+    <Modal id="settlement-collection-modal" className="app-modal settlement-collection-modal" open={collectionOpen} size="sm" hasScrollingContent modalHeading="集金状況" closeButtonLabel="閉じる" primaryButtonText="閉じる" secondaryButtonText={!amountsProvisional && !overview.provisional && unpaidPeople.length > 0 ? '未精算の人の名前をコピー' : undefined} onSecondarySubmit={copyUnpaid} onRequestSubmit={() => setCollectionOpen(false)} onRequestClose={() => setCollectionOpen(false)} launcherButtonRef={collectionTriggerRef} selectorPrimaryFocus=".settlement-collection-modal .cds--content-switcher-btn">
       <div className="settlement-collection-modal-content">
         {amountsProvisional && <div><p>金額は暫定です。車の費用を確認すると集金を記録できます。</p><Button kind="ghost" size="sm" onClick={openAmountReview}>費用と精算額の確認へ</Button></div>}
         <ContentSwitcher aria-label="集金対象者の表示" size="sm" lowContrast selectedIndex={collectionView === 'unpaid' ? 1 : 0} onChange={({ name }) => setCollectionView(name)}><Switch name="all" text="すべて" /><Switch name="unpaid" text={`未精算（${unpaidPeople.length}）`} /></ContentSwitcher>
