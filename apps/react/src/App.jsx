@@ -283,8 +283,8 @@ export default function App({ runtime }) {
     if (!formUrl) { showNotice('この企画の応募リンクを確認できません。'); return; }
     try {
       await navigator.clipboard.writeText(formUrl);
-      showNotice('応募リンクをコピーしました。');
-    } catch { showNotice('コピーできませんでした。応募フォームを開いてURLをコピーしてください。'); }
+      showNotice('応募リンクをコピーしました。らくらく連絡網の募集文に貼り付けてください。');
+    } catch { showNotice('応募リンクをコピーできませんでした。フォームの作成結果から応募用のリンクをコピーしてください。'); }
   }
   function consumeParticipantRegistrationRequest(requestId) {
     setParticipantRegistrationRequest(current => current === requestId ? null : current);
@@ -378,7 +378,7 @@ export default function App({ runtime }) {
     </Theme>
     {settlementSettingsEdit && <SettlementSettingsModal runtime={runtime} edit={settlementSettingsEdit} launcherButtonRef={settlementSettingsLauncher} onNotice={showNotice} onClose={closeSettlementSettings} />}
     {globalModal === 'guide' && <Modal className="app-modal" open passiveModal size="md" closeButtonLabel="閉じる" modalHeading="使い方" onRequestClose={() => setGlobalModal('')}>
-      <div className="user-guide"><p>{eventType ? '企画ホームから今の作業を開けます。' : '表示するタブは企画ごとに変更できます。'}</p><ul><li><strong>応募フォーム</strong><span>企画名と実施日を引き継いでフォームを作成します。回答から参加者を選べます。</span></li><li><strong>参加者</strong><span>参加者を登録し、応募者を参加者に確定します。</span></li><li><strong>車割・班割</strong><span>参加者を車や班に割り当てます。</span></li><li><strong>精算</strong><span>集金額と車ごとの支払額を計算します。人数だけでも精算できます。</span></li><li><strong>共有</strong><span>リンクから同じ企画を開けます。</span></li></ul></div>
+      <div className="user-guide"><p>{eventType ? '企画ホームから今の作業を開けます。' : '表示するタブは企画ごとに変更できます。'}</p><ul><li><strong>応募フォーム</strong><span>企画名と実施日を引き継いでフォームを作成します。回答から参加者を選べます。</span></li><li><strong>参加者</strong><span>応募者から参加者を選ぶか、参加が決まった人を登録します。</span></li><li><strong>車割・班割</strong><span>誰がどの車に乗るか、班分けが必要な場合は誰がどの班に入るかを決めます。</span></li><li><strong>精算</strong><span>集金額と車ごとの支払額を計算します。人数だけでも精算できます。</span></li><li><strong>共有</strong><span>リンクから同じ企画を開けます。</span></li></ul></div>
     </Modal>}
     {globalModal === 'overview' && <OverviewModal runtime={runtime} room={room} onNotice={showNotice} onClose={() => setGlobalModal('')} />}
     {globalModal === 'guidance' && <GuidanceModal eventType={eventType} runtime={runtime} room={room} onNotice={showNotice} onClose={() => {

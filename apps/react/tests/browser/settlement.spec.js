@@ -583,10 +583,10 @@ test('collection uses a Carbon modal with one scrolling body, filters, copy, and
  await expect(dialog.locator('.cds--modal-content')).toHaveCSS('overflow-y','auto');
  const bounds=await dialog.boundingBox(); const viewport=page.viewportSize(); expect(bounds.x).toBeGreaterThanOrEqual(0);expect(bounds.y).toBeGreaterThanOrEqual(0);expect(bounds.x+bounds.width).toBeLessThanOrEqual(viewport.width);expect(bounds.y+bounds.height).toBeLessThanOrEqual(viewport.height);
  const pageScroll=await page.evaluate(()=>document.scrollingElement.scrollTop);
- await dialog.getByRole('tab',{name:/未精算（/}).click();await expect(dialog.getByRole('button',{name:'未精算の人をコピー'})).toBeVisible();
+ await dialog.getByRole('tab',{name:/未精算（/}).click();await expect(dialog.getByRole('button',{name:'未精算の人の名前をコピー'})).toBeVisible();
  const rows=dialog.locator('.settlement-collection-row'); expect(await rows.count()).toBeGreaterThan(10);
  await dialog.locator('.cds--modal-content').evaluate(node=>{node.scrollTop=node.scrollHeight;});expect(await dialog.locator('.cds--modal-content').evaluate(node=>node.scrollTop)).toBeGreaterThan(0);expect(await page.evaluate(()=>document.scrollingElement.scrollTop)).toBe(pageScroll);
- const chromium=page.context().browser().browserType().name()==='chromium'; if(chromium)await page.context().grantPermissions(['clipboard-read','clipboard-write']);await dialog.getByRole('button',{name:'未精算の人をコピー'}).click();if(chromium)expect(await page.evaluate(()=>navigator.clipboard.readText())).toContain('検証参加者1');
+ const chromium=page.context().browser().browserType().name()==='chromium'; if(chromium)await page.context().grantPermissions(['clipboard-read','clipboard-write']);await dialog.getByRole('button',{name:'未精算の人の名前をコピー'}).click();if(chromium)expect(await page.evaluate(()=>navigator.clipboard.readText())).toContain('検証参加者1');
  await dialog.getByRole('tab',{name:'すべて',exact:true}).click();await expect(dialog.getByText('支払額から差し引き',{exact:true}).first()).toBeVisible(); await collect(page,'検証参加者1');await cancelCollection(page,'検証参加者1');
  await page.keyboard.press('Escape'); await expect(dialog).not.toBeVisible();await expect(page.getByRole('button',{name:'集金を記録する',exact:true})).toBeFocused();});
 
@@ -1439,15 +1439,15 @@ test('collection progress is hidden when nobody needs to pay', async ({ page }) 
   await expect(dialog.getByRole('checkbox')).toHaveCount(0);
   await dialog.getByRole('tab', { name: /未精算（\d+）/, exact: true }).click();
   await expect(dialog.getByText('未精算の人はいません', { exact: true })).toBeVisible();
-  await expect(dialog.getByRole('button', { name: '未精算の人をコピー', exact: true })).toHaveCount(0);
+  await expect(dialog.getByRole('button', { name: '未精算の人の名前をコピー', exact: true })).toHaveCount(0);
   await expect(collection.locator('.settlement-collection-summary__progress')).toHaveCount(0);
 });
 
 test('collection completion, cancellation, empty unpaid state, and focus follow the actual payer set', async ({ page }) => {await page.getByRole('button',{name:'集金を記録する',exact:true}).click(); const dialog=collectionDialog(page); await dialog.getByRole('tab',{name:'すべて',exact:true}).click();
  const names=await dialog.locator('.settlement-collection-row:not(.excluded) strong').evaluateAll(nodes=>nodes.filter((_,i)=>i%2===0).map(n=>n.textContent));
  for(const name of names){const row=collectionRow(page,name);if(await row.getByRole('button',{name:'記録金額を確認',exact:true}).isVisible()) await correctActual(page,name,Number((await row.locator('strong').last().textContent()).replace(/[^0-9]/g,'')));else await collect(page,name);}
- await expect(dialog.getByRole('button',{name:'未精算の人をコピー'})).toHaveCount(0);
- const target=names.find(n=>n==='仮参加者C')||names.at(-1);await cancelCollection(page,target);await dialog.getByRole('tab',{name:'未精算（1）',exact:true}).click();await expect(dialog.getByRole('button',{name:'未精算の人をコピー'})).toBeVisible();await collect(page,target);await expect(dialog.getByText('未精算の人はいません')).toBeVisible();});
+ await expect(dialog.getByRole('button',{name:'未精算の人の名前をコピー'})).toHaveCount(0);
+ const target=names.find(n=>n==='仮参加者C')||names.at(-1);await cancelCollection(page,target);await dialog.getByRole('tab',{name:'未精算（1）',exact:true}).click();await expect(dialog.getByRole('button',{name:'未精算の人の名前をコピー'})).toBeVisible();await collect(page,target);await expect(dialog.getByText('未精算の人はいません')).toBeVisible();});
 
 test('paid participant rows stay identifiable when another person recorded the collection', async ({ page }) => {await page.getByRole('button',{name:'集金を記録する',exact:true}).click(); const dialog=collectionDialog(page); await dialog.getByRole('tab',{name:'すべて',exact:true}).click(); for(const name of ['仮参加者B','仮参加者C']){await expect(collectionRow(page,name).locator('strong').first()).toHaveText(name);await correctActual(page,name,1300); await expect(collectionRow(page,name).getByText('受け渡し済み ¥1,300',{exact:true})).toBeVisible();} await correctActual(page,'仮参加者B',0); await expect(collectionRow(page,'仮参加者B').getByRole('button',{name:'集金を記録',exact:true})).toBeVisible();});
 

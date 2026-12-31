@@ -96,7 +96,7 @@ test('spreadsheet registration resolves duplicate names before saving separate p
   await expect(dialog.locator('.registration-modal__summary')).toHaveCount(0);
   await dialog.getByLabel('2行目の表示名', { exact: true }).fill('回答者A（3年）');
   await dialog.getByLabel('3行目の表示名', { exact: true }).fill('回答者A（2年）');
-  await expect(dialog.locator('.registration-modal__summary')).toContainText('読み取り結果 2人');
+  await expect(dialog.locator('.registration-modal__summary')).toContainText('読み取った人数 2人');
   await dialog.getByRole('button', { name: '読み取り結果を確認', exact: true }).click();
   await expect(dialog.getByText('回答者A（3年）', { exact: true })).toBeVisible();
   await expect(dialog.getByText('回答者A（2年）', { exact: true })).toBeVisible();

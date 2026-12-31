@@ -96,7 +96,10 @@ export default function ProjectHome({ runtime, room, roomStatus, eventType, onOp
           <h2 id="project-home-tools-heading">機能</h2>
           <ul>
             {tools.map(tool => <li key={tool.id}><Button kind="ghost" size="lg" renderIcon={ArrowRight}
-              onClick={() => onOpenTool(tool.id, {})}>{tool.id === 'submission-documents' ? '学務の引き継ぎ' : tool.label}</Button></li>)}
+              aria-describedby={tool.maintenance ? 'maintenance-status-' + tool.id : undefined}
+              onClick={() => onOpenTool(tool.id, {})}>{tool.label}</Button>
+              {tool.maintenance && <div id={'maintenance-status-' + tool.id} className="row-detail">改修中</div>}
+            </li>)}
             {phase !== 2 && onOpenAnnouncement && progress.canAnnounce && <li><Button kind="ghost" size="lg" renderIcon={ArrowRight}
               onClick={onOpenAnnouncement}>発表文を作る</Button></li>}
           </ul>

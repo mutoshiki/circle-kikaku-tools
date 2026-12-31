@@ -52,7 +52,7 @@ test('a first-time organizer follows the project home from recruitment to settle
   await home();
   await open('発表文を作る');
   const announcement = page.getByRole('dialog', { name: '参加者発表文を作成' });
-  await expect(announcement.getByRole('textbox', { name: '発表文（確認してからコピー）' })).toHaveValue(/架空の同乗者/);
+  await expect(announcement.getByRole('textbox', { name: '発表文' })).toHaveValue(/架空の同乗者/);
   await announcement.getByRole('button', { name: '発表文をコピー', exact: true }).click();
   await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toContain('架空の同乗者');
   await page.keyboard.press('Escape');
@@ -87,7 +87,7 @@ test('a first-time organizer follows the project home from recruitment to settle
   await collectionDialog(page).getByRole('button', { name: '閉じる', exact: true }).last().click();
   await home();
   await next('部費を確認する');
-  await open('後日受け取る・LINE用の文面を表示');
+  await open('部費が手元にない場合');
   await expect(page.getByRole('textbox', { name: 'LINE用の文面' })).toHaveValue(/1,200円/);
   await open('LINE用の文面をコピー');
   await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toContain(url.searchParams.get('room'));

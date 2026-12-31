@@ -8,10 +8,10 @@ export default function RegistrationPeoplePreview({
   const existing = people.filter(person => canonical.findParticipantIdByName(participants, person.name)).length;
   return <section className="registration-modal__preview" aria-label={spreadsheet ? '回答の読み取り結果' : '参加者の登録内容'}>
     <p className="registration-modal__summary">
-      読み取り結果 {summary.total}人（車出しあり {summary.drivers}人／学年未設定 {summary.unknownGrades}人）
+      {spreadsheet ? '読み取った人数' : '入力した人数'} {summary.total}人（車出しあり {summary.drivers}人／学年未設定 {summary.unknownGrades}人）
     </p>
     {existing > 0 && <p className="registration-modal__existing">
-      同じ名前で登録済みの{existing}人は、新たに追加せず、学年・車出しの指定を反映します。
+      同じ名前で登録済みの{existing}人は、既存の参加者として学年・車出しの情報を更新します。
     </p>}
     {warnings.length > 0 && <div className="registration-modal__warnings">
       <p>読み取れなかった項目があります</p>

@@ -26,10 +26,10 @@ test('shared Carbon layout, contextual feedback, icon labels and mobile overflow
     const dialog = page.getByRole('dialog', { name: '車を追加' });
     if (await dialog.count()) await dialog.getByRole('button', { name: 'キャンセル' }).click();
     else {
-      await expect(page.getByRole('status').filter({ hasText: '未割り当ての参加者を選ぶと車を追加できます。' })).toBeVisible();
+      await expect(page.getByRole('status').filter({ hasText: '運転手にする人を未割り当てに戻すと、車を追加できます。' })).toBeVisible();
       await expect(page.locator('.notification-region')).toHaveCount(0);
       await page.getByRole('tab', { name: '精算', exact: true }).click();
-      await expect(page.getByText('未割り当ての参加者を選ぶと車を追加できます。')).toBeHidden();
+      await expect(page.getByText('運転手にする人を未割り当てに戻すと、車を追加できます。')).toBeHidden();
     }
   }
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);

@@ -153,20 +153,6 @@ function participantLines(participants) {
     return sections.join('\n\n');
   }
 
-function participantCountMatchesApplicants(participantCount, applicantCount, responseCount) {
-    const total = applicantCount || Number(responseCount || 0);
-    return participantCount > 0 && total > 0 && participantCount === total;
-  }
-
-function defaultApplicationMessage(room = canonical(), sync = applicationSync(room)) {
-    const participants = committedParticipants(room, sync);
-    const applicantCount = Object.keys(sync?.applicants || {}).length;
-    const allAccepted = participantCountMatchesApplicants(participants.length, applicantCount, sync?.responseCount);
-    return allAccepted
-      ? '今回は応募してくださった方全員が参加できることになりました。\nご応募ありがとうございました！'
-      : 'たくさんのご応募ありがとうございました！';
-  }
-
 function hasDrivers(participants) {
     return participants.some(person => person.canDrive);
   }
@@ -195,7 +181,7 @@ function bodyText({ allowPlaceholder = false, typedProject = false } = {}) {
 
     if (opening) lines.push(opening, '');
     lines.push(`${announcementSubject(sync, room)}の参加者を発表します。`);
-    if (application || Object.keys(sync.applicants || {}).length) lines.push(defaultApplicationMessage(room, sync));
+    if (application || Object.keys(sync.applicants || {}).length) lines.push('ご応募ありがとうございました。');
     if (supplement) lines.push(supplement);
 
     lines.push('', '【参加者】');
@@ -510,5 +496,5 @@ function createFormLinkedSampleData() {
     };
 }
 
-return { getTimetableItems, normalizeOverviewSnapshot, buildTimetableText, applicationSync, normalizedName, committedParticipants, formatEventDate, projectName, sourceEventDate, eventDateLabel, announcementTitle, announcementSubject, participantLines, participantCountMatchesApplicants, defaultApplicationMessage, hasDrivers, itineraryLine, bodyText, validToken, committedExportSelection, csvCell, buildParticipantCsv, createSampleTimetableItems, createSampleTeamPlan, getSampleDrivers, getSampleMembers, cloneSampleMember, getSampleMemberLimitForCars, createSampleCarPlan, createSampleSettlementState, createSampleAppData, createFormLinkedSampleData };
+return { getTimetableItems, normalizeOverviewSnapshot, buildTimetableText, applicationSync, normalizedName, committedParticipants, formatEventDate, projectName, sourceEventDate, eventDateLabel, announcementTitle, announcementSubject, participantLines, hasDrivers, itineraryLine, bodyText, validToken, committedExportSelection, csvCell, buildParticipantCsv, createSampleTimetableItems, createSampleTeamPlan, getSampleDrivers, getSampleMembers, cloneSampleMember, getSampleMemberLimitForCars, createSampleCarPlan, createSampleSettlementState, createSampleAppData, createFormLinkedSampleData };
 }

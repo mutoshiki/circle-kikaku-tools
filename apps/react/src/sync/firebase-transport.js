@@ -30,7 +30,7 @@ export function assertFirebaseTarget({ config, mode, emulator, stagingProjectId 
 }
 
 export async function reserveAdmissionSlot({ config, db, dbSdk, auth, request, kind, fetchImpl = globalThis.fetch }) {
-  const requestLabel = kind === 'handoff' ? '学務書類用CSVの作成依頼' : 'フォーム作成の依頼';
+  const requestLabel = kind === 'handoff' ? '書類作成用の引き継ぎデータの作成依頼' : 'フォーム作成の依頼';
   const requestHash = kind === 'create' ? request.inputHash : request.input.tokenHash;
   const start = (Number.parseInt(requestHash.slice(0, 8), 16) % 40) + 1;
   const idToken = await authSdkToken(auth);

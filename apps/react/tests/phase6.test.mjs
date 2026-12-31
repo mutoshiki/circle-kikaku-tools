@@ -67,11 +67,13 @@ test('guidance and handoff CSV preserve application metadata ownership and parti
   const room = {
     roomName: '紅葉',
     participants: { p1: participant('山田 花子', 2), p2: participant('手動 太郎', 1) },
-    meta: { applicationSync: { kind: 'formApplicationSync', version: 2, title: '紅葉', eventDate: '2026-10-04', responseCount: 2, applicants: { r1: { name: '山田 花子', grade: 2, canDrive: true } } } },
+    meta: { applicationSync: { kind: 'formApplicationSync', version: 2, title: '紅葉', eventDate: '2026-10-04', responseCount: 2, applicants: { r1: { name: '山田 花子', grade: 2, canDrive: true }, r2: { name: '未確定の応募者' } } } },
   };
   const project = createProjectDomain({ getRoom: () => room, getAnnouncement: () => ({ meetingTime: '08:30', itinerary: [{ time: '09:00', step: '出発' }] }), settlement: createDomain().settlement });
   assert.match(project.bodyText(), /10月4日\(日\)紅葉企画/);
   assert.match(project.bodyText(), /○山田 花子/);
+  assert.match(project.bodyText(), /ご応募ありがとうございました。/);
+  assert.doesNotMatch(project.bodyText(), /全員が参加|未確定の応募者/);
   assert.deepEqual(project.committedExportSelection(), { responseKeys: ['r1'], manualNames: ['手動 太郎'], manualParticipantIds: ['p2'], ambiguousNames: [] });
   assert.equal(project.buildParticipantCsv([{ studentId: '123', name: '山田 "花子"' }]), '\uFEFF"学籍番号","氏名"\r\n"123","山田 ""花子"""\r\n');
   assert.equal(room.meta.applicationSync.title, '紅葉');

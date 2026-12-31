@@ -92,6 +92,10 @@ export function ExternalToolWorkspace({ toolId, runtime, room, roomStatus, event
   const handoffToken = useSyncExternalStore(runtime.handoffCapability?.subscribe || (() => () => {}), () => runtime.handoffCapability?.getSnapshot().token ?? runtime.handoffToken ?? '');
   const [showExport, setShowExport] = useState(false);
   const labels = new Map(tools.map(tool => [tool.id, tool.label]));
+  if (tools.some(tool => tool.id === toolId && tool.maintenance)) return <section className="external-tool-workspace" aria-labelledby={'tool-maintenance-' + toolId}>
+    <h2 id={'tool-maintenance-' + toolId}>{toolId === 'mountain-plan' ? '登山計画書メーカー' : labels.get(toolId)}は改修中です</h2>
+    <p>この機能は現在お休みしています。</p>
+  </section>;
   if (toolId === 'application-form') {
     const linkedApplication = runtime.store.domain.applicants.validApplicationSync(room.meta?.applicationSync);
     return <>
@@ -107,19 +111,19 @@ export function ExternalToolWorkspace({ toolId, runtime, room, roomStatus, event
     if (eventType && (roomStatus?.pendingParticipantConfirmation || (!localRoster && room.meta?.participantSelectionConfirmed !== true))) {
       if (linked || Object.keys(room.meta?.importedApplicants || {}).length) return <InitialEmptyState headingId="submission-initial-heading"
         title="先に参加者を確定する"
-        description="学務担当に渡すデータには、確定した参加者を使います。"
+        description="参加者を確定すると、学務提出書類作成ツールに渡すデータを作れます。"
         primaryAction={{ label: '参加者を開く', onClick: onViewApplicants }} />;
       return <section className="initial-empty-state" aria-labelledby="submission-initial-heading">
-        <h2 id="submission-initial-heading">学務担当への引き継ぎ</h2>
-        <p>参加者を登録または確定すると、学務担当に渡すデータを作れます。</p>
+        <h2 id="submission-initial-heading">書類用の引き継ぎ</h2>
+        <p>参加者を登録または確定すると、学務提出書類作成ツールに渡すデータを作れます。</p>
       </section>;
     }
     return <section className="external-tool-workspace">
-      <h2>{eventType ? '学務担当に渡すデータを作る' : labels.get(toolId)}</h2>
-      <p>{runtime.debugSample ? 'サンプル参加者のCSV内容を確認できます。ファイル作成や外部送信は行いません。' : '確定した参加者のCSVを作成します。'}</p>
+      <h2>{eventType ? '書類作成用の引き継ぎデータ' : labels.get(toolId)}</h2>
+      <p>{runtime.debugSample ? 'サンプル参加者のCSV内容を確認できます。ファイル作成や外部送信は行いません。' : '確定した参加者の引き継ぎデータを作り、書類を担当する幹部に渡します。幹部は学務提出書類作成ツールでCSVを読み込みます。'}</p>
       <Button kind="primary" disabled={!runtime.debugSample && !localRoster && !handoffToken} onClick={() => setShowExport(true)}>{runtime.debugSample ? 'CSVをプレビュー' : 'CSVを作成'}</Button>
       {!runtime.debugSample && !localRoster && !handoffToken && <p>フォームメーカーの作成結果にある「企画ツールを開く」から、この企画を開いてください。</p>}
-      {!runtime.debugSample && <p><a href={release} target="_blank" rel="noreferrer">学務書類作成ツールをダウンロード</a></p>}
+      {!runtime.debugSample && <p><a href={release} target="_blank" rel="noreferrer">学務提出書類作成ツールをダウンロード</a></p>}
       {showExport && <ExportModal runtime={runtime} room={room} onNotice={onNotice} onClose={() => setShowExport(false)} />}
     </section>;
   }

@@ -1,5 +1,6 @@
 import { parseApplicationFormUrl } from './form-maker-workspace.js';
 import { settlementTransfers } from './settlement-transfers.js';
+import { isToolUnderMaintenance } from './project-workspace.js';
 import { settlementFunding } from './settlement-funding.js';
 
 const numberOf = (items, predicate) => items.filter(predicate).length;
@@ -72,13 +73,13 @@ export function getProjectProgress({ room, domain, eventType, roomStatus, announ
   const applicationUrl = parseApplicationFormUrl(application?.formUrl);
   const count = application?.responseCount ?? (importedApplicantCount || null);
   const hasResponseCount = count != null && count !== '' && Number.isSafeInteger(Number(count)) && Number(count) >= 0;
-  const applicants = hasResponseCount ? `応募 ${count}件` : '応募件数を未取得';
+  const applicants = hasResponseCount ? `応募 ${count}件` : '応募件数は未確認';
   const deadline = [application?.deadline, room.meta?.applicationDeadline].find(value => typeof value === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value));
   const todayJapan = new Date(now + 9 * 60 * 60 * 1000).toISOString().slice(0, 10);
   const deadlinePassed = Boolean(deadline && deadline < todayJapan);
 
   const form = action('application-form', application ? '応募フォームを確認する' : '応募フォームを作る',
-    applicationUrl ? '応募リンクを発行済み' : application ? '応募リンクを確認できません' : manualRoster ? '回答表などから参加者を登録済み' : '応募フォーム未作成');
+    applicationUrl ? '応募リンクをコピーできます' : application ? '応募リンクを確認できません' : manualRoster ? '回答表などから参加者を登録済み' : '応募フォーム未作成');
   const selection = action('participants', ready ? '参加者を確認する' : '応募者を確認して参加者を決める',
     savingRoster ? '参加者を共有保存中' : confirmed ? `確定 ${participants}人` : manualRoster ? `登録 ${participants}人` : application || importedApplicantCount ? `${applicants} · 参加者は未確定` : '参加者は未登録');
   const canAnnounce = !savingRoster && ready && participants > 0;
@@ -91,12 +92,12 @@ export function getProjectProgress({ room, domain, eventType, roomStatus, announ
   const prepared = car.done && (!team || team.done);
   const { active, next: settlement, details, overviewStatus, tasks: settlementTasks } = settlementWork(room, domain, roomStatus, eventType);
   const groups = [
-    { title: '参加者を募る', status: application && deadlinePassed ? '締切日経過' : form.status, tasks: [form] },
+    { title: '参加者を募る', status: application && deadlinePassed ? '応募締切を過ぎました' : form.status, tasks: [form] },
     { title: '参加者を決めて発表', upcoming: !ready && !savingRoster && !deadlinePassed, status: [!ready && !savingRoster ? '参加者は未確定' : selection.status, canAnnounce && announcementState === 'stale' && '発表文の更新が必要', canAnnounce && announcementState === 'copied' && '発表文コピー済み'].filter(Boolean).join(' · '), tasks: [selection, ...(announcement ? [announcement] : [])] },
     { title: '開催前の準備', upcoming: !ready, status: !ready ? (eventType === 'hike' ? '車割・班割・書類' : '車割') : prepared ? team ? '車割・班割済み · 書類は要確認' : '車割済み' : '割り当てが残っています', tasks: [car, ...(team ? [
       team,
-      action('mountain-plan', '登山計画書を作る・確認する', '作成状況は未確認'),
-      action('submission-documents', '学務担当への引き継ぎを作る', '引き渡し状況は未確認'),
+      action('mountain-plan', '登山計画書', isToolUnderMaintenance('mountain-plan') ? '改修中' : '作成状況は未確認'),
+      action('submission-documents', '書類用の引き継ぎ', isToolUnderMaintenance('submission-documents') ? '改修中' : '引き渡し状況は未確認'),
     ] : [])] },
     { title: '集金と支払い', upcoming: !ready && !active, status: ready || active ? overviewStatus : '車の費用入力から', tasks: [settlement] },
   ];
@@ -126,7 +127,7 @@ export function getProjectProgress({ room, domain, eventType, roomStatus, announ
     headline = '応募締切を過ぎました';
     summary = selection.status;
     focusSummary = applicants;
-    explanation = '参加者を決める前に、Googleフォームの受付状況と最後の回答が反映されているかを確認してください。';
+    explanation = '参加者を決める前に、Googleフォームで受付が終了しているか、最後の回答まで届いているか確認してください。';
   } else if (!ready && applicationUrl) {
     headline = hasResponseCount && Number(count) > 0 ? applicants : '応募リンクを共有する';
     next = hasResponseCount && Number(count) > 0
@@ -134,7 +135,7 @@ export function getProjectProgress({ room, domain, eventType, roomStatus, announ
       : action('application-form', '応募リンクをコピー', form.status, 'copy');
     summary = `${applicants} · 参加者は未確定`;
     focusSummary = '';
-    explanation = next.kind === 'copy' ? 'コピーしたリンクを、らくらく連絡網の募集投稿に貼り付けます。' : deadline ? '参加者はまだ確定していません。' : 'フォームの受付状況と募集締切を確認してください。';
+    explanation = next.kind === 'copy' ? 'リンクをコピーして、らくらく連絡網で参加者を募集してください。' : deadline ? '参加者はまだ確定していません。' : 'フォームの受付状況と募集締切を確認してください。';
   } else if (active || (ready && prepared)) {
     phase = 3;
     next = settlement;

@@ -2,14 +2,16 @@ import { normalizeProjectEventType } from './project-entry.js';
 
 export const TOOL_REGISTRY = Object.freeze([
   { id: 'application-form', label: '応募フォーム', view: 'application-form' },
-  { id: 'submission-documents', label: '学務書類', view: 'submission-documents' },
-  { id: 'mountain-plan', label: '登山計画書', view: 'mountain-plan' },
+  { id: 'submission-documents', label: '書類用の引き継ぎ', view: 'submission-documents', maintenance: true },
+  { id: 'mountain-plan', label: '登山計画書', view: 'mountain-plan', maintenance: true },
   { id: 'participants', label: '参加者', view: 'participants' },
   { id: 'car', label: '車割', view: 'car' },
   { id: 'team', label: '班割', view: 'team' },
   { id: 'settlement', label: '精算', view: 'seisan' },
   { id: 'tools', label: 'タブを編集', view: 'tools', system: true },
 ]);
+
+export const isToolUnderMaintenance = id => TOOL_REGISTRY.some(tool => tool.id === id && tool.maintenance);
 
 export const TEMPLATE_REGISTRY = Object.freeze({
   personal: { id: 'personal', version: 1, label: '個人利用', tools: ['participants', 'car', 'settlement'] },

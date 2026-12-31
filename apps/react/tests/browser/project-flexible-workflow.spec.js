@@ -123,7 +123,7 @@ test('provisional collections link back to cost approval and suppress the unpaid
   await tasks.getByRole('button', { name: '集金予定額を見る' }).click();
   const collection = collectionDialog(page);
   await expect(collection.getByText('金額は暫定です。車の費用を確認すると集金を記録できます。')).toBeVisible();
-  await expect(collection.getByRole('button', { name: '未精算の人をコピー' })).toHaveCount(0);
+  await expect(collection.getByRole('button', { name: '未精算の人の名前をコピー' })).toHaveCount(0);
   await collection.getByRole('button', { name: '費用と精算額の確認へ' }).click();
   await expect(collection).toHaveCount(0);
   await expect(page.getByRole('heading', { name: '精算額の確認', exact: true })).toBeVisible();

@@ -1,3 +1,4 @@
+import { isToolUnderMaintenance } from '../../src/services/project-workspace.js';
 import { test, expect } from '@playwright/test';
 import { fixture } from '../reference.mjs';
 import { createEventWorkspace, createTemplateWorkspace, projectEventTypeCacheKey, workspaceCacheKey } from '../../src/services/project-workspace.js';
@@ -94,7 +95,7 @@ for (const [eventType, label] of [['hike', '登山'], ['ski', 'スキー・ス�
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(await page.evaluate(() => window.innerWidth));
     await expect(page.getByRole('tablist')).toHaveCount(0);
     await expect(page.getByRole('button', { name: '既に別のGoogleフォームで募集した場合はこちら' })).toBeVisible();
-    for (const task of ['班割', '登山計画書', '学務の引き継ぎ']) {
+    for (const task of ['班割', '登山計画書', '書類用の引き継ぎ']) {
       await expect(page.getByRole('region', { name: '機能' }).getByRole('button', { name: task, exact: true })).toHaveCount(eventType === 'hike' ? 1 : 0);
     }
     for (const task of ['参加者', '車割', '精算']) {
@@ -535,9 +536,13 @@ test('an existing custom project can add optional features to the tab strip', as
   await projectPage.locator('label[for="workspace-tab-visible-submission-documents"]').click();
   await expect(projectPage.locator('#workspace-tab-visible-submission-documents')).toBeChecked();
   await projectPage.getByRole('button', { name: '企画へ戻る', exact: true }).click();
-  await projectPage.getByRole('tab', { name: '学務書類' }).click();
-  await expect(projectPage.getByText('確定した参加者のCSVを作成します。')).toBeVisible();
-  await expect(projectPage.getByRole('link', { name: '学務書類作成ツールをダウンロード' })).toBeVisible();
+  await projectPage.getByRole('tab', { name: '書類用の引き継ぎ' }).click();
+  if (isToolUnderMaintenance('submission-documents')) {
+    await expect(projectPage.getByRole('heading', { name: '書類用の引き継ぎは改修中です' })).toBeVisible();
+  } else {
+    await expect(projectPage.getByText(/確定した参加者の引き継ぎデータ/)).toBeVisible();
+    await expect(projectPage.getByRole('link', { name: '学務提出書類作成ツールをダウンロード' })).toBeVisible();
+  }
 });
 
 test('offline form workspace does not contact the production form service', async ({ page }) => {
@@ -557,6 +562,7 @@ test('offline form workspace does not contact the production form service', asyn
 });
 
 test('hiding and restoring a mountain workspace preserves its draft', async ({ page }) => {
+  test.skip(isToolUnderMaintenance('mountain-plan'), '登山計画書メーカーは改修中');
   const projectPage = await reopenCustomProject(page);
   await openTabEditor(projectPage);
   if (!await projectPage.locator('#workspace-tab-visible-participants').isChecked()) {
@@ -606,7 +612,7 @@ test('all-tools debug sample is isolated and usable across project tools', async
   await page.getByRole('button', { name: 'その他の操作' }).click();
   await expect(page.getByRole('menuitem', { name: 'サンプルを初期状態に戻す' })).toHaveCount(0);
   await page.keyboard.press('Escape');
-  for (const label of ['応募フォーム', '学務書類', '登山計画書', '参加者', '車割', '班割', '精算']) {
+  for (const label of ['応募フォーム', '書類用の引き継ぎ', '登山計画書', '参加者', '車割', '班割', '精算']) {
     await expect(page.getByRole('tab', { name: label })).toBeVisible();
   }
   await expect(page.getByRole('tab', { name: 'タブを編集' })).toHaveCount(1);
@@ -663,37 +669,45 @@ test('all-tools debug sample is isolated and usable across project tools', async
   await page.getByRole('tab', { name: '応募フォーム' }).click();
   await expect(formMaker.getByLabel('企画の説明')).toHaveValue('サンプルの説明を編集しました。');
   await expect(page.getByRole('button', { name: '応募フォームを作成' })).toHaveCount(0);
-  await page.getByRole('tab', { name: '学務書類' }).click();
-  await page.getByRole('button', { name: 'CSVをプレビュー' }).click();
-  const csvPreview = page.getByRole('dialog', { name: 'サンプルCSVプレビュー' });
-  await expect(csvPreview.locator('pre')).toContainText('学籍番号');
-  await expect(csvPreview.locator('pre')).toContainText('氏名');
-  await expect(csvPreview).toContainText('ファイルの作成・外部送信は行いません');
-  await csvPreview.getByRole('button', { name: '閉じる' }).click();
+  await page.getByRole('tab', { name: '書類用の引き継ぎ' }).click();
+  if (isToolUnderMaintenance('submission-documents')) {
+    await expect(page.getByRole('heading', { name: '書類用の引き継ぎは改修中です' })).toBeVisible();
+  } else {
+    await page.getByRole('button', { name: 'CSVをプレビュー' }).click();
+    const csvPreview = page.getByRole('dialog', { name: 'サンプルCSVプレビュー' });
+    await expect(csvPreview.locator('pre')).toContainText('学籍番号');
+    await expect(csvPreview.locator('pre')).toContainText('氏名');
+    await expect(csvPreview).toContainText('ファイルの作成・外部送信は行いません');
+    await csvPreview.getByRole('button', { name: '閉じる' }).click();
+  }
   await page.getByRole('tab', { name: '登山計画書' }).click();
-  await expect(page.getByText('下書きを保存しました')).toBeVisible({ timeout: 10000 });
-  await expect(page.getByRole('heading', { name: '基本情報' })).toBeVisible();
-  await expect(page.getByText('「任意」の表示がない項目は必須です。入力内容はPDFに記載されます。')).toHaveCount(0);
-  await expect(page.locator('label[for="eventDate"]')).toContainText('（必須）');
-  await expect(page.getByText('必須項目を入力してください。')).toHaveCount(0);
-  await expect(page.getByText(/から実施日を反映しました/)).toHaveCount(0);
-  await expect(page.getByRole('button', { name: '実施日に反映' })).toHaveCount(0);
-  await expect(page.locator('#rememberContacts')).toBeDisabled();
-  expect(await page.evaluate(() => localStorage.getItem('tozanContactsV2'))).toBe(sampleContact);
-  const tinyPng = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/S9sAAAAASUVORK5CYII=', 'base64');
-  await page.locator('#route-file-input').setInputFiles({ name: 'sample-route.png', mimeType: 'image/png', buffer: tinyPng });
-  await page.locator('#itinerary-file-input').setInputFiles({ name: 'sample-itinerary.png', mimeType: 'image/png', buffer: tinyPng });
-  await expect(page.locator('#route-upload-list img')).toHaveCount(2);
-  await expect(page.locator('#itinerary-upload-list img')).toHaveCount(2);
-  await expect.poll(() => externalWrites).toEqual([]);
-  await expect(page.locator('#eventDate')).toHaveValue(/^\d{4}-\d{2}-\d{2}$/);
-  await expect(page.locator('.draft-controls__menu')).toHaveCount(0);
-  await expect(page.getByRole('button', { name: '今すぐ保存' })).toHaveCount(0);
-  await expect(page.getByRole('button', { name: '下書きを書き出す' })).toHaveCount(0);
-  await expect(page.getByRole('button', { name: '下書きを読み込む' })).toHaveCount(0);
-  await expect(page.getByRole('button', { name: '下書きを削除' })).toHaveCount(0);
-  await expect(page.getByRole('button', { name: 'サンプルを読み直す' })).toHaveCount(0);
-  await expect(page.locator('.draft-controls')).toHaveCount(0);
+  if (isToolUnderMaintenance('mountain-plan')) {
+    await expect(page.getByRole('heading', { name: '登山計画書メーカーは改修中です' })).toBeVisible();
+  } else {
+    await expect(page.getByText('下書きを保存しました')).toBeVisible({ timeout: 10000 });
+    await expect(page.getByRole('heading', { name: '基本情報' })).toBeVisible();
+    await expect(page.getByText('「任意」の表示がない項目は必須です。入力内容はPDFに記載されます。')).toHaveCount(0);
+    await expect(page.locator('label[for="eventDate"]')).toContainText('（必須）');
+    await expect(page.getByText('必須項目を入力してください。')).toHaveCount(0);
+    await expect(page.getByText(/から実施日を反映しました/)).toHaveCount(0);
+    await expect(page.getByRole('button', { name: '実施日に反映' })).toHaveCount(0);
+    await expect(page.locator('#rememberContacts')).toBeDisabled();
+    expect(await page.evaluate(() => localStorage.getItem('tozanContactsV2'))).toBe(sampleContact);
+    const tinyPng = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/S9sAAAAASUVORK5CYII=', 'base64');
+    await page.locator('#route-file-input').setInputFiles({ name: 'sample-route.png', mimeType: 'image/png', buffer: tinyPng });
+    await page.locator('#itinerary-file-input').setInputFiles({ name: 'sample-itinerary.png', mimeType: 'image/png', buffer: tinyPng });
+    await expect(page.locator('#route-upload-list img')).toHaveCount(2);
+    await expect(page.locator('#itinerary-upload-list img')).toHaveCount(2);
+    await expect.poll(() => externalWrites).toEqual([]);
+    await expect(page.locator('#eventDate')).toHaveValue(/^\d{4}-\d{2}-\d{2}$/);
+    await expect(page.locator('.draft-controls__menu')).toHaveCount(0);
+    await expect(page.getByRole('button', { name: '今すぐ保存' })).toHaveCount(0);
+    await expect(page.getByRole('button', { name: '下書きを書き出す' })).toHaveCount(0);
+    await expect(page.getByRole('button', { name: '下書きを読み込む' })).toHaveCount(0);
+    await expect(page.getByRole('button', { name: '下書きを削除' })).toHaveCount(0);
+    await expect(page.getByRole('button', { name: 'サンプルを読み直す' })).toHaveCount(0);
+    await expect(page.locator('.draft-controls')).toHaveCount(0);
+  }
   await page.getByRole('tab', { name: '参加者' }).click();
   await expect(page.getByRole('heading', { name: /応募者/ })).toBeVisible();
   expect(pageErrors).toEqual([]);
@@ -1043,22 +1057,26 @@ test('mountain-plan opens within the project and returns through project home', 
   await page.getByLabel('企画名（任意）').fill('登山メーカー入口確認');
   const projectPage = await submitProjectCreation(page);
   await projectPage.getByRole('region', { name: '機能' }).getByRole('button', { name: '登山計画書', exact: true }).click();
-  await expect(projectPage.locator('.mountain-plan-inline')).toBeVisible();
-  await expect(projectPage.locator('.mountain-plan-workspace')).toHaveClass(/mountain-plan-workspace--embedded/);
-  await expect.poll(() => projectPage.getByRole('heading', { name: '基本情報' }).evaluate(element => getComputedStyle(element).fontSize)).toBe('16px');
-  await expect(projectPage.getByRole('heading', { name: '基本情報' })).toBeVisible();
-  const embeddedInsets = await projectPage.evaluate(() => {
-    const heading = document.querySelector('.mountain-plan-workspace #step-heading-1').getBoundingClientRect();
-    const eventDateLabel = document.querySelector('.mountain-plan-workspace label[for="eventDate"]').getBoundingClientRect();
-    const eventDate = document.querySelector('.mountain-plan-workspace #eventDate').getBoundingClientRect();
-    return { headingLeft: heading.left, headingRight: heading.right, eventDateLabelLeft: eventDateLabel.left, eventDateLabelRight: eventDateLabel.right, eventDateLeft: eventDate.left, eventDateRight: eventDate.right, viewportWidth: innerWidth };
-  });
-  expect(embeddedInsets.headingLeft).toBeGreaterThanOrEqual(16);
-  expect(embeddedInsets.headingRight).toBeLessThanOrEqual(embeddedInsets.viewportWidth - 16);
-  expect(embeddedInsets.eventDateLabelLeft).toBeGreaterThanOrEqual(16);
-  expect(embeddedInsets.eventDateLabelRight).toBeLessThanOrEqual(embeddedInsets.viewportWidth - 16);
-  expect(embeddedInsets.eventDateLeft).toBeGreaterThanOrEqual(16);
-  expect(embeddedInsets.eventDateRight).toBeLessThanOrEqual(embeddedInsets.viewportWidth - 16);
+  if (isToolUnderMaintenance('mountain-plan')) {
+    await expect(projectPage.getByRole('heading', { name: '登山計画書メーカーは改修中です' })).toBeVisible();
+  } else {
+    await expect(projectPage.locator('.mountain-plan-inline')).toBeVisible();
+    await expect(projectPage.locator('.mountain-plan-workspace')).toHaveClass(/mountain-plan-workspace--embedded/);
+    await expect.poll(() => projectPage.getByRole('heading', { name: '基本情報' }).evaluate(element => getComputedStyle(element).fontSize)).toBe('16px');
+    await expect(projectPage.getByRole('heading', { name: '基本情報' })).toBeVisible();
+    const embeddedInsets = await projectPage.evaluate(() => {
+      const heading = document.querySelector('.mountain-plan-workspace #step-heading-1').getBoundingClientRect();
+      const eventDateLabel = document.querySelector('.mountain-plan-workspace label[for="eventDate"]').getBoundingClientRect();
+      const eventDate = document.querySelector('.mountain-plan-workspace #eventDate').getBoundingClientRect();
+      return { headingLeft: heading.left, headingRight: heading.right, eventDateLabelLeft: eventDateLabel.left, eventDateLabelRight: eventDateLabel.right, eventDateLeft: eventDate.left, eventDateRight: eventDate.right, viewportWidth: innerWidth };
+    });
+    expect(embeddedInsets.headingLeft).toBeGreaterThanOrEqual(16);
+    expect(embeddedInsets.headingRight).toBeLessThanOrEqual(embeddedInsets.viewportWidth - 16);
+    expect(embeddedInsets.eventDateLabelLeft).toBeGreaterThanOrEqual(16);
+    expect(embeddedInsets.eventDateLabelRight).toBeLessThanOrEqual(embeddedInsets.viewportWidth - 16);
+    expect(embeddedInsets.eventDateLeft).toBeGreaterThanOrEqual(16);
+    expect(embeddedInsets.eventDateRight).toBeLessThanOrEqual(embeddedInsets.viewportWidth - 16);
+  }
   await expect(projectPage.getByRole('link', { name: '登山計画書を作成' })).toHaveCount(0);
   await expect(projectPage.getByRole('tablist')).toHaveCount(0);
   await projectPage.getByRole('link', { name: '企画ホームへ', exact: true }).click();
@@ -1067,8 +1085,8 @@ test('mountain-plan opens within the project and returns through project home', 
   await expect(projectPage.getByRole('button', { name: '応募フォームを作成', exact: true })).toBeVisible();
   await expect(projectPage.getByRole('button', { name: '回答表から登録', exact: true })).toBeVisible();
   await projectPage.getByRole('link', { name: '企画ホームへ', exact: true }).press('Enter');
-  await projectPage.getByRole('region', { name: '機能' }).getByRole('button', { name: '学務の引き継ぎ', exact: true }).press('Enter');
-  await expect(projectPage.getByRole('heading', { name: '学務担当への引き継ぎ', exact: true })).toBeVisible();
+  await projectPage.getByRole('region', { name: '機能' }).getByRole('button', { name: '書類用の引き継ぎ', exact: true }).press('Enter');
+  await expect(projectPage.getByRole('heading', { name: isToolUnderMaintenance('submission-documents') ? '書類用の引き継ぎは改修中です' : '書類用の引き継ぎ', exact: true })).toBeVisible();
   await expect(projectPage.getByRole('button', { name: 'CSVを作成', exact: true })).toHaveCount(0);
   expect(pageErrors).toEqual([]);
 });

@@ -1,3 +1,4 @@
+import { isToolUnderMaintenance } from '../../src/services/project-workspace.js';
 import { test, expect } from '@playwright/test';
 import { fixture } from '../reference.mjs';
 import { createAllocatedNormalLotteryRoom } from '../helpers/normal-lottery-room.mjs';
@@ -41,7 +42,7 @@ test('participant summaries, names and follow-up actions use shared hierarchy', 
   for (const heading of [followUp.locator('h2'), followUp.locator('h3').first()]) {
     await expectTextStyle(heading, { fontSize: '16px', fontWeight: '600', lineHeight: 22 });
   }
-  const task = followUp.locator('.participants-post-confirm__item').filter({ has: page.getByRole('heading', { name: '参加者への案内', exact: true }) });
+  const task = followUp.locator('.participants-post-confirm__item').filter({ has: page.getByRole('heading', { name: '参加者発表', exact: true }) });
   expect(await task.evaluate(element => getComputedStyle(element).backgroundColor)).toBe('rgba(0, 0, 0, 0)');
   const action = task.getByRole('button', { name: '発表文を作成', exact: true });
   await expect(action).toBeVisible();
@@ -71,7 +72,11 @@ test('form applicants can be drawn and confirmed while deletion remains persiste
   await page.addInitScript(({ key, room }) => { if (!localStorage.getItem(key)) localStorage.setItem(key, JSON.stringify(room)); }, { key: storageKey, room: confirmedFixture() });
   await page.goto(`/?room=${roomId}&view=participants`);
   await expect(page.getByText('確定済み', { exact: true })).toBeVisible();
-  await expect(page.getByRole('button', { name: '学務書類用CSVを作成', exact: true })).toBeDisabled();
+  if (isToolUnderMaintenance('submission-documents')) {
+    await expect(page.getByRole('button', { name: '引き継ぎデータを作成', exact: true })).toHaveCount(0);
+  } else {
+    await expect(page.getByRole('button', { name: '引き継ぎデータを作成', exact: true })).toBeDisabled();
+  }
   await page.getByRole('button', { name: 'もう一度抽選', exact: true }).click();
   await page.getByLabel('参加人数', { exact: true }).fill('7');
   await page.getByRole('button', { name: '抽選する', exact: true }).click();
@@ -102,12 +107,18 @@ test('legacy confirmed rosters retain announcement and CSV actions without recon
   await expect(page.getByRole('button', { name: '発表文を作成', exact: true })).toBeEnabled();
   await page.getByRole('button', { name: '発表文を作成', exact: true }).click();
   const announcement = page.getByRole('dialog', { name: '参加者発表文を作成', exact: true });
-  await expect(announcement.getByLabel('発表文（確認してからコピー）')).toHaveValue(/参加者は20人です。/);
+  await expect(announcement.getByRole('textbox', { name: '発表文', exact: true })).toHaveValue(/参加者は20人です。/);
   await announcement.getByRole('button', { name: '閉じる', exact: true }).last().click();
-  const csv = page.getByRole('button', { name: '学務書類用CSVを作成', exact: true });
+  const csv = page.getByRole('button', { name: '引き継ぎデータを作成', exact: true });
+  if (isToolUnderMaintenance('submission-documents')) {
+    await expect(csv).toHaveCount(0);
+    const handoff = page.locator('.participants-post-confirm__item').filter({ hasText: '書類用の引き継ぎ' });
+    await expect(handoff).toContainText('改修中');
+    return;
+  }
   await expect(csv).toBeEnabled();
   await csv.click();
-  await expect(page.getByRole('dialog', { name: '学務書類用CSV', exact: true })).toBeVisible();
+  await expect(page.getByRole('dialog', { name: '書類作成用の引き継ぎデータ', exact: true })).toBeVisible();
   await expect(page.getByRole('dialog')).not.toContainText('参加者を確定してください');
 });
 

@@ -11,6 +11,10 @@ export default function TransferDialog({ view, saving, pending, onRetry, error, 
   const [amount, setAmount] = useState('');
   const parsed = Number(amount);
   const valid = amount.trim() !== '' && Number.isSafeInteger(parsed);
+  const hasBalance = view.known && Number.isFinite(view.remaining);
+  const remainingAction = view.kind === 'collection'
+    ? view.remaining < 0 ? '残りの返金額' : '残りの集金額'
+    : view.remaining < 0 ? '運転手から受け取る残額' : '運転手に支払う残額';
   return <Modal open={true} size="sm" hasScrollingContent modalHeading={`${view.name}の受け渡し記録`}
     selectorPrimaryFocus={correcting ? "#transfer-actual" : ".settlement-transfer-correct"} closeButtonLabel="閉じる" primaryButtonText={saving ? '保存中…' : correcting ? '金額を確認して保存' : transferAction(view)}
     primaryButtonDisabled={saving || pending || !view.validTarget || (correcting ? !valid : view.remaining === 0 || !view.ready || approvalRequired)}
@@ -19,14 +23,15 @@ export default function TransferDialog({ view, saving, pending, onRetry, error, 
     <dl className="settlement-totals">
       <div><dt>現在の予定額</dt><dd>{money(view.planned)}</dd></div>
       <div><dt>受け渡し済み額</dt><dd>{view.known ? money(view.actual) : '金額未確認'}</dd></div>
-      {view.known && <div><dt>残りの受け渡し</dt><dd>{money(view.remaining)}</dd></div>}
+      {hasBalance && <div><dt>{view.remaining === 0 ? '残額' : remainingAction}</dt><dd>{money(Math.abs(view.remaining))}</dd></div>}
     </dl>
+    {!correcting && hasBalance && view.remaining !== 0 && !approvalRequired && <p>実際にお金を受け渡したあとで、記録してください。</p>}
     {!view.validTarget && <InlineNotification kind="error" title="対象者を区別できません" subtitle={view.invalidReason || "名簿と車割を確認してください。"} hideCloseButton />}
     {!correcting && approvalRequired && <p>新しい受け渡しを記録する前に、費用と精算額を確認してください。</p>}
     {correcting ? <>
       <p>実際に受け渡した合計額を確認して入力してください。以前のチェックから金額は推測できません。</p>
       <NumberInput id="transfer-actual" label="受け渡し済み額（円）" allowEmpty hideSteppers min={-Number.MAX_SAFE_INTEGER} max={Number.MAX_SAFE_INTEGER} step={1} value={amount}
-        helperText={view.kind === 'collection' ? '集金は正の金額、返金は負の金額で入力します。' : '運転手への支払いは正の金額、運転手からの受け取りは負の金額で入力します。'}
+        helperText={view.kind === 'collection' ? '集金した合計から返金した合計を引いてください。返金の方が多ければ「-」を付けます。' : '運転手に支払った合計から、受け取った合計を引いてください。受け取った方が多ければ「-」を付けます。'}
         onChange={(_, { value }) => setAmount(String(value))} disabled={saving || pending} />
     </> : <Button className="settlement-transfer-correct" kind="ghost" size="sm" disabled={saving || pending} onClick={() => setCorrecting(true)}>受け渡し済み額を訂正</Button>}
     {view.events.length > 0 && <section aria-label="受け渡し履歴"><h3>記録の履歴</h3>

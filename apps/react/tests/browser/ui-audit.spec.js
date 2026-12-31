@@ -134,7 +134,7 @@ test('capture reachable React UI audit states', async ({ page }, testInfo) => {
       await shot(page, testInfo, 20, 'team-add-modal');
       await cancelDialog(page);
     } else {
-      await expect(page.getByText('未割り当ての参加者を選ぶと班を追加できます。', { exact: true })).toBeVisible();
+      await expect(page.getByText('班長にする人を未割り当てに戻すと、班を追加できます。', { exact: true })).toBeVisible();
       await shot(page, testInfo, 20, 'team-add-needs-unassigned-participant');
     }
 
