@@ -438,9 +438,9 @@ test('a hidden tool link opens its tab editor row without changing the saved set
   await page.addInitScript(({ storageKey, workspace }) => localStorage.setItem(storageKey, JSON.stringify(workspace)), { storageKey: key, workspace: initial });
   await page.goto(`/?room=${room}&view=mountain-plan`);
   await expect(page.getByRole('heading', { name: 'タブを編集', exact: true })).toBeVisible();
-  const row = page.locator('.project-tool-setting').filter({ has: page.getByLabel('登山計画書') });
+  const row = page.locator('.project-tool-setting').filter({ has: page.getByRole('checkbox', { name: '登山計画書', exact: true }) });
   await expect(row).toHaveAttribute('data-highlighted', 'true');
-  await expect(page.getByLabel('登山計画書')).not.toBeChecked();
+  await expect(page.getByRole('checkbox', { name: '登山計画書', exact: true })).not.toBeChecked();
   const stored = await page.evaluate(storageKey => JSON.parse(localStorage.getItem(storageKey)), key);
   expect(stored.revision).toBe(4);
   expect(stored.tools['mountain-plan']).toEqual({ enabled: true, pinned: false });
